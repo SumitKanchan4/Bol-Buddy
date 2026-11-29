@@ -1,0 +1,29 @@
+# Gradle & Build outputs
+*.iml
+.gradle/
+build/
+**/build/
+local.properties
+.cxx/
+
+# Android Studio / IntelliJ
+.idea/
+*.ipr
+*.iws
+captures/
+.navigation/
+
+# Binaries & Packages
+*.apk
+*.ap_
+*.aab
+*.dex
+
+# Downloaded test models / scratch
+models-cache/
+*.tmp
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db

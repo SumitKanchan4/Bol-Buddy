@@ -1,0 +1,48 @@
+# BolBuddy Delivery Tasks
+
+Task tracker following [implementation.md](implementation.md), [decisions.md](decisions.md), and role checklists in [.agents/skills/](../.agents/skills/).
+
+---
+
+## Phase 0: Repository Bootstrap & Model Hosting (`chore/repo-init`)
+* [x] Confirm `com.bolbuddy` application ID and begin on `chore/repo-init` (with clean `master` root, never commit directly on `master`)
+* [x] Initialize Git, add Android `.gitignore`, configure remote `origin` → `https://github.com/SumitKanchan4/Bol-Buddy.git`
+* [x] Scaffold Gradle multi-module project (`gradle/libs.versions.toml`, `:app`, `:core:domain`, `:core:models`, `:core:speech`, `:core:data`), Gradle `8.11.1` wrapper, `local.properties`, and root `README.md`
+* [x] Verify `license-compliance` for all Phase 0/1 dependencies (`vosk-android`, `jna` via Apache 2.0, Compose, Room, DataStore)
+* [x] Publish `vosk-model-small-en-in-0.4.zip` (`Apache 2.0`) + `models/manifest.json` under `models-v1` GitHub Release
+* [x] Run `./gradlew test` & `./gradlew :app:assembleDebug` and confirm before squash-merging `chore/repo-init` into `master`
+
+---
+
+## Phase 1A: Core Domain, Downloader & Persistence (`feat/phase1-core`)
+* [ ] **`:core:domain` (`role-developer`):** Implement `IndianCadenceNormalizer` (Indian table cadence, counting, compound numbers, phonetic homophones) + KDoc
+* [ ] **`:core:domain` (`role-developer`):** Implement `TableSessionEngine` (`2–20`, `×1..×10`, `×1` auto-skip, non-blocking flow, `+1/+2` lookahead, Wait-on-Mistake toggle, Finish summary & stars) + KDoc
+* [ ] **`:core:domain` (`role-tester`):** Write comprehensive unit tests covering 30+ noisy ASR variants, edge cases, skips, blocking/non-blocking modes, and Finish summaries
+* [ ] **`:core:models` (`role-developer` + `role-tester`):** Implement `GitHubModelRepository` (manifest parser, streaming progress, SHA-256 check, atomic zip unpack, rollback) + failure/corruption unit tests
+* [ ] **`:core:data` (`role-developer` + `role-tester`):** Implement Room database (`KidProfile`, `Subject`, `Topic`, `PracticeSession`, `MistakeRecord`), DataStore preferences, and DAO tests
+
+---
+
+## Phase 1B: Offline Speech Pipeline & Compose UI (`feat/phase1-tables-ui`)
+* [ ] **`:core:speech` (`role-developer`):** Implement `AsrEngine`, `AudioCapturePipeline` (16 kHz PCM + lifecycle/AEC), `VoskAsrEngine`, and `TtsEngine` stub
+* [ ] **`:core:speech` (`role-tester`):** Benchmark unconstrained vs number/cadence grammar on Indian table audio samples; add buffered PCM stream tests
+* [ ] **`:app` (`role-developer`):** Implement `ModelSetupScreen`, `HomeScreen`, `TablePracticeScreen` (Blue/Green/Red visual states + optional debug transcript), `SessionSummaryScreen`, and `LicensesScreen`
+* [ ] **`:app` (`role-tester`):** Add Compose UI tests (permission denial/recovery, color state transitions, summary breakdown, Licenses screen)
+* [ ] **Verification & Merge (`git-squash-workflow`):** Run full `./gradlew test`, `./gradlew :app:assembleDebug`, AVD `koshvault_test` smoke run, physical device offline calibration, confirm with user, and squash-merge to `master`
+
+---
+
+## Phase 2: Poem & Text Recitation — English & Hindi (`feat/phase2-poems`)
+* [ ] Verify licenses for ML Kit Text Recognition v2 (Latin + Devanagari) & `vosk-model-small-hi-0.22` (`Apache 2.0`)
+* [ ] Publish `vosk-model-small-hi-0.22.zip` (`Apache 2.0`) to GitHub Releases `manifest.json` (evaluate Sherpa-ONNX if Hindi/kid accuracy warrants)
+* [ ] Implement `ACTION_SEND` (`image/*` & `text/plain`), CameraX + cropper, Clipboard paste, and offline ML Kit OCR + Review/Edit/Save flow
+* [ ] Build `Profile → Subject → Topic → Poems` syllabus library (`PoemItemEntity` + UI)
+* [ ] Implement `PoemMatcher` (line-by-line fuzzy + skip recovery), Memory/Blur + Peek UI, and full scenario tests; confirm & squash-merge to `master`
+
+---
+
+## Phase 3: Spoken TTS Feedback & Future Q&A Mode (`feat/phase3-tts-qa`)
+* [ ] Implement `AndroidOfflineTtsEngine` (`en-IN` / `hi-IN`) behind `TtsEngine` for end-of-session mistake reading (verify any optional Sherpa-ONNX / Verba-TTS licensing first)
+* [ ] Build multi-Q&A screenshot/text parser (`Q:` / `A:` confirmation editor) and TTS-led oral quiz flow
+* [ ] Evaluate and package compact `Apache 2.0` / `MIT` semantic/SLM model (`all-MiniLM-L6-v2` INT8 / `SmolLM2`) via GitHub Releases for paraphrased answer checking
+* [ ] Complete full scenario test suite, Play Store Families compliance check, confirm & squash-merge to `master`

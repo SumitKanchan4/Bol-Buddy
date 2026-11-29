@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "packs": [
+    {
+      "id": "asr-en-in-v1",
+      "name": "Vosk Small Indian English (0.4)",
+      "language": "en-IN",
+      "version": "0.4",
+      "downloadUrl": "https://github.com/SumitKanchan4/Bol-Buddy/releases/download/models-v1/vosk-model-small-en-in-0.4.zip",
+      "sha256": "20663dcac4d5cb783a579c54d98339344a688e4ec6e1b4a4b059fd1235454cc7",
+      "sizeBytes": 37573330,
+      "license": "Apache-2.0",
+      "noticeText": "Vosk Small Indian English Model (vosk-model-small-en-in-0.4) by Alpha Cephei, licensed under the Apache License, Version 2.0."
+    }
+  ]
+}
