@@ -1,12 +1,86 @@
 package com.bolbuddy.core.speech
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import kotlin.math.abs
 
 class SpeechSmokeTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
     @Test
-    fun `asr config defaults to 16kHz PCM`() {
+    fun `asr config defaults to 16kHz PCM English with AEC off`() {
         val config = AsrConfig(modelDirPath = "/tmp/model")
         assertEquals(16_000, config.sampleRateHz)
+        assertEquals("en", config.languageCode)
+        assertEquals(false, config.enableAec)
+    }
+
+    @Test
+    fun `audio level calculator bounds silent and loud frames cleanly`() {
+        val silent = ShortArray(160) { 0 }
+        assertEquals(0f, AudioLevelCalculator.computeNormalizedRms(silent, silent.size))
+
+        val loud = ShortArray(160) { 20_000 }
+        assertEquals(1f, AudioLevelCalculator.computeNormalizedRms(loud, loud.size))
+
+        val moderate = ShortArray(160) { 3_000 }
+        val level = AudioLevelCalculator.computeNormalizedRms(moderate, moderate.size)
+        assertTrue(abs(level - 0.5f) < 0.01f)
+    }
+
+    @Test
+    fun `transcript cleaner strips noise markers and punctuation-only artifacts`() {
+        assertEquals("two two za four", TranscriptCleaner.clean("  two   two za four "))
+        assertEquals("nineteen eightza one fifty two", TranscriptCleaner.clean("[noise] nineteen eightza (sigh) one fifty two"))
+        assertEquals("", TranscriptCleaner.clean("... !! "))
+        assertEquals("", TranscriptCleaner.clean(null))
+    }
+
+    @Test
+    fun `agc normalizer amplifies quiet voice without amplifying dead silence or clipping`() {
+        val nearSilence = FloatArray(512) { 0.001f }
+        assertEquals(0.001f, SpeechAgcNormalizer.normalize(nearSilence)[0], 0.0001f)
+
+        val quietSpeech = FloatArray(512) { if (it % 2 == 0) 0.015f else -0.015f }
+        val boosted = SpeechAgcNormalizer.normalize(quietSpeech)
+        assertTrue(abs(SpeechAgcNormalizer.computeRms(boosted) - 0.08f) < 0.01f)
+
+        val loudSpeech = FloatArray(512) { 0.25f }
+        val untouched = SpeechAgcNormalizer.normalize(loudSpeech)
+        assertEquals(0.25f, untouched[0], 0.0001f)
+    }
+
+    @Test
+    fun `pcm float converter scales 16-bit PCM into normalized float bounds`() {
+        val samples = shortArrayOf(0, Short.MAX_VALUE, Short.MIN_VALUE, 16_384)
+        val floats = PcmFloatConverter.toNormalizedFloats(samples, length = 4)
+        assertEquals(4, floats.size)
+        assertEquals(0f, floats[0], 0.0001f)
+        assertEquals(32767f / 32768f, floats[1], 0.0001f)
+        assertEquals(-1.0f, floats[2], 0.0001f)
+        assertEquals(0.5f, floats[3], 0.0001f)
+    }
+
+    @Test
+    fun `sherpa parakeet paths resolves model tokens and silero vad from model dir`() {
+        val modelDir = tempFolder.newFolder("parakeet-pack")
+        assertNull(SherpaParakeetPaths.resolveFromDirectory(modelDir))
+
+        modelDir.resolve("model.int8.onnx").writeText("nemo")
+        modelDir.resolve("tokens.txt").writeText("tok")
+        assertNull(SherpaParakeetPaths.resolveFromDirectory(modelDir))
+
+        modelDir.resolve("silero_vad.onnx").writeText("vad")
+        val resolved = SherpaParakeetPaths.resolveFromDirectory(modelDir)
+        assertTrue(resolved != null)
+        assertTrue(resolved!!.modelPath.endsWith("model.int8.onnx"))
+        assertTrue(resolved.tokensPath.endsWith("tokens.txt"))
+        assertTrue(resolved.sileroVadPath.endsWith("silero_vad.onnx"))
     }
 }

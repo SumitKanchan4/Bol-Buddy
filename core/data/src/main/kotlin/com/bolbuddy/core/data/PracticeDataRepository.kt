@@ -6,12 +6,19 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
+ * Abstraction for persisting completed practice summaries (enables clean ViewModel testing).
+ */
+interface PracticeHistoryStore {
+    suspend fun saveTableSummary(profileId: Long, summary: TableSessionSummary): Long
+}
+
+/**
  * High-level local repository coordinating child profiles, default subjects, and table session logging.
  */
 class PracticeDataRepository(
     private val database: BolBuddyDatabase,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
-) {
+) : PracticeHistoryStore {
     private val profileDao = database.kidProfileDao()
     private val syllabusDao = database.syllabusDao()
     private val sessionDao = database.practiceSessionDao()
@@ -53,7 +60,7 @@ class PracticeDataRepository(
     /**
      * Persists a finished [TableSessionSummary], logs all captured mistakes, and awards stars/streak.
      */
-    suspend fun saveTableSummary(profileId: Long, summary: TableSessionSummary): Long {
+    override suspend fun saveTableSummary(profileId: Long, summary: TableSessionSummary): Long {
         val session = PracticeSessionEntity(
             profileId = profileId,
             mode = MODE_TABLES,

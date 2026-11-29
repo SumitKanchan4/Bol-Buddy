@@ -179,6 +179,9 @@ class TableSessionEngineTest {
         val engine = TableSessionEngine(tableNumber = 20)
         engine.onTranscript("twenty one ja twenty", isFinal = true)
         engine.onTranscript("twenty four za eighty", isFinal = true)
+        for (mult in 5..9) {
+            engine.onTranscript("twenty $mult za ${20 * mult}", isFinal = true)
+        }
         val state = engine.onTranscript("twenty ten za two hundred", isFinal = true)
         assertEquals(FeedbackSignal.GREEN, state.feedbackSignal)
         assertEquals(10, state.currentStepIndex)
@@ -191,5 +194,135 @@ class TableSessionEngineTest {
         assertEquals(FeedbackSignal.NEUTRAL, afterNoise.feedbackSignal)
         assertEquals(0, afterNoise.redFlashCount)
         assertEquals(0, afterNoise.currentStepIndex)
+    }
+
+    @Test
+    fun `handles continuous flow with unknown syllables and clipped cadence`() {
+        val engine = TableSessionEngine(tableNumber = 2)
+        // Simulate Vosk streaming continuous partial text without pauses from 2x1 up to 2x5
+        engine.onTranscript("do one blarg two", isFinal = false)
+        engine.onTranscript("do one blarg two two za four", isFinal = false)
+        engine.onTranscript("do one blarg two two za four two three ya six", isFinal = false)
+        engine.onTranscript("do one blarg two two za four two three ya six two four cha eight", isFinal = false)
+        val state = engine.onTranscript(
+            "do one blarg two two za four two three ya six two four cha eight two five jar ten",
+            isFinal = true,
+        )
+
+        assertEquals(FeedbackSignal.GREEN, state.feedbackSignal)
+        assertEquals(0, state.redFlashCount)
+        assertEquals(5, state.currentStepIndex)
+    }
+
+    @Test
+    fun `matches real Pixel 7a Vosk transcripts with merged twenty-prefixed numbers`() {
+        val engine = TableSessionEngine(tableNumber = 2)
+
+        // Exact transcript sequence observed from Pixel 7a Vosk en-IN logs
+        engine.onTranscript("twenty two", isFinal = false)
+        val s1 = engine.onTranscript("twenty two", isFinal = true)
+        assertEquals(FeedbackSignal.GREEN, s1.feedbackSignal)
+        assertEquals(1, s1.currentStepIndex)
+
+        engine.onTranscript("twenty four", isFinal = false)
+        val s2 = engine.onTranscript("twenty four", isFinal = true)
+        assertEquals(FeedbackSignal.GREEN, s2.feedbackSignal)
+        assertEquals(2, s2.currentStepIndex)
+
+        engine.onTranscript("twenty six", isFinal = false)
+        val s3 = engine.onTranscript("twenty six", isFinal = true)
+        assertEquals(FeedbackSignal.GREEN, s3.feedbackSignal)
+        assertEquals(3, s3.currentStepIndex)
+
+        // Noise partial revised into "eight" on final
+        engine.onTranscript("it", isFinal = false)
+        val s4 = engine.onTranscript("eight", isFinal = true)
+        assertEquals(FeedbackSignal.GREEN, s4.feedbackSignal)
+        assertEquals(4, s4.currentStepIndex)
+
+        // "twenty five" partial must wait without red flash until "ten" arrives
+        val p5 = engine.onTranscript("twenty five", isFinal = false)
+        assertEquals(0, p5.redFlashCount)
+        engine.onTranscript("to five job", isFinal = false)
+        engine.onTranscript("twenty five", isFinal = false)
+        engine.onTranscript("twenty five ten", isFinal = false)
+        val s5 = engine.onTranscript("twenty five ten", isFinal = true)
+        assertEquals(FeedbackSignal.GREEN, s5.feedbackSignal)
+        assertEquals(0, s5.redFlashCount)
+        assertEquals(5, s5.currentStepIndex)
+
+        // Explicit step 6 & 7 before clipped "to a sixteen" at step 8
+        engine.onTranscript("twelve", isFinal = true)
+        engine.onTranscript("fourteen", isFinal = true)
+
+        // Clipped "to a sixteen" followed by final revision "sixteen"
+        engine.onTranscript("to a sixteen", isFinal = false)
+        val s8 = engine.onTranscript("sixteen", isFinal = true)
+        assertEquals(FeedbackSignal.GREEN, s8.feedbackSignal)
+        assertEquals(8, s8.currentStepIndex)
+
+        engine.onTranscript("eighteen", isFinal = true)
+        engine.onTranscript("twenty", isFinal = false)
+        val s10 = engine.onTranscript("twenty", isFinal = true)
+        assertEquals(FeedbackSignal.GREEN, s10.feedbackSignal)
+        assertEquals(10, s10.currentStepIndex)
+    }
+
+    @Test
+    fun `bare wrong answer 10 when asked 2x3 logs red and does not jump to 2x6`() {
+        val engine = TableSessionEngine(tableNumber = 2)
+        engine.onTranscript("two one ja two", isFinal = true)
+        engine.onTranscript("two two ja four", isFinal = true)
+        assertEquals(2, engine.currentState().currentStepIndex) // Asking 2 x 3 = ?
+
+        val afterWrong = engine.onTranscript("ten", isFinal = true)
+        assertEquals(FeedbackSignal.RED, afterWrong.feedbackSignal)
+        assertEquals(1, afterWrong.redFlashCount)
+        assertEquals(3, afterWrong.currentStepIndex) // Moves only to 2 x 4, NOT 2 x 6
+        assertEquals("2 × 3 = 6", afterWrong.mistakes.single().expectedEquation)
+        assertEquals("10", afterWrong.mistakes.single().heardText)
+    }
+
+    @Test
+    fun `does not jump steps on noisy partial to-to-afford-to or trailing tableNumber`() {
+        val engine = TableSessionEngine(tableNumber = 2)
+        engine.onTranscript("two", isFinal = true) // 2x1=2
+
+        // Breath/hesitation "two" on step 1 (2x2=4) must NOT log false red or jump to 2x3
+        val afterBreath = engine.onTranscript("two", isFinal = true)
+        assertEquals(1, afterBreath.currentStepIndex)
+        assertEquals(0, afterBreath.redFlashCount)
+
+        // Unstable partial "to to afford to" must NOT jump steps before final
+        val unstablePartial = engine.onTranscript("to to afford to", isFinal = false)
+        assertEquals(1, unstablePartial.currentStepIndex)
+        assertEquals(0, unstablePartial.redFlashCount)
+
+        // Far-ahead step (2x9 from 2x2, beyond LOOKAHEAD_WINDOW=2) must NOT teleport across 7 steps
+        val farJumpBlocked = engine.onTranscript("two nine hundred eighteen", isFinal = true)
+        assertEquals(2, farJumpBlocked.currentStepIndex)
+        assertEquals(1, farJumpBlocked.redFlashCount)
+        assertEquals(FeedbackSignal.RED, farJumpBlocked.feedbackSignal)
+    }
+
+    @Test
+    fun `noisy repetition loop logs at most one wrong step instead of cascading across table`() {
+        val engine = TableSessionEngine(tableNumber = 3)
+        engine.onTranscript("three one ja three", isFinal = true)
+        assertEquals(1, engine.currentState().currentStepIndex) // Asking 3 x 2 = 6
+
+        val afterLoop = engine.onTranscript("3, 4, 4, 4, 4, 4, 4,", isFinal = true)
+        assertEquals(FeedbackSignal.RED, afterLoop.feedbackSignal)
+        assertEquals(1, afterLoop.redFlashCount)
+        assertEquals(2, afterLoop.currentStepIndex) // Advances at most 1 step to 3 x 3, NOT 3 x 9!
+
+        // Reach step 7 (3 x 8) and ensure within-window lookahead + compound "two nine hundred eighteen" style works
+        val engine2 = TableSessionEngine(tableNumber = 2)
+        for (mult in 1..7) {
+            engine2.onTranscript("two $mult za ${2 * mult}", isFinal = true)
+        }
+        val lookaheadHit = engine2.onTranscript("two nine hundred eighteen", isFinal = true)
+        assertEquals(9, lookaheadHit.currentStepIndex)
+        assertEquals(FeedbackSignal.GREEN, lookaheadHit.feedbackSignal)
     }
 }

@@ -1,0 +1,206 @@
+package com.bolbuddy.ui.practice
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.bolbuddy.core.domain.MistakeType
+import com.bolbuddy.core.domain.TableSessionSummary
+import com.bolbuddy.ui.theme.BolBuddyColors
+
+/**
+ * End-of-session review screen displaying total Red count, earned stars,
+ * and every missed or misspoken step from the table session.
+ */
+@Composable
+fun SessionSummaryScreen(
+    summary: TableSessionSummary,
+    onPracticeAgain: () -> Unit,
+    onBackHome: () -> Unit,
+) {
+    Scaffold(containerColor = BolBuddyColors.PageBackground) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "Table of ${summary.tableNumber} Summary",
+                style = MaterialTheme.typography.headlineMedium,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (starIdx in 1..3) {
+                    Icon(
+                        imageVector = if (starIdx <= summary.starsEarned) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                        contentDescription = null,
+                        tint = BolBuddyColors.StarGold,
+                        modifier = Modifier.size(44.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (summary.redCount == 0) BolBuddyColors.GreenBg else BolBuddyColors.RedBg,
+                ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = "Total Reds: ${summary.redCount}",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = if (summary.redCount == 0) BolBuddyColors.GreenInk else BolBuddyColors.RedInk,
+                        modifier = Modifier.testTag("summary_red_count"),
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Steps covered: ${summary.stepsCompletedCount} / ${summary.totalSteps}",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = BolBuddyColors.MutedText,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (summary.mistakes.isEmpty()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = BolBuddyColors.CardSurface),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = BolBuddyColors.GreenAccent,
+                            modifier = Modifier.size(32.dp),
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = if (summary.isCleanRun) {
+                                "Clean run! Zero mistakes!"
+                            } else {
+                                "No mistakes recorded so far."
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.weight(1f))
+            } else {
+                Text(
+                    text = "What to Review",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.align(Alignment.Start),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(summary.mistakes) { mistake ->
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = BolBuddyColors.CardSurface),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = BolBuddyColors.RedAccent,
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = mistake.expectedEquation,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    val detail = when (mistake.type) {
+                                        MistakeType.MISSED_STEP -> "Skipped step"
+                                        MistakeType.WRONG_ANSWER -> "Heard: ${mistake.heardText}"
+                                    }
+                                    Text(
+                                        text = detail,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = BolBuddyColors.MutedText,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Button(
+                onClick = onPracticeAgain,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .testTag("practice_again_button"),
+            ) {
+                Text("Practice Again")
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = onBackHome,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .testTag("back_home_button"),
+            ) {
+                Text("Pick Another Table")
+            }
+        }
+    }
+}

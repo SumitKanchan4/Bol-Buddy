@@ -1,3 +1,2 @@
 # ProGuard rules for BolBuddy app
--keep class org.vosk.** { *; }
--keep class com.sun.jna.** { *; }
+-keep class com.k2fsa.sherpa.onnx.** { *; }

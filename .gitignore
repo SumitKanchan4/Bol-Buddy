@@ -18,6 +18,7 @@ captures/
 *.ap_
 *.aab
 *.dex
+core/speech/local-maven/**/*.aar
 
 # Downloaded test models / scratch
 models-cache/

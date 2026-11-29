@@ -1,0 +1,479 @@
+package com.bolbuddy.core.speech
+
+import android.util.Log
+import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig
+import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.SileroVadModelConfig
+import com.k2fsa.sherpa.onnx.Vad
+import com.k2fsa.sherpa.onnx.VadModelConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * Resolved local file paths inside an unpacked Sherpa-ONNX Parakeet TDT-CTC 110M + Silero VAD pack.
+ */
+data class SherpaParakeetPaths(
+    val modelPath: String,
+    val tokensPath: String,
+    val sileroVadPath: String,
+) {
+    companion object {
+        fun resolveFromDirectory(dir: File): SherpaParakeetPaths? {
+            if (!dir.isDirectory) return null
+            val files = dir.listFiles().orEmpty()
+            val model = files.firstOrNull { it.isFile && it.name == "model.int8.onnx" }
+                ?: files.firstOrNull { it.isFile && it.name == "model.onnx" }
+                ?: return null
+            val tokens = files.firstOrNull { it.isFile && it.name == "tokens.txt" }
+                ?: return null
+            val vad = files.firstOrNull { it.isFile && it.name == "silero_vad.onnx" }
+                ?: return null
+            return SherpaParakeetPaths(
+                modelPath = model.absolutePath,
+                tokensPath = tokens.absolutePath,
+                sileroVadPath = vad.absolutePath,
+            )
+        }
+    }
+}
+
+/**
+ * Thread-safe singleton cache holding the initialized Sherpa-ONNX [OfflineRecognizer]
+ * (`Parakeet TDT-CTC 110M INT8`) and Silero [Vad] across practice sessions.
+ */
+class SherpaModelCache(
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    internal data class LoadedEngines(
+        val recognizer: OfflineRecognizer,
+        val vad: Vad,
+    )
+
+    private val mutex = Mutex()
+    private var cachedKey: String? = null
+    private var cachedEngines: LoadedEngines? = null
+
+    /** Preloads Parakeet 110M + Silero VAD in background so practice startup is immediate. */
+    suspend fun preload(modelDirPath: String) {
+        getOrLoad(modelDirPath)
+    }
+
+    internal suspend fun getOrLoad(modelDirPath: String): LoadedEngines = mutex.withLock {
+        val current = cachedEngines
+        if (current != null && cachedKey == modelDirPath) {
+            return@withLock current
+        }
+
+        withContext(ioDispatcher) {
+            val startedMs = System.currentTimeMillis()
+            val paths = SherpaParakeetPaths.resolveFromDirectory(File(modelDirPath))
+                ?: throw IllegalStateException("Incomplete Sherpa Parakeet model directory: $modelDirPath")
+
+            releaseLocked()
+
+            val nemoConfig = OfflineNemoEncDecCtcModelConfig().apply {
+                model = paths.modelPath
+            }
+
+            val modelConfig = OfflineModelConfig().apply {
+                nemo = nemoConfig
+                tokens = paths.tokensPath
+                numThreads = 4
+                debug = false
+                provider = "cpu"
+            }
+
+            val recognizerConfig = OfflineRecognizerConfig().apply {
+                this.modelConfig = modelConfig
+                decodingMethod = "greedy_search"
+            }
+
+            val sileroConfig = SileroVadModelConfig().apply {
+                model = paths.sileroVadPath
+                threshold = VAD_THRESHOLD
+                minSilenceDuration = 0.25f
+                minSpeechDuration = 0.08f
+                windowSize = 512
+                // Keep VAD continuous; SherpaParakeetAsrEngine manages rolling utterance commits directly.
+                maxSpeechDuration = 30.0f
+            }
+
+            val vadConfig = VadModelConfig().apply {
+                sileroVadModelConfig = sileroConfig
+                sampleRate = 16_000
+                numThreads = 1
+                provider = "cpu"
+                debug = false
+            }
+
+            val recognizer = OfflineRecognizer(null, recognizerConfig)
+            val vad = Vad(null, vadConfig)
+
+            val loaded = LoadedEngines(recognizer = recognizer, vad = vad)
+            cachedEngines = loaded
+            cachedKey = modelDirPath
+            Log.d(TAG, "Loaded Parakeet 110M + Silero VAD in ${System.currentTimeMillis() - startedMs} ms")
+            loaded
+        }
+    }
+
+    fun release() {
+        releaseLocked()
+    }
+
+    private fun releaseLocked() {
+        runCatching { cachedEngines?.vad?.release() }
+        runCatching { cachedEngines?.recognizer?.release() }
+        cachedEngines = null
+        cachedKey = null
+    }
+
+    private companion object {
+        const val TAG = "BolBuddyASR"
+        const val VAD_THRESHOLD = 0.16f
+    }
+}
+
+/**
+ * Offline neural [AsrEngine] powered by Sherpa-ONNX (`Apache 2.0`), Silero VAD (`MIT`),
+ * and NVIDIA & Suno `Parakeet TDT-CTC 110M INT8` (`CC-BY-4.0`).
+ *
+ * Uses decoupled capture (`512`-sample frames) + a growing speech context window (`<= 12 s`)
+ * with noise-gated AGC normalization so soft child recitations get live ~450 ms partial
+ * updates without chopping words across short VAD boundaries.
+ */
+class SherpaParakeetAsrEngine(
+    private val audioPipeline: AudioCapturePipeline = AudioCapturePipeline(),
+    private val modelCache: SherpaModelCache = SherpaModelCache(),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) : AsrEngine {
+
+    private data class DecodeRequest(
+        val samples: FloatArray,
+        val epoch: Long,
+    )
+
+    private sealed interface DecodePick {
+        data class Final(val req: DecodeRequest) : DecodePick
+        data class Partial(val req: DecodeRequest) : DecodePick
+        data object FinalClosed : DecodePick
+        data object PartialClosed : DecodePick
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+    private val lifecycleMutex = Mutex()
+
+    private val _events = MutableSharedFlow<AsrEvent>(extraBufferCapacity = 64)
+    override val events: Flow<AsrEvent> = _events.asSharedFlow()
+
+    private var captureJob: Job? = null
+    private var decoderJob: Job? = null
+
+    override suspend fun preloadModel(modelDirPath: String) {
+        if (File(modelDirPath).isDirectory) {
+            runCatching { modelCache.preload(modelDirPath) }
+                .onFailure { Log.w(TAG, "Parakeet preload failed: ${it.message}") }
+        }
+    }
+
+    override suspend fun startListening(config: AsrConfig) {
+        lifecycleMutex.withLock {
+            stopActiveLocked()
+
+            val engines = try {
+                modelCache.getOrLoad(config.modelDirPath).also {
+                    it.vad.reset()
+                    it.vad.clear()
+                }
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                Log.e(TAG, "Failed to initialize Parakeet 110M", t)
+                _events.tryEmit(AsrEvent.Error("Failed to load offline speech model: ${t.message}", t))
+                return
+            }
+
+            _events.tryEmit(AsrEvent.Ready)
+            Log.d(TAG, "Parakeet 110M listening started")
+
+            val finalChannel = Channel<DecodeRequest>(capacity = Channel.UNLIMITED)
+            val partialChannel = Channel<DecodeRequest>(capacity = Channel.CONFLATED)
+
+            decoderJob = scope.launch {
+                runDecoderLoop(engines, config.sampleRateHz, finalChannel, partialChannel)
+            }
+
+            captureJob = scope.launch {
+                val preRoll = ArrayDeque<FloatArray>(PRE_ROLL_FRAMES)
+                val utteranceFrames = ArrayList<FloatArray>(MAX_UTTERANCE_FRAMES)
+                var inSpeech = false
+                var silentFrames = 0
+                var lastSpeechEndIdx = 0
+                var framesSincePartial = 0
+                var currentEpoch = 0L
+
+                try {
+                    audioPipeline.capture(
+                        sampleRateHz = config.sampleRateHz,
+                        enableAec = config.enableAec,
+                    ).collect { frame ->
+                        _events.tryEmit(AsrEvent.Amplitude(frame.normalizedRms))
+                        val floats = PcmFloatConverter.toNormalizedFloats(frame.samples, frame.length)
+                        engines.vad.acceptWaveform(floats)
+                        while (!engines.vad.empty()) {
+                            engines.vad.pop()
+                        }
+                        val speechNow = engines.vad.isSpeechDetected()
+
+                        if (!inSpeech) {
+                            preRoll.addLast(floats)
+                            if (preRoll.size > PRE_ROLL_FRAMES) preRoll.removeFirst()
+                            if (speechNow) {
+                                inSpeech = true
+                                utteranceFrames.addAll(preRoll)
+                                utteranceFrames.add(floats)
+                                lastSpeechEndIdx = utteranceFrames.size
+                                silentFrames = 0
+                                framesSincePartial = 0
+                            }
+                        } else {
+                            utteranceFrames.add(floats)
+                            if (speechNow) {
+                                silentFrames = 0
+                                lastSpeechEndIdx = utteranceFrames.size
+                            } else {
+                                silentFrames++
+                            }
+                            framesSincePartial++
+
+                            val uttSeconds = (utteranceFrames.size * FRAME_SAMPLES) / config.sampleRateHz.toFloat()
+                            val silSeconds = (silentFrames * FRAME_SAMPLES) / config.sampleRateHz.toFloat()
+                            val commitThreshold = if (uttSeconds >= LONG_UTTERANCE_SEC) {
+                                SILENCE_COMMIT_LONG_SEC
+                            } else {
+                                SILENCE_COMMIT_SHORT_SEC
+                            }
+
+                            val readyForFinal =
+                                (silSeconds >= commitThreshold && utteranceFrames.size >= MIN_UTTERANCE_FRAMES) ||
+                                    utteranceFrames.size >= MAX_UTTERANCE_FRAMES
+
+                            if (readyForFinal) {
+                                snapshotTrimmedAudio(utteranceFrames, lastSpeechEndIdx)?.let { finalAudio ->
+                                    partialChannel.tryReceive() // Drop superseded partial before queuing final
+                                    finalChannel.trySend(DecodeRequest(finalAudio, epoch = currentEpoch))
+                                }
+                                utteranceFrames.clear()
+                                preRoll.clear()
+                                inSpeech = false
+                                silentFrames = 0
+                                lastSpeechEndIdx = 0
+                                framesSincePartial = 0
+                                currentEpoch++
+                            } else if (speechNow &&
+                                utteranceFrames.size >= MIN_UTTERANCE_FRAMES &&
+                                framesSincePartial >= PARTIAL_INTERVAL_FRAMES
+                            ) {
+                                framesSincePartial = 0
+                                snapshotTrimmedAudio(utteranceFrames, lastSpeechEndIdx)?.let { partialAudio ->
+                                    partialChannel.trySend(DecodeRequest(partialAudio, epoch = currentEpoch))
+                                }
+                            }
+                        }
+                    }
+                } catch (t: Throwable) {
+                    if (t !is CancellationException) {
+                        Log.e(TAG, "Audio capture error", t)
+                        _events.tryEmit(AsrEvent.Error("Microphone error: ${t.message}", t))
+                    }
+                } finally {
+                    if (utteranceFrames.isNotEmpty() && lastSpeechEndIdx > 0) {
+                        snapshotTrimmedAudio(utteranceFrames, lastSpeechEndIdx)?.let { tail ->
+                            finalChannel.trySend(DecodeRequest(tail, epoch = currentEpoch))
+                        }
+                    }
+                    finalChannel.close()
+                    partialChannel.close()
+                }
+            }
+        }
+    }
+
+    override suspend fun stopListening() {
+        lifecycleMutex.withLock {
+            stopActiveLocked()
+        }
+    }
+
+    override fun release() {
+        captureJob?.cancel()
+        decoderJob?.cancel()
+        captureJob = null
+        decoderJob = null
+        scope.cancel()
+    }
+
+    private suspend fun stopActiveLocked() {
+        captureJob?.cancelAndJoin()
+        captureJob = null
+        decoderJob?.join()
+        decoderJob = null
+    }
+
+    private suspend fun runDecoderLoop(
+        engines: SherpaModelCache.LoadedEngines,
+        sampleRateHz: Int,
+        finalChannel: Channel<DecodeRequest>,
+        partialChannel: Channel<DecodeRequest>,
+    ) {
+        var finalClosed = false
+        var partialClosed = false
+        var lastPartialText = ""
+        var highestFinalEpoch = -1L
+
+        try {
+            while (!finalClosed) {
+                val picked = select {
+                    finalChannel.onReceiveCatching { res ->
+                        val value = res.getOrNull()
+                        if (value != null) DecodePick.Final(value) else DecodePick.FinalClosed
+                    }
+                    if (!partialClosed) {
+                        partialChannel.onReceiveCatching { res ->
+                            val value = res.getOrNull()
+                            if (value != null) DecodePick.Partial(value) else DecodePick.PartialClosed
+                        }
+                    }
+                }
+
+                when (picked) {
+                    is DecodePick.Final -> {
+                        highestFinalEpoch = maxOf(highestFinalEpoch, picked.req.epoch)
+                        lastPartialText = ""
+                        decodeAndEmit(
+                            engines = engines,
+                            rawSamples = picked.req.samples,
+                            sampleRateHz = sampleRateHz,
+                            isFinal = true,
+                        )
+                    }
+                    DecodePick.FinalClosed -> finalClosed = true
+                    is DecodePick.Partial -> {
+                        if (picked.req.epoch > highestFinalEpoch) {
+                            val emitted = decodeAndEmit(
+                                engines = engines,
+                                rawSamples = picked.req.samples,
+                                sampleRateHz = sampleRateHz,
+                                isFinal = false,
+                                previousText = lastPartialText,
+                            )
+                            if (emitted != null) {
+                                lastPartialText = emitted
+                            }
+                        }
+                    }
+                    DecodePick.PartialClosed -> partialClosed = true
+                }
+            }
+        } finally {
+            _events.tryEmit(AsrEvent.Stopped)
+        }
+    }
+
+    private fun decodeAndEmit(
+        engines: SherpaModelCache.LoadedEngines,
+        rawSamples: FloatArray,
+        sampleRateHz: Int,
+        isFinal: Boolean,
+        previousText: String = "",
+    ): String? {
+        val rawRms = SpeechAgcNormalizer.computeRms(rawSamples)
+        val normalized = SpeechAgcNormalizer.normalize(rawSamples)
+        val startedMs = System.currentTimeMillis()
+        val stream = engines.recognizer.createStream()
+        return try {
+            stream.acceptWaveform(normalized, sampleRateHz)
+            engines.recognizer.decode(stream)
+            val raw = engines.recognizer.getResult(stream).text
+            val clean = TranscriptCleaner.clean(raw)
+            val elapsedMs = System.currentTimeMillis() - startedMs
+            val kind = if (isFinal) "FINAL" else "PARTIAL"
+            Log.d(
+                TAG,
+                "Parakeet ($kind, ${elapsedMs}ms, ${rawSamples.size / 16}ms audio, rms=${"%.3f".format(rawRms)}): '$clean'",
+            )
+            if (isFinal) {
+                if (clean.isNotEmpty()) {
+                    _events.tryEmit(AsrEvent.FinalText(clean))
+                }
+                clean
+            } else if (clean.isNotEmpty() && clean != previousText) {
+                _events.tryEmit(AsrEvent.PartialText(clean))
+                clean
+            } else {
+                null
+            }
+        } finally {
+            stream.release()
+        }
+    }
+
+    private fun snapshotTrimmedAudio(
+        frames: List<FloatArray>,
+        lastSpeechEndIdx: Int,
+    ): FloatArray? {
+        val frameCount = minOf(frames.size, lastSpeechEndIdx + TAIL_HANGOVER_FRAMES)
+        if (frameCount <= 0) return null
+        var totalSamples = 0
+        for (i in 0 until frameCount) {
+            totalSamples += frames[i].size
+        }
+        val out = FloatArray(totalSamples)
+        var offset = 0
+        for (i in 0 until frameCount) {
+            val chunk = frames[i]
+            chunk.copyInto(out, destinationOffset = offset)
+            offset += chunk.size
+        }
+        return out
+    }
+
+    private companion object {
+        const val TAG = "BolBuddyASR"
+        const val FRAME_SAMPLES = 512
+        const val PRE_ROLL_FRAMES = 10 // 320 ms
+        const val TAIL_HANGOVER_FRAMES = 4 // 128 ms
+        const val MIN_UTTERANCE_FRAMES = 14 // 448 ms
+        const val PARTIAL_INTERVAL_FRAMES = 14 // ~448 ms
+        const val MAX_UTTERANCE_FRAMES = 375 // 12.0 s
+        const val LONG_UTTERANCE_SEC = 6.5f
+        const val SILENCE_COMMIT_SHORT_SEC = 0.85f
+        const val SILENCE_COMMIT_LONG_SEC = 0.25f
+    }
+}
+
+/**
+ * Phase 1 placeholder for [TtsEngine]; Phase 3 introduces Android offline TTS (`en-IN` / `hi-IN`).
+ */
+class NoOpTtsEngine : TtsEngine {
+    override suspend fun speak(text: String, languageTag: String) = Unit
+    override fun stop() = Unit
+    override fun release() = Unit
+}

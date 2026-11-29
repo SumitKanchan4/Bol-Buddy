@@ -24,17 +24,17 @@ Task tracker following [implementation.md](implementation.md), [decisions.md](de
 ---
 
 ## Phase 1B: Offline Speech Pipeline & Compose UI (`feat/phase1-tables-ui`)
-* [ ] **`:core:speech` (`role-developer`):** Implement `AsrEngine`, `AudioCapturePipeline` (16 kHz PCM + lifecycle/AEC), `VoskAsrEngine`, and `TtsEngine` stub
-* [ ] **`:core:speech` (`role-tester`):** Benchmark unconstrained vs number/cadence grammar on Indian table audio samples; add buffered PCM stream tests
-* [ ] **`:app` (`role-developer`):** Implement `ModelSetupScreen`, `HomeScreen`, `TablePracticeScreen` (Blue/Green/Red visual states + optional debug transcript), `SessionSummaryScreen`, and `LicensesScreen`
-* [ ] **`:app` (`role-tester`):** Add Compose UI tests (permission denial/recovery, color state transitions, summary breakdown, Licenses screen)
-* [ ] **Verification & Merge (`git-squash-workflow`):** Run full `./gradlew test`, `./gradlew :app:assembleDebug`, AVD `koshvault_test` smoke run, physical device offline calibration, confirm with user, and squash-merge to `master`
+* [x] **`:core:speech` (`role-developer`):** Implement `AsrEngine`, `AudioCapturePipeline` (16 kHz `512`-sample PCM + lifecycle/AEC), `SherpaParakeetAsrEngine` (`Sherpa-ONNX 2.0.3` + `Parakeet TDT-CTC 110M` INT8 + `Silero VAD` + rolling-context AGC), `SpeechSignalProcessing`, and `TtsEngine` stub
+* [x] **`:core:speech` (`role-tester`):** Benchmark 7 offline Sherpa-ONNX models against real Pixel 7a table recitation (`29_Nov_at_1_51_pm.wav`), add unit tests for `SpeechAgcNormalizer`, `TranscriptCleaner`, `PcmFloatConverter`, and `SherpaParakeetPaths`, and publish `models-v3` release
+* [x] **`:app` (`role-developer`):** Implement `ModelSetupScreen`, `HomeScreen`, `TablePracticeScreen` (Blue/Green/Red visual states + optional debug transcript), `SessionSummaryScreen`, and `LicensesScreen` (with `CC-BY-4.0` NVIDIA/Suno Parakeet attribution)
+* [x] **`:app` (`role-tester`):** Add Compose UI tests (permission denial/recovery, color state transitions, summary breakdown, Licenses screen)
+* [x] **Verification & Merge (`git-squash-workflow`):** Run full `./gradlew test`, `./gradlew :app:assembleDebug`, AVD `koshvault_test` UI tests, physical Pixel 7a live recitation verification (parent & child), confirm with user, and squash-merge to `master`
 
 ---
 
 ## Phase 2: Poem & Text Recitation — English & Hindi (`feat/phase2-poems`)
-* [ ] Verify licenses for ML Kit Text Recognition v2 (Latin + Devanagari) & `vosk-model-small-hi-0.22` (`Apache 2.0`)
-* [ ] Publish `vosk-model-small-hi-0.22.zip` (`Apache 2.0`) to GitHub Releases `manifest.json` (evaluate Sherpa-ONNX if Hindi/kid accuracy warrants)
+* [ ] Verify licenses for ML Kit Text Recognition v2 (Latin + Devanagari) (`Apache 2.0` / Play Store-safe SDK) and evaluate Hindi (`hi`) ASR pack (`Whisper` / `Indic` Apache/MIT) for Phase 2 Devanagari/Hinglish poems
+* [ ] Add multi-pack language routing in `AsrEngine` / `ModelSetupViewModel` (keeping `Parakeet 110M` for English and Hindi pack for Hindi poems)
 * [ ] Implement `ACTION_SEND` (`image/*` & `text/plain`), CameraX + cropper, Clipboard paste, and offline ML Kit OCR + Review/Edit/Save flow
 * [ ] Build `Profile → Subject → Topic → Poems` syllabus library (`PoemItemEntity` + UI)
 * [ ] Implement `PoemMatcher` (line-by-line fuzzy + skip recovery), Memory/Blur + Peek UI, and full scenario tests; confirm & squash-merge to `master`

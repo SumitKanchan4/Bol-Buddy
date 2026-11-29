@@ -63,21 +63,31 @@ class GitHubModelRepository(
 
     override suspend fun loadManifest(preferRemote: Boolean): ModelManifest = withContext(ioDispatcher) {
         val cachedFile = File(filesDir, CACHED_MANIFEST_FILE)
+        val cacheMetaFile = File(filesDir, CACHED_MANIFEST_META_FILE)
+        val fallbackManifest = json.decodeFromString<ModelManifest>(fallbackManifestJson)
+        val expectedMeta = "$manifestUrl|${fallbackManifest.packs.joinToString(",") { it.id }}"
+
         if (preferRemote) {
             runCatching {
                 val remoteText = fetchText(manifestUrl)
                 val parsed = json.decodeFromString<ModelManifest>(remoteText)
                 cachedFile.parentFile?.mkdirs()
                 cachedFile.writeText(remoteText)
+                cacheMetaFile.writeText(expectedMeta)
                 return@withContext parsed
             }
         }
-        if (cachedFile.exists()) {
+        val cachedMeta = runCatching { if (cacheMetaFile.exists()) cacheMetaFile.readText() else null }.getOrNull()
+        if (cachedFile.exists() && cachedMeta == expectedMeta) {
             runCatching {
                 return@withContext json.decodeFromString<ModelManifest>(cachedFile.readText())
             }
+        } else if (cachedFile.exists() || cacheMetaFile.exists()) {
+            // Invalidate cached manifests from prior releases or mismatched manifest URLs on app upgrades.
+            cachedFile.delete()
+            cacheMetaFile.delete()
         }
-        json.decodeFromString<ModelManifest>(fallbackManifestJson)
+        fallbackManifest
     }
 
     override fun getPackStatus(pack: ModelPackInfo): ModelPackStatus {
@@ -283,27 +293,28 @@ class GitHubModelRepository(
     companion object {
         const val READY_MARKER_FILE = ".bolbuddy-ready"
         private const val CACHED_MANIFEST_FILE = "manifest_cache.json"
+        private const val CACHED_MANIFEST_META_FILE = "manifest_cache_meta.txt"
         private const val PROGRESS_EMIT_STEP_BYTES = 64 * 1024L
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val READ_TIMEOUT_MS = 20_000
 
         const val DEFAULT_MANIFEST_URL =
-            "https://github.com/SumitKanchan4/Bol-Buddy/releases/download/models-v1/manifest.json"
+            "https://github.com/SumitKanchan4/Bol-Buddy/releases/download/models-v3/manifest.json"
 
         const val DEFAULT_FALLBACK_MANIFEST_JSON = """
             {
               "schemaVersion": 1,
               "packs": [
                 {
-                  "id": "asr-en-in-v1",
-                  "name": "Vosk Small Indian English (0.4)",
-                  "language": "en-IN",
-                  "version": "0.4",
-                  "downloadUrl": "https://github.com/SumitKanchan4/Bol-Buddy/releases/download/models-v1/vosk-model-small-en-in-0.4.zip",
-                  "sha256": "20663dcac4d5cb783a579c54d98339344a688e4ec6e1b4a4b059fd1235454cc7",
-                  "sizeBytes": 37573330,
-                  "license": "Apache-2.0",
-                  "noticeText": "Vosk Small Indian English Model (vosk-model-small-en-in-0.4) by Alpha Cephei, licensed under the Apache License, Version 2.0."
+                  "id": "asr-parakeet-110m-en-v1",
+                  "name": "Parakeet TDT-CTC 110M + Silero VAD (INT8)",
+                  "language": "en",
+                  "version": "1.0",
+                  "downloadUrl": "https://github.com/SumitKanchan4/Bol-Buddy/releases/download/models-v3/bolbuddy-asr-parakeet-110m-int8-v1.zip",
+                  "sha256": "352c214758d2034e5e7357b2ed3267bddc8f14630043987361074531e315b2da",
+                  "sizeBytes": 101529675,
+                  "license": "CC-BY-4.0 / Apache-2.0 / MIT",
+                  "noticeText": "NVIDIA & Suno Parakeet TDT-CTC 110M (CC-BY-4.0) + Silero VAD (MIT) powered by Sherpa-ONNX (Apache License 2.0)."
                 }
               ]
             }

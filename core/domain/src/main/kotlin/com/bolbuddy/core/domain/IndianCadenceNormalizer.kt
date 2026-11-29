@@ -29,6 +29,7 @@ object IndianCadenceNormalizer {
         "to" to 2,
         "too" to 2,
         "tu" to 2,
+        "do" to 2,
         "three" to 3,
         "tree" to 3,
         "four" to 4,
@@ -110,7 +111,8 @@ object IndianCadenceNormalizer {
     )
 
     private val connectorWords = setOf(
-        "za", "ja", "jha", "jar", "sha", "sa", "the", "are", "is", "a",
+        "za", "ja", "jha", "jar", "job", "sha", "sa", "ya", "cha", "da", "ta", "la", "ka", "ge", "ha",
+        "ze", "zee", "ji", "jee", "the", "are", "is", "a", "so", "say",
         "into", "times", "multiply", "multiplied", "by", "equals", "equal",
     )
 
@@ -140,7 +142,11 @@ object IndianCadenceNormalizer {
         return transcript
             .lowercase()
             .replace("×", " x ")
+            .replace("*", " x ")
             .replace("=", " equals ")
+            // Whisper frequently transcribes Indian "two-za / threes-a" as possessives ("2's", "two's", "three's")
+            .replace(Regex("\\b(\\d+)'s\\b"), "$1 are")
+            .replace("'s", "s")
             .split(Regex("[\\s,;:.!?\"'()/]+"))
             .flatMap { token ->
                 when {
@@ -240,15 +246,26 @@ object IndianCadenceNormalizer {
                     i++
                 }
                 AtomicKind.HUNDRED -> {
-                    val (combinedValue, nextIdx) = parseHundredSuffix(100, atoms, i + 1)
-                    result.add(SpokenToken.Number(combinedValue, atoms[nextIdx - 1].rawIndex + 1))
-                    i = nextIdx
+                    val prev = atoms.getOrNull(i - 1)
+                    if (prev != null &&
+                        (prev.kind == AtomicKind.UNIT || prev.kind == AtomicKind.NUMBER) &&
+                        prev.value in 3..9 &&
+                        !prev.attachedConnector
+                    ) {
+                        result.add(SpokenToken.Noise(cur.raw, cur.rawIndex + 1))
+                        i++
+                    } else {
+                        val (combinedValue, nextIdx) = parseHundredSuffix(100, atoms, i + 1)
+                        result.add(SpokenToken.Number(combinedValue, atoms[nextIdx - 1].rawIndex + 1))
+                        i = nextIdx
+                    }
                 }
                 AtomicKind.UNIT, AtomicKind.NUMBER, AtomicKind.TENS -> {
                     val next = atoms.getOrNull(i + 1)
-                    // Case 1: "<1..9> hundred ..." e.g., "one hundred twenty", "two hundred"
+                    // Case 1: "<1 or 2> hundred ..." -> 100..200 (tables 2..20 max product is 200;
+                    // avoids corrupting "2 9 hundred 18" -> [2, 918] when ASR mishears "ja" as "hundred").
                     if ((cur.kind == AtomicKind.UNIT || cur.kind == AtomicKind.NUMBER) &&
-                        cur.value in 1..9 &&
+                        cur.value in 1..2 &&
                         !cur.attachedConnector &&
                         next?.kind == AtomicKind.HUNDRED
                     ) {

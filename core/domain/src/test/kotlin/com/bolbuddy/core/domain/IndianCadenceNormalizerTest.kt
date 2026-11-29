@@ -33,6 +33,13 @@ class IndianCadenceNormalizerTest {
     }
 
     @Test
+    fun `normalizes whisper punctuation possessives and asterisk multiplication`() {
+        assertEquals(listOf(2, 2, 4), numbersOnly("Two, two's are four."))
+        assertEquals(listOf(2, 2, 4), numbersOnly("2 2's are 4"))
+        assertEquals(listOf(2, 3, 6), numbersOnly("2 * 3 = 6"))
+    }
+
+    @Test
     fun `normalizes compound numbers up to 200 without breaking 20x4 cadence`() {
         assertEquals(listOf(12, 2, 24), numbersOnly("twelve two za twenty four"))
         assertEquals(listOf(15, 8, 120), numbersOnly("fifteen eight za one twenty"))
@@ -41,6 +48,7 @@ class IndianCadenceNormalizerTest {
         // Crucial: "twenty four za eighty" must stay 20, 4, 80 (not 24, 80)
         assertEquals(listOf(20, 4, 80), numbersOnly("twenty four za eighty"))
         assertEquals(listOf(20, 1, 20), numbersOnly("twenty one ja twenty"))
+        assertEquals(listOf(2, 9, 18), numbersOnly("two nine hundred eighteen"))
     }
 
     @Test

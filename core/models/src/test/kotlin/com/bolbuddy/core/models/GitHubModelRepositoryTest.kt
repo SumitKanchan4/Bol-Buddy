@@ -187,7 +187,33 @@ class GitHubModelRepositoryTest {
         )
         val manifest = repo.loadManifest(preferRemote = true)
         assertEquals(1, manifest.schemaVersion)
-        assertEquals("asr-en-in-v1", manifest.packs.single().id)
+        assertEquals("asr-parakeet-110m-en-v1", manifest.packs.single().id)
+    }
+
+    @Test
+    fun `loadManifest invalidates stale cached manifest from previous release and preserves fresh remote cache`() = runTest {
+        // Simulate an older v2 cache left on disk before app upgrade to models-v3
+        File(filesDir, "manifest_cache.json").writeText(
+            """{"schemaVersion":1,"packs":[{"id":"asr-whisper-base-en-hi-v1","name":"Old Whisper","language":"en,hi","version":"1.0","downloadUrl":"https://example.com/old.zip","sha256":"abc","sizeBytes":10,"license":"MIT","noticeText":"old"}]}""",
+        )
+
+        val repoOffline = GitHubModelRepository(
+            filesDir = filesDir,
+            manifestUrl = "http://127.0.0.1:1/unreachable.json",
+        )
+        val upgraded = repoOffline.loadManifest(preferRemote = false)
+        assertEquals("asr-parakeet-110m-en-v1", upgraded.packs.single().id)
+        assertFalse(File(filesDir, "manifest_cache.json").exists())
+
+        // Fresh remote fetch for current release caches cleanly for subsequent offline loads
+        val remoteJson = """{"schemaVersion":1,"packs":[{"id":"asr-parakeet-110m-en-v1","name":"Remote Parakeet","language":"en","version":"1.1","downloadUrl":"$baseUrl/model.zip","sha256":"def","sizeBytes":123,"license":"CC-BY-4.0","noticeText":"ok"}]}"""
+        routes["/manifest.json"] = MockHttpResponse(200, remoteJson.toByteArray())
+        val repoOnline = GitHubModelRepository(
+            filesDir = filesDir,
+            manifestUrl = "$baseUrl/manifest.json",
+        )
+        assertEquals("1.1", repoOnline.loadManifest(preferRemote = true).packs.single().version)
+        assertEquals("1.1", repoOnline.loadManifest(preferRemote = false).packs.single().version)
     }
 
     @Test

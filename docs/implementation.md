@@ -22,7 +22,7 @@ BolBuddy/
 ├── app/                   # Compose screens, Navigation, ViewModels, AppContainer, Share intents
 ├── core/
 │   ├── domain/            # Pure Kotlin/JVM: IndianCadenceNormalizer, TableSessionEngine, PoemMatcher, domain models
-│   ├── speech/            # AsrEngine, AudioCapturePipeline, VoskAsrEngine, TtsEngine interface
+│   ├── speech/            # AsrEngine, AudioCapturePipeline, SherpaParakeetAsrEngine (Parakeet 110M + Silero VAD), TtsEngine interface
 │   ├── models/            # GitHub Releases manifest client, HTTP downloader, SHA-256 verifier, atomic zip extractor
 │   └── data/              # Room DB (profiles, subjects, topics, sessions, mistakes, poems) & DataStore settings
 ├── models/
@@ -52,15 +52,15 @@ BolBuddy/
 
 ### B. `:core:models` (GitHub Releases Model Pack Manager)
 * **Manifest Schema (`models/manifest.json`):**
-  * Entries keyed by `packId` (e.g., `asr-en-in-v1`, `asr-hi-v1`) with `version`, `language`, `downloadUrl`, `sha256`, `sizeBytes`, `license`, and `noticeText`.
+  * Entries keyed by `packId` (e.g., `asr-parakeet-110m-en-v1`) with `version`, `language`, `downloadUrl`, `sha256`, `sizeBytes`, `license`, and `noticeText`.
 * **Safe Download & Unpack Pipeline:**
   * Streams download on `Dispatchers.IO` emitting `DownloadState` (`Idle`, `Downloading(progress)`, `Verifying`, `Extracting`, `Ready`, `Error`).
   * Verifies SHA-256 before extraction; unpacks into a staging directory and atomically renames into `filesDir/models/<packId>/`, cleaning temp files on any failure or cancellation.
 
 ### C. `:core:speech` (Offline Streaming Audio & ASR/TTS Interfaces)
-* **`AsrEngine`:** `startListening(config)`, `stopListening()`, `events: Flow<AsrEvent>` (`PartialText`, `FinalText`, `RmsLevel`, `Error`).
-* **`AudioCapturePipeline`:** Captures 16 kHz mono 16-bit PCM via `AudioRecord` on a dedicated background dispatcher; manages `AcousticEchoCanceler` if optional sound cues are enabled; releases native handles cleanly on lifecycle stop.
-* **`VoskAsrEngine` (Phase 1):** Uses `com.alphacephei:vosk-android:0.3.75@aar` + `net.java.dev.jna:jna:5.18.1@aar` (`Apache 2.0`) with `vosk-model-small-en-in-0.4` (`Apache 2.0`). Supports evaluating unconstrained vs number/cadence-grammar recognition behind the same contract.
+* **`AsrEngine`:** `startListening(config)`, `stopListening()`, `events: Flow<AsrEvent>` (`Ready`, `PartialText`, `FinalText`, `Amplitude`, `Error`, `Stopped`).
+* **`AudioCapturePipeline`:** Captures 16 kHz mono 16-bit PCM (`512`-sample frames, `MIC` primary source) via `AudioRecord` on a dedicated audio-priority loop; manages `AcousticEchoCanceler` if optional sound cues are enabled; releases native handles cleanly on lifecycle stop.
+* **`SherpaParakeetAsrEngine` (Phase 1):** Uses `com.k2fsa.sherpa.onnx:sherpa-onnx:2.0.3` (`Apache 2.0`, auto-resolved to `:core:speech/local-maven`) + NVIDIA & Suno `Parakeet TDT-CTC 110M INT8` (`CC-BY-4.0`) + `Silero VAD` (`MIT`) from `models-v3`. Decouples capture from inference via a growing utterance window (`<= 12 s`), noise-gated AGC normalization, ~448 ms streaming partials, and singleton `SherpaModelCache`.
 * **`TtsEngine`:** Interface defined in `:core:speech` (stubbed in Phase 1; backed by Android offline `TextToSpeech` in Phase 3).
 
 ### D. `:core:data` (Room + DataStore)
@@ -74,17 +74,17 @@ BolBuddy/
 * **DataStore:** Stores user preferences (`waitOnMistakeDefault`, `hapticsEnabled`, `soundCuesEnabled`, `debugTranscriptEnabled`, installed model versions).
 
 ### E. `:app` (Jetpack Compose UI — Phase 1)
-* **`ModelSetupScreen`:** First-launch download card for `en-IN` ASR (~36 MB from GitHub Releases) with progress bar, retry, and offline-ready indicator.
+* **`ModelSetupScreen`:** First-launch download card for `Parakeet TDT-CTC 110M + Silero VAD` (~96.8 MiB from GitHub Releases `models-v3`) with progress bar, retry, and offline-ready indicator.
 * **`HomeScreen`:** Editable kid profile header, table selector (`2`–`20`), Flow vs Wait-on-Mistake toggle, optional haptics/debug transcript toggles, stars/streak badge, and Open Source Licenses button.
 * **`TablePracticeScreen`:** Full-screen color-reactive surface (`Neutral Blue` / `Green` / `Red` flash), large `N × k = ?` card, 10 step dots, subtle mic pulse, optional raw transcript debug strip, and prominent **Finish** button.
 * **`SessionSummaryScreen`:** Total red count, `Expected vs Heard` mistake breakdown, stars earned, **Practice Again**, and **Retry Missed Only**.
-* **`LicensesScreen`:** Displays `Apache 2.0` / `MIT` / `BSD` library & model attributions (`Vosk`, `JNA`, `vosk-model-small-en-in-0.4`, AndroidX/Compose).
+* **`LicensesScreen`:** Displays `Apache 2.0` / `MIT` / `BSD` / `CC-BY-4.0` library & model attributions (`Sherpa-ONNX 2.0.3`, `NVIDIA / Suno Parakeet TDT-CTC 110M`, `Silero VAD`, `ONNX Runtime`, AndroidX/Compose, Kotlin).
 
 ---
 
 ## 4. Phase 2 & Phase 3 Extension Points
 
-* **Phase 2 (`feat/phase2-poems`):** `ACTION_SEND` (`image/*`, `text/plain`), CameraX + cropper, Clipboard paste, Google ML Kit Text Recognition v2 (Latin + Devanagari offline), Review/Edit/Save UI into `Profile → Subject → Topic → PoemItemEntity`, `vosk-model-small-hi-0.22.zip` (`Apache 2.0`) model pack, `PoemMatcher`, and Memory/Blur + Peek UI.
+* **Phase 2 (`feat/phase2-poems`):** `ACTION_SEND` (`image/*`, `text/plain`), CameraX + cropper, Clipboard paste, Google ML Kit Text Recognition v2 (Latin + Devanagari offline), Review/Edit/Save UI into `Profile → Subject → Topic → PoemItemEntity`, downloadable Hindi (`hi`) ASR pack alongside `Parakeet 110M` (`en`), `PoemMatcher`, and Memory/Blur + Peek UI.
 * **Phase 3 (`feat/phase3-tts-qa`):** `AndroidOfflineTtsEngine` (`en-IN` / `hi-IN`) for spoken mistake feedback, multi-Q&A extraction & confirmation editor, TTS oral quiz flow, and downloadable compact `Apache 2.0`/`MIT` semantic/SLM packs (`all-MiniLM-L6-v2` INT8 ~23 MB or `SmolLM2` `Apache 2.0`).
 
 ---

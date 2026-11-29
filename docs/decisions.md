@@ -5,7 +5,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ID | Topic | Choice | Status |
 | :--- | :--- | :--- | :--- |
 | ADR-001 | Live Recitation Flow | Non-blocking flow + optional Wait-on-Mistake + manual Finish summary | Active |
-| ADR-002 | Offline Speech Engine | Embedded streaming ASR (`Vosk` behind `AsrEngine`), not native `SpeechRecognizer` | Active |
+| ADR-002 | Offline Speech Engine | Replaced native `SpeechRecognizer` with embedded `AsrEngine` (Vosk initially; superseded by `ADR-010`) | Superseded |
 | ADR-003 | Voice TTS & Verba-TTS | Pluggable `TtsEngine` (Android offline TTS now; `Verba-TTS` blocked/spike) | Active |
 | ADR-004 | Live Feedback Modality | Visual-only Red/Green glow during mic streaming (optional haptics / AEC sound) | Active |
 | ADR-005 | Maths Tables Scope | Tables 2–20 (`×1..×10`, auto-skip `×1`), Indian English only (no Hindi tables) | Active |
@@ -13,6 +13,8 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ADR-007 | Syllabus Data Model | Optional kid profiles scaling to `Profile → Subject → Topic → Content` | Active |
 | ADR-008 | Model Distribution | Light base APK (~20–30 MB); models downloaded from GitHub Releases + SHA-256 | Active |
 | ADR-009 | Licensing & Git Flow | Commercial-safe `Apache 2.0`/`MIT`/`BSD` only; squash-merge branches to `master` | Active |
+| ADR-010 | Sherpa-ONNX Whisper Base | Replaced Vosk with `Sherpa-ONNX` + `Silero VAD` + `Whisper Base` INT8 (superseded by `ADR-011`) | Superseded |
+| ADR-011 | Parakeet TDT-CTC 110M | `Sherpa-ONNX` (`Apache 2.0`) + `Silero VAD` (`MIT`) + `Parakeet TDT-CTC 110M` INT8 (`CC-BY-4.0`) | Active |
 
 ---
 
@@ -20,9 +22,9 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **Decision:** Keep recitation non-blocking by default (Green on track, Red flash on mistake/skip while continuing, manual **Finish** showing red count & missed items), plus an optional "Wait on Mistake" beginner toggle and lightweight Stars/Streaks.
 * **Reason:** Blocking on one missed step breaks a child's fast table/poem rhythm and desynchronizes live ASR.
 
-### ADR-002: Embedded Offline Streaming ASR (`AsrEngine`)
-* **Decision:** Abstract ASR behind `:core:speech`'s `AsrEngine` and start Phase 1 with `vosk-android` (`vosk-model-small-en-in-0.4`, ~36 MB) rather than Android's native `SpeechRecognizer`; allow swapping in Sherpa-ONNX later.
-* **Reason:** Native `SpeechRecognizer` ignores silence-timeout extras (~3–5s cutoffs), plays system restart beeps, requires manual Google offline pack downloads, and performs poorly on children's voices.
+### ADR-002: Embedded Offline Streaming ASR (`AsrEngine`) — Superseded by ADR-010
+* **Decision:** Abstract ASR behind `:core:speech`'s `AsrEngine` (initially tried `vosk-android` with `vosk-model-small-en-in-0.4`, now replaced by `ADR-010`).
+* **Reason:** Native `SpeechRecognizer` ignores silence-timeout extras (~3–5s cutoffs), plays system restart beeps, requires manual Google offline packs, and performs poorly on children's voices.
 
 ### ADR-003: Pluggable `TtsEngine` & Verba-TTS-Indic-Zero Status
 * **Decision:** Defer `Verba-TTS-Indic-Zero` to a spike only if permissive weights are published; use Android offline `TextToSpeech` (`en-IN`/`hi-IN`) behind `TtsEngine` in Phase 3 (with Sherpa-ONNX Piper/VITS as optional offline pack).
@@ -45,9 +47,17 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **Reason:** Supports building a full offline school syllabus over time without destructive DB migrations.
 
 ### ADR-008: Light Base APK + GitHub Releases Model Packs
-* **Decision:** Keep the APK lean (~20–30 MB) and download ASR/TTS/Q&A model packs once over Wi-Fi from `SumitKanchan4/Bol-Buddy` GitHub Releases with SHA-256 verification and atomic extraction. (ML Kit OCR uses bundled or Play Services delivery.)
+* **Decision:** Keep the APK lean and download ASR/TTS/Q&A model packs once over Wi-Fi from `SumitKanchan4/Bol-Buddy` GitHub Releases with SHA-256 verification and atomic extraction. (ML Kit OCR uses bundled or Play Services delivery.)
 * **Reason:** Zero server cost, slim initial install, and 100% offline runtime once cached.
 
 ### ADR-009: Commercial-Safe Licensing & `master` Squash Workflow
 * **Decision:** Allow only permissive commercial-friendly licenses (`Apache 2.0`, `MIT`, `BSD`, Play Store-safe Google SDKs) with an in-app Open Source Licenses screen; develop only on feature branches and squash-merge to `master` after user confirmation.
 * **Reason:** Preserves clean Git history and legal readiness for a paid Google Play Store kids' app.
+
+### ADR-010: Upgrade ASR from Vosk 0.4 to Sherpa-ONNX + Silero VAD + Whisper Base INT8 — Superseded by ADR-011
+* **Decision:** Replaced `vosk-android` (`vosk-model-small-en-in-0.4`) with `Sherpa-ONNX` + `Whisper Base` INT8 (`models-v2`), now superseded by `ADR-011`.
+* **Reason:** Pixel 7a live testing and recorded-clip benchmarking showed `Whisper Base` (`74M`) formatted spoken two-digit numbers awkwardly (`"12"` → `"1, 2"`, `"15"` → `"One, five"`, `"30"` → `"3, 0"`) and missed rapid `"2 one ja 2"` phrases.
+
+### ADR-011: Parakeet TDT-CTC 110M INT8 (`CC-BY-4.0`) + Rolling Context & AGC (`models-v3`)
+* **Decision:** Use NVIDIA & Suno `Parakeet TDT-CTC 110M INT8` (`CC-BY-4.0`, user-approved attribution in `LicensesScreen`) with `Silero VAD` (`MIT`), noise-gated AGC, and a growing context window (`<= 12 s`) via `Sherpa-ONNX` (`Apache 2.0`) for English ASR; Phase 2 Hindi will add a separate Hindi pack behind `AsrEngine`.
+* **Reason:** On the user's real Pixel 7a Table 19 recording, `Parakeet TDT-CTC 110M` decoded ~21x faster than realtime (`1.47 s` for `30.8 s`) and outperformed `Whisper Base`, `Whisper Small`, `Moonshine Base`, `Zipformer+Hotwords`, and `Parakeet 0.6B Redux` on Indian cadence (`"eightza"`, `"tenza"`).

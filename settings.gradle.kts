@@ -17,6 +17,9 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven {
+            url = uri("${rootDir}/core/speech/local-maven")
+        }
     }
 }
 
