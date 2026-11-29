@@ -1,0 +1,229 @@
+package com.bolbuddy.core.models
+
+import com.bolbuddy.core.domain.ModelPackInfo
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStreamReader
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.SocketException
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.concurrent.thread
+
+class GitHubModelRepositoryTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private lateinit var serverSocket: ServerSocket
+    private lateinit var filesDir: File
+    private var baseUrl: String = ""
+    private val routes = ConcurrentHashMap<String, MockHttpResponse>()
+    @Volatile
+    private var running = true
+
+    private data class MockHttpResponse(
+        val statusCode: Int,
+        val body: ByteArray,
+        val advertisedLength: Int = body.size,
+    )
+
+    @Before
+    fun setUp() {
+        filesDir = tempFolder.newFolder("files")
+        serverSocket = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+        baseUrl = "http://127.0.0.1:${serverSocket.localPort}"
+        thread(isDaemon = true, name = "mock-http-server") {
+            while (running) {
+                try {
+                    val client = serverSocket.accept()
+                    thread(isDaemon = true) {
+                        client.use { socket ->
+                            val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
+                            val requestLine = reader.readLine() ?: return@use
+                            while (true) {
+                                val header = reader.readLine() ?: break
+                                if (header.isEmpty()) break
+                            }
+                            val path = requestLine.split(" ").getOrNull(1) ?: "/"
+                            val response = routes[path] ?: MockHttpResponse(404, ByteArray(0))
+                            val out = socket.getOutputStream()
+                            val headerText = buildString {
+                                append("HTTP/1.1 ${response.statusCode} ${if (response.statusCode == 200) "OK" else "Error"}\r\n")
+                                append("Content-Length: ${response.advertisedLength}\r\n")
+                                append("Connection: close\r\n\r\n")
+                            }
+                            out.write(headerText.toByteArray(Charsets.US_ASCII))
+                            if (response.body.isNotEmpty()) {
+                                out.write(response.body)
+                            }
+                            out.flush()
+                        }
+                    }
+                } catch (_: SocketException) {
+                    break
+                }
+            }
+        }
+    }
+
+    @After
+    fun tearDown() {
+        running = false
+        runCatching { serverSocket.close() }
+    }
+
+    @Test
+    fun `downloads, verifies sha256, unwraps single folder, and marks pack ready`() = runTest {
+        val zipBytes = buildZipBytes(
+            "vosk-model-small-en-in-0.4/conf/model.conf" to "sample-rate=16000".toByteArray(),
+            "vosk-model-small-en-in-0.4/am/final.mdl" to ByteArray(512) { 7 },
+        )
+        val sha = sha256Hex(zipBytes)
+        routes["/model.zip"] = MockHttpResponse(200, zipBytes)
+
+        val repo = GitHubModelRepository(filesDir = filesDir, manifestUrl = "$baseUrl/missing.json")
+        val pack = samplePack(downloadUrl = "$baseUrl/model.zip", sha256 = sha, sizeBytes = zipBytes.size.toLong())
+
+        val emissions = repo.downloadAndInstall(pack).toList()
+        assertTrue(emissions.any { it is ModelPackStatus.Downloading })
+        assertTrue(emissions.contains(ModelPackStatus.Verifying))
+        assertTrue(emissions.contains(ModelPackStatus.Extracting))
+        val ready = emissions.last() as ModelPackStatus.Ready
+
+        assertTrue(File(ready.modelDir, "conf/model.conf").exists())
+        assertTrue(File(ready.modelDir, "am/final.mdl").exists())
+        assertFalse(ModelCachePaths.stagingDir(filesDir, pack.id).exists())
+        assertTrue(repo.getPackStatus(pack) is ModelPackStatus.Ready)
+    }
+
+    @Test
+    fun `checksum mismatch fails cleanly without leaving partial install`() = runTest {
+        val zipBytes = buildZipBytes("model/test.txt" to "hello".toByteArray())
+        routes["/bad-hash.zip"] = MockHttpResponse(200, zipBytes)
+
+        val repo = GitHubModelRepository(filesDir = filesDir)
+        val pack = samplePack(
+            downloadUrl = "$baseUrl/bad-hash.zip",
+            sha256 = "0000000000000000000000000000000000000000000000000000000000000000",
+            sizeBytes = zipBytes.size.toLong(),
+        )
+
+        val emissions = repo.downloadAndInstall(pack).toList()
+        val last = emissions.last()
+        assertTrue(last is ModelPackStatus.Failed)
+        assertTrue((last as ModelPackStatus.Failed).message.contains("Checksum mismatch"))
+        assertEquals(ModelPackStatus.NotInstalled, repo.getPackStatus(pack))
+        assertFalse(ModelCachePaths.stagingDir(filesDir, pack.id).exists())
+    }
+
+    @Test
+    fun `corrupted zip payload fails during extraction and cleans staging`() = runTest {
+        val corruptedBytes = "not-a-valid-zip-stream".toByteArray()
+        val sha = sha256Hex(corruptedBytes)
+        routes["/corrupt.zip"] = MockHttpResponse(200, corruptedBytes)
+
+        val repo = GitHubModelRepository(filesDir = filesDir)
+        val pack = samplePack(downloadUrl = "$baseUrl/corrupt.zip", sha256 = sha, sizeBytes = corruptedBytes.size.toLong())
+
+        val last = repo.downloadAndInstall(pack).toList().last()
+        assertTrue(last is ModelPackStatus.Failed)
+        assertEquals(ModelPackStatus.NotInstalled, repo.getPackStatus(pack))
+        assertFalse(ModelCachePaths.stagingDir(filesDir, pack.id).exists())
+    }
+
+    @Test
+    fun `blocks zip slip path traversal entries`() = runTest {
+        val maliciousZip = buildZipBytes("../../escaped.txt" to "pwned".toByteArray())
+        val sha = sha256Hex(maliciousZip)
+        routes["/slip.zip"] = MockHttpResponse(200, maliciousZip)
+
+        val repo = GitHubModelRepository(filesDir = filesDir)
+        val pack = samplePack(downloadUrl = "$baseUrl/slip.zip", sha256 = sha, sizeBytes = maliciousZip.size.toLong())
+
+        val last = repo.downloadAndInstall(pack).toList().last()
+        assertTrue(last is ModelPackStatus.Failed)
+        assertFalse(File(tempFolder.root, "escaped.txt").exists())
+    }
+
+    @Test
+    fun `truncated download fails cleanly and cleans staging`() = runTest {
+        val fullZip = buildZipBytes("model/test.txt" to ByteArray(4096) { 3 })
+        val partialZip = fullZip.copyOf(512)
+        routes["/truncated.zip"] = MockHttpResponse(200, partialZip, advertisedLength = fullZip.size)
+
+        val repo = GitHubModelRepository(filesDir = filesDir)
+        val pack = samplePack(
+            downloadUrl = "$baseUrl/truncated.zip",
+            sha256 = sha256Hex(fullZip),
+            sizeBytes = fullZip.size.toLong(),
+        )
+
+        val last = repo.downloadAndInstall(pack).toList().last()
+        assertTrue(last is ModelPackStatus.Failed)
+        assertEquals(ModelPackStatus.NotInstalled, repo.getPackStatus(pack))
+        assertFalse(ModelCachePaths.stagingDir(filesDir, pack.id).exists())
+    }
+
+    @Test
+    fun `loadManifest falls back to bundled manifest when remote is unreachable`() = runTest {
+        val repo = GitHubModelRepository(
+            filesDir = filesDir,
+            manifestUrl = "http://127.0.0.1:1/unreachable.json",
+        )
+        val manifest = repo.loadManifest(preferRemote = true)
+        assertEquals(1, manifest.schemaVersion)
+        assertEquals("asr-en-in-v1", manifest.packs.single().id)
+    }
+
+    @Test
+    fun `http 404 emits Failed status cleanly`() = runTest {
+        val repo = GitHubModelRepository(filesDir = filesDir)
+        val pack = samplePack(downloadUrl = "$baseUrl/missing.zip", sha256 = "abc", sizeBytes = 100L)
+
+        val last = repo.downloadAndInstall(pack).toList().last()
+        assertTrue(last is ModelPackStatus.Failed)
+        assertEquals(ModelPackStatus.NotInstalled, repo.getPackStatus(pack))
+    }
+
+    private fun buildZipBytes(vararg entries: Pair<String, ByteArray>): ByteArray {
+        val baos = ByteArrayOutputStream()
+        ZipOutputStream(baos).use { zos ->
+            entries.forEach { (name, data) ->
+                zos.putNextEntry(ZipEntry(name))
+                zos.write(data)
+                zos.closeEntry()
+            }
+        }
+        return baos.toByteArray()
+    }
+
+    private fun sha256Hex(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private fun samplePack(downloadUrl: String, sha256: String, sizeBytes: Long) = ModelPackInfo(
+        id = "asr-en-in-v1",
+        name = "Test Model",
+        language = "en-IN",
+        version = "0.4",
+        downloadUrl = downloadUrl,
+        sha256 = sha256,
+        sizeBytes = sizeBytes,
+        license = "Apache-2.0",
+        noticeText = "Test Apache 2.0",
+    )
+}

@@ -1,0 +1,115 @@
+package com.bolbuddy.core.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Data access operations for child profiles and reward counters.
+ */
+@Dao
+interface KidProfileDao {
+    @Query("SELECT * FROM kid_profiles ORDER BY isDefault DESC, id ASC")
+    fun observeProfiles(): Flow<List<KidProfileEntity>>
+
+    @Query("SELECT * FROM kid_profiles WHERE id = :profileId LIMIT 1")
+    suspend fun getProfileById(profileId: Long): KidProfileEntity?
+
+    @Query("SELECT * FROM kid_profiles WHERE isDefault = 1 LIMIT 1")
+    suspend fun getDefaultProfile(): KidProfileEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertProfile(profile: KidProfileEntity): Long
+
+    @Query("UPDATE kid_profiles SET name = :newName WHERE id = :profileId")
+    suspend fun renameProfile(profileId: Long, newName: String)
+
+    @Query("UPDATE kid_profiles SET totalStars = :totalStars, streakCount = :streakCount WHERE id = :profileId")
+    suspend fun updateRewards(profileId: Long, totalStars: Int, streakCount: Int)
+}
+
+/**
+ * Data access operations for the scalable Profile → Subject → Topic hierarchy.
+ */
+@Dao
+interface SyllabusDao {
+    @Query("SELECT * FROM subjects WHERE profileId = :profileId ORDER BY id ASC")
+    fun observeSubjects(profileId: Long): Flow<List<SubjectEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSubject(subject: SubjectEntity): Long
+
+    @Query("SELECT * FROM topics WHERE subjectId = :subjectId ORDER BY id ASC")
+    fun observeTopics(subjectId: Long): Flow<List<TopicEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTopic(topic: TopicEntity): Long
+}
+
+/**
+ * Data access operations for completed practice sessions and logged mistakes.
+ */
+@Dao
+interface PracticeSessionDao {
+    @Insert
+    suspend fun insertSession(session: PracticeSessionEntity): Long
+
+    @Insert
+    suspend fun insertMistakes(mistakes: List<MistakeRecordEntity>)
+
+    @Query("SELECT * FROM practice_sessions WHERE profileId = :profileId ORDER BY completedAtEpochMs DESC LIMIT :limit")
+    fun observeRecentSessions(profileId: Long, limit: Int = 20): Flow<List<PracticeSessionEntity>>
+
+    @Query("SELECT * FROM mistake_records WHERE sessionId = :sessionId ORDER BY id ASC")
+    suspend fun getMistakesForSession(sessionId: Long): List<MistakeRecordEntity>
+
+    /**
+     * Atomically records a completed session, its mistakes, and updates the profile's stars and clean-run streak.
+     */
+    @Transaction
+    suspend fun recordSessionAndRewards(
+        session: PracticeSessionEntity,
+        mistakes: List<MistakeRecordEntity>,
+        profileDao: KidProfileDao,
+    ): Long {
+        val sessionId = insertSession(session)
+        if (mistakes.isNotEmpty()) {
+            insertMistakes(mistakes.map { it.copy(sessionId = sessionId) })
+        }
+        val profile = profileDao.getProfileById(session.profileId)
+        if (profile != null) {
+            val nextStars = profile.totalStars + session.starsEarned
+            val nextStreak = RewardCalculator.nextCleanStreak(
+                currentStreak = profile.streakCount,
+                isCleanRun = session.isCleanRun,
+                stepsCompleted = session.starsEarned > 0,
+            )
+            profileDao.updateRewards(
+                profileId = profile.id,
+                totalStars = nextStars,
+                streakCount = nextStreak,
+            )
+        }
+        return sessionId
+    }
+}
+
+/**
+ * Pure helper computing reward progression consistently across DB transactions and unit tests.
+ */
+object RewardCalculator {
+    /**
+     * Increments [currentStreak] on a clean full table/poem run; resets to `0` if a full run had reds;
+     * leaves streak unchanged on partial/abandoned sessions (`stepsCompleted = false`).
+     */
+    fun nextCleanStreak(currentStreak: Int, isCleanRun: Boolean, stepsCompleted: Boolean): Int {
+        return when {
+            isCleanRun -> currentStreak + 1
+            stepsCompleted -> 0
+            else -> currentStreak
+        }
+    }
+}

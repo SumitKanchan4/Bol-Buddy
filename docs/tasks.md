@@ -15,11 +15,11 @@ Task tracker following [implementation.md](implementation.md), [decisions.md](de
 ---
 
 ## Phase 1A: Core Domain, Downloader & Persistence (`feat/phase1-core`)
-* [ ] **`:core:domain` (`role-developer`):** Implement `IndianCadenceNormalizer` (Indian table cadence, counting, compound numbers, phonetic homophones) + KDoc
-* [ ] **`:core:domain` (`role-developer`):** Implement `TableSessionEngine` (`2–20`, `×1..×10`, `×1` auto-skip, non-blocking flow, `+1/+2` lookahead, Wait-on-Mistake toggle, Finish summary & stars) + KDoc
-* [ ] **`:core:domain` (`role-tester`):** Write comprehensive unit tests covering 30+ noisy ASR variants, edge cases, skips, blocking/non-blocking modes, and Finish summaries
-* [ ] **`:core:models` (`role-developer` + `role-tester`):** Implement `GitHubModelRepository` (manifest parser, streaming progress, SHA-256 check, atomic zip unpack, rollback) + failure/corruption unit tests
-* [ ] **`:core:data` (`role-developer` + `role-tester`):** Implement Room database (`KidProfile`, `Subject`, `Topic`, `PracticeSession`, `MistakeRecord`), DataStore preferences, and DAO tests
+* [x] **`:core:domain` (`role-developer`):** Implement `IndianCadenceNormalizer` (Indian table cadence, counting, compound numbers, phonetic homophones) + KDoc
+* [x] **`:core:domain` (`role-developer`):** Implement `TableSessionEngine` (`2–20`, `×1..×10`, `×1` auto-skip, non-blocking flow, `+1/+2` lookahead, Wait-on-Mistake toggle, Finish summary & stars) + KDoc
+* [x] **`:core:domain` (`role-tester`):** Write comprehensive unit tests covering 30+ noisy ASR variants, edge cases, skips, blocking/non-blocking modes, and Finish summaries
+* [x] **`:core:models` (`role-developer` + `role-tester`):** Implement `GitHubModelRepository` (manifest parser, streaming progress, SHA-256 check, atomic zip unpack, rollback) + failure/corruption unit tests
+* [x] **`:core:data` (`role-developer` + `role-tester`):** Implement Room database (`KidProfile`, `Subject`, `Topic`, `PracticeSession`, `MistakeRecord`), DataStore preferences, and DAO tests
 
 ---
 

@@ -1,0 +1,312 @@
+package com.bolbuddy.core.models
+
+import com.bolbuddy.core.domain.ModelManifest
+import com.bolbuddy.core.domain.ModelPackInfo
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.zip.ZipInputStream
+
+/**
+ * Lifecycle state of an offline model pack on disk.
+ */
+sealed interface ModelPackStatus {
+    data object NotInstalled : ModelPackStatus
+    data class Downloading(val bytesDownloaded: Long, val totalBytes: Long) : ModelPackStatus {
+        val progress: Float
+            get() = if (totalBytes > 0L) (bytesDownloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+    }
+
+    data object Verifying : ModelPackStatus
+    data object Extracting : ModelPackStatus
+    data class Ready(val modelDir: File) : ModelPackStatus
+    data class Failed(val message: String, val cause: Throwable? = null) : ModelPackStatus
+}
+
+/**
+ * Contract for discovering, checking, and downloading offline AI model packs.
+ */
+interface ModelRepository {
+    suspend fun loadManifest(preferRemote: Boolean = true): ModelManifest
+    fun getPackStatus(pack: ModelPackInfo): ModelPackStatus
+    fun downloadAndInstall(pack: ModelPackInfo): Flow<ModelPackStatus>
+    suspend fun deletePack(packId: String)
+}
+
+/**
+ * [ModelRepository] backed by GitHub Releases (`SumitKanchan4/Bol-Buddy`) with SHA-256 verification,
+ * Zip Slip protection, and atomic directory swaps.
+ */
+class GitHubModelRepository(
+    private val filesDir: File,
+    private val manifestUrl: String = DEFAULT_MANIFEST_URL,
+    private val fallbackManifestJson: String = DEFAULT_FALLBACK_MANIFEST_JSON,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) : ModelRepository {
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    override suspend fun loadManifest(preferRemote: Boolean): ModelManifest = withContext(ioDispatcher) {
+        val cachedFile = File(filesDir, CACHED_MANIFEST_FILE)
+        if (preferRemote) {
+            runCatching {
+                val remoteText = fetchText(manifestUrl)
+                val parsed = json.decodeFromString<ModelManifest>(remoteText)
+                cachedFile.parentFile?.mkdirs()
+                cachedFile.writeText(remoteText)
+                return@withContext parsed
+            }
+        }
+        if (cachedFile.exists()) {
+            runCatching {
+                return@withContext json.decodeFromString<ModelManifest>(cachedFile.readText())
+            }
+        }
+        json.decodeFromString<ModelManifest>(fallbackManifestJson)
+    }
+
+    override fun getPackStatus(pack: ModelPackInfo): ModelPackStatus {
+        val packDir = ModelCachePaths.packDir(filesDir, pack.id)
+        val readyMarker = File(packDir, READY_MARKER_FILE)
+        if (!packDir.isDirectory || !readyMarker.isFile) {
+            return ModelPackStatus.NotInstalled
+        }
+        val recordedSha = readyMarker.readText().trim()
+        val hasContent = packDir.listFiles()?.any { it.name != READY_MARKER_FILE } == true
+        return if (recordedSha.equals(pack.sha256, ignoreCase = true) && hasContent) {
+            ModelPackStatus.Ready(packDir)
+        } else {
+            ModelPackStatus.NotInstalled
+        }
+    }
+
+    override fun downloadAndInstall(pack: ModelPackInfo): Flow<ModelPackStatus> = flow {
+        val existing = getPackStatus(pack)
+        if (existing is ModelPackStatus.Ready) {
+            emit(existing)
+            return@flow
+        }
+
+        val stagingDir = ModelCachePaths.stagingDir(filesDir, pack.id)
+        val packDir = ModelCachePaths.packDir(filesDir, pack.id)
+        val backupDir = File(filesDir, "models_backup/${pack.id}")
+        stagingDir.deleteRecursively()
+        stagingDir.mkdirs()
+
+        try {
+            val archiveFile = File(stagingDir, "archive.zip.part")
+            val totalExpected = downloadFile(pack.downloadUrl, archiveFile, pack.sizeBytes) { downloaded, total ->
+                emit(ModelPackStatus.Downloading(downloaded, total))
+            }
+            if (totalExpected > 0L && archiveFile.length() == 0L) {
+                throw IOException("Downloaded archive was empty")
+            }
+
+            emit(ModelPackStatus.Verifying)
+            val actualSha = computeSha256(archiveFile)
+            if (!actualSha.equals(pack.sha256, ignoreCase = true)) {
+                throw IOException("Checksum mismatch: expected ${pack.sha256}, got $actualSha")
+            }
+
+            emit(ModelPackStatus.Extracting)
+            val rawExtractDir = File(stagingDir, "extracted")
+            unzipSafely(archiveFile, rawExtractDir)
+            val resolvedRoot = unwrapSingleTopDirectory(rawExtractDir)
+            File(resolvedRoot, READY_MARKER_FILE).writeText(pack.sha256.lowercase())
+
+            // Atomic swap with rollback protection if rename fails
+            backupDir.deleteRecursively()
+            packDir.parentFile?.mkdirs()
+            if (packDir.exists()) {
+                backupDir.parentFile?.mkdirs()
+                if (!packDir.renameTo(backupDir)) {
+                    packDir.deleteRecursively()
+                }
+            }
+            if (!resolvedRoot.renameTo(packDir)) {
+                resolvedRoot.copyRecursively(packDir, overwrite = true)
+            }
+            backupDir.deleteRecursively()
+            emit(ModelPackStatus.Ready(packDir))
+        } catch (t: Throwable) {
+            if (!packDir.exists() && backupDir.exists()) {
+                backupDir.renameTo(packDir)
+            }
+            throw t
+        } finally {
+            stagingDir.deleteRecursively()
+        }
+    }.catch { error ->
+        emit(ModelPackStatus.Failed(error.message ?: "Model installation failed", error))
+    }.flowOn(ioDispatcher)
+
+    override suspend fun deletePack(packId: String) = withContext(ioDispatcher) {
+        ModelCachePaths.packDir(filesDir, packId).deleteRecursively()
+        ModelCachePaths.stagingDir(filesDir, packId).deleteRecursively()
+        Unit
+    }
+
+    private fun fetchText(urlString: String): String {
+        val connection = openConnection(urlString)
+        return try {
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                throw IOException("HTTP $code fetching $urlString")
+            }
+            connection.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private suspend fun downloadFile(
+        urlString: String,
+        target: File,
+        fallbackTotalBytes: Long,
+        onProgress: suspend (Long, Long) -> Unit,
+    ): Long {
+        val connection = openConnection(urlString)
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                throw IOException("HTTP $code downloading ${target.name}")
+            }
+            val contentLength = connection.contentLengthLong.takeIf { it > 0L } ?: fallbackTotalBytes
+            onProgress(0L, contentLength)
+
+            val buffer = ByteArray(16 * 1024)
+            var totalRead = 0L
+            var lastEmitted = 0L
+            BufferedInputStream(connection.inputStream).use { input ->
+                FileOutputStream(target).use { output ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        output.write(buffer, 0, read)
+                        totalRead += read
+                        if (totalRead - lastEmitted >= PROGRESS_EMIT_STEP_BYTES || totalRead == contentLength) {
+                            onProgress(totalRead, contentLength)
+                            lastEmitted = totalRead
+                        }
+                    }
+                }
+            }
+            return contentLength
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun openConnection(urlString: String): HttpURLConnection {
+        val conn = URL(urlString).openConnection() as HttpURLConnection
+        conn.instanceFollowRedirects = true
+        conn.connectTimeout = CONNECT_TIMEOUT_MS
+        conn.readTimeout = READ_TIMEOUT_MS
+        conn.requestMethod = "GET"
+        return conn
+    }
+
+    private fun computeSha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(16 * 1024)
+        FileInputStream(file).use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read == -1) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun unzipSafely(zipFile: File, targetDir: File) {
+        targetDir.mkdirs()
+        val canonicalRoot = targetDir.canonicalPath + File.separator
+        var extractedFiles = 0
+
+        ZipInputStream(BufferedInputStream(FileInputStream(zipFile))).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                val destFile = File(targetDir, entry.name)
+                val destCanonical = destFile.canonicalPath
+                if (!destCanonical.startsWith(canonicalRoot) && destCanonical != targetDir.canonicalPath) {
+                    throw SecurityException("Blocked unsafe zip entry: ${entry.name}")
+                }
+                if (entry.isDirectory) {
+                    destFile.mkdirs()
+                } else {
+                    destFile.parentFile?.mkdirs()
+                    FileOutputStream(destFile).use { fos ->
+                        zis.copyTo(fos)
+                    }
+                    extractedFiles++
+                }
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
+        }
+
+        if (extractedFiles == 0) {
+            throw IOException("Archive contained no extractable files")
+        }
+    }
+
+    /**
+     * Unwraps archives containing a single outer directory (such as `vosk-model-small-en-in-0.4/`)
+     * so `packDir` directly holds the model's `am/`, `conf/`, and `graph/` folders.
+     */
+    private fun unwrapSingleTopDirectory(extractDir: File): File {
+        val children = extractDir.listFiles().orEmpty()
+        return if (children.size == 1 && children[0].isDirectory) {
+            children[0]
+        } else {
+            extractDir
+        }
+    }
+
+    companion object {
+        const val READY_MARKER_FILE = ".bolbuddy-ready"
+        private const val CACHED_MANIFEST_FILE = "manifest_cache.json"
+        private const val PROGRESS_EMIT_STEP_BYTES = 64 * 1024L
+        private const val CONNECT_TIMEOUT_MS = 10_000
+        private const val READ_TIMEOUT_MS = 20_000
+
+        const val DEFAULT_MANIFEST_URL =
+            "https://github.com/SumitKanchan4/Bol-Buddy/releases/download/models-v1/manifest.json"
+
+        const val DEFAULT_FALLBACK_MANIFEST_JSON = """
+            {
+              "schemaVersion": 1,
+              "packs": [
+                {
+                  "id": "asr-en-in-v1",
+                  "name": "Vosk Small Indian English (0.4)",
+                  "language": "en-IN",
+                  "version": "0.4",
+                  "downloadUrl": "https://github.com/SumitKanchan4/Bol-Buddy/releases/download/models-v1/vosk-model-small-en-in-0.4.zip",
+                  "sha256": "20663dcac4d5cb783a579c54d98339344a688e4ec6e1b4a4b059fd1235454cc7",
+                  "sizeBytes": 37573330,
+                  "license": "Apache-2.0",
+                  "noticeText": "Vosk Small Indian English Model (vosk-model-small-en-in-0.4) by Alpha Cephei, licensed under the Apache License, Version 2.0."
+                }
+              ]
+            }
+        """
+    }
+}

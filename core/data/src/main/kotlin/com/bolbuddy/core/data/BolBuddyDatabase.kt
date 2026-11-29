@@ -1,28 +1,37 @@
 package com.bolbuddy.core.data
 
+import android.content.Context
 import androidx.room.Database
-import androidx.room.Entity
-import androidx.room.PrimaryKey
+import androidx.room.Room
 import androidx.room.RoomDatabase
 
 /**
- * Profile entity for an individual child practicing on BolBuddy.
- */
-@Entity(tableName = "kid_profiles")
-data class KidProfileEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val name: String,
-    val streakCount: Int = 0,
-    val totalStars: Int = 0,
-    val isDefault: Boolean = false,
-)
-
-/**
- * Local Room database storing child profiles, practice sessions, and future syllabus content.
+ * Local Room database storing child profiles, syllabus hierarchy, practice sessions, and mistake history.
  */
 @Database(
-    entities = [KidProfileEntity::class],
+    entities = [
+        KidProfileEntity::class,
+        SubjectEntity::class,
+        TopicEntity::class,
+        PracticeSessionEntity::class,
+        MistakeRecordEntity::class,
+    ],
     version = 1,
     exportSchema = false,
 )
-abstract class BolBuddyDatabase : RoomDatabase()
+abstract class BolBuddyDatabase : RoomDatabase() {
+    abstract fun kidProfileDao(): KidProfileDao
+    abstract fun syllabusDao(): SyllabusDao
+    abstract fun practiceSessionDao(): PracticeSessionDao
+
+    companion object {
+        private const val DB_NAME = "bolbuddy.db"
+
+        fun create(context: Context): BolBuddyDatabase =
+            Room.databaseBuilder(
+                context.applicationContext,
+                BolBuddyDatabase::class.java,
+                DB_NAME,
+            ).build()
+    }
+}

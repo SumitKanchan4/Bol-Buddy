@@ -1,0 +1,117 @@
+package com.bolbuddy.core.data
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/**
+ * Profile entity for an individual child practicing on BolBuddy.
+ */
+@Entity(tableName = "kid_profiles")
+data class KidProfileEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val streakCount: Int = 0,
+    val totalStars: Int = 0,
+    val isDefault: Boolean = false,
+    val createdAtEpochMs: Long = 0L,
+)
+
+/**
+ * Subject container (e.g., Maths, English, Hindi) scoped under a [KidProfileEntity].
+ */
+@Entity(
+    tableName = "subjects",
+    foreignKeys = [
+        ForeignKey(
+            entity = KidProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["profileId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("profileId")],
+)
+data class SubjectEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val profileId: Long,
+    val name: String,
+)
+
+/**
+ * Topic container (e.g., Tables, Rhymes, Science Ch.1) scoped under a [SubjectEntity].
+ */
+@Entity(
+    tableName = "topics",
+    foreignKeys = [
+        ForeignKey(
+            entity = SubjectEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["subjectId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("subjectId")],
+)
+data class TopicEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val subjectId: Long,
+    val title: String,
+)
+
+/**
+ * Recorded practice session summary for progress and mistake review.
+ */
+@Entity(
+    tableName = "practice_sessions",
+    foreignKeys = [
+        ForeignKey(
+            entity = KidProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["profileId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = TopicEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["topicId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+    indices = [Index("profileId"), Index("topicId")],
+)
+data class PracticeSessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val profileId: Long,
+    val topicId: Long? = null,
+    val mode: String,
+    val targetLabel: String,
+    val redCount: Int,
+    val starsEarned: Int,
+    val isCleanRun: Boolean,
+    val completedAtEpochMs: Long,
+)
+
+/**
+ * Individual missed or incorrect step logged during a [PracticeSessionEntity].
+ */
+@Entity(
+    tableName = "mistake_records",
+    foreignKeys = [
+        ForeignKey(
+            entity = PracticeSessionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["sessionId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("sessionId")],
+)
+data class MistakeRecordEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sessionId: Long,
+    val expectedText: String,
+    val heardText: String,
+    val mistakeType: String,
+)
