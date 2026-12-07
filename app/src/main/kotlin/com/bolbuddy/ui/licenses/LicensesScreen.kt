@@ -54,6 +54,24 @@ private val openSourceAttributions = listOf(
         notice = "Voice activity detector ONNX model released under the MIT License.",
     ),
     LicenseEntry(
+        name = "AI4Bharat IndicConformer Hindi (INT8 ONNX)",
+        author = "AI4Bharat (IIT Madras)",
+        license = "MIT License",
+        notice = "On-device Hindi Conformer CTC speech recognition model by AI4Bharat (MIT License); quantized ONNX export via sherpa-onnx.",
+    ),
+    LicenseEntry(
+        name = "Google ML Kit Text Recognition v2 (Latin & Devanagari)",
+        author = "Google LLC",
+        license = "Google APIs Terms of Service / Apache License 2.0",
+        notice = "Bundled offline on-device OCR models (`com.google.mlkit:text-recognition` & `text-recognition-devanagari`). Processing stays 100% local on-device.",
+    ),
+    LicenseEntry(
+        name = "AndroidX CameraX",
+        author = "The Android Open Source Project",
+        license = "Apache License 2.0",
+        notice = "Copyright (C) The Android Open Source Project. Licensed under Apache 2.0.",
+    ),
+    LicenseEntry(
         name = "ONNX Runtime (bundled in Sherpa-ONNX)",
         author = "Microsoft Corporation",
         license = "MIT License",
@@ -100,7 +118,8 @@ fun LicensesScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .testTag("licenses_list"),
         ) {
             item {
                 Card(

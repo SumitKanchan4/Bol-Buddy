@@ -299,7 +299,7 @@ class GitHubModelRepository(
         private const val READ_TIMEOUT_MS = 20_000
 
         const val DEFAULT_MANIFEST_URL =
-            "https://github.com/SumitKanchan4/Bol-Buddy/releases/download/models-v3/manifest.json"
+            "https://github.com/SumitKanchan4/Bol-Buddy/releases/download/models-v4/manifest.json"
 
         const val DEFAULT_FALLBACK_MANIFEST_JSON = """
             {
@@ -315,6 +315,17 @@ class GitHubModelRepository(
                   "sizeBytes": 101529675,
                   "license": "CC-BY-4.0 / Apache-2.0 / MIT",
                   "noticeText": "NVIDIA & Suno Parakeet TDT-CTC 110M (CC-BY-4.0) + Silero VAD (MIT) powered by Sherpa-ONNX (Apache License 2.0)."
+                },
+                {
+                  "id": "asr-indicconformer-hi-v1",
+                  "name": "AI4Bharat IndicConformer Hindi + Silero VAD (INT8)",
+                  "language": "hi",
+                  "version": "1.0",
+                  "downloadUrl": "https://github.com/SumitKanchan4/Bol-Buddy/releases/download/models-v4/bolbuddy-asr-indicconformer-hi-int8-v1.zip",
+                  "sha256": "32b780dcdf0a3927c0f198a596cc238b1b9999f24ceb7befe3224d469ef962ac",
+                  "sizeBytes": 181430754,
+                  "license": "MIT / Apache-2.0",
+                  "noticeText": "AI4Bharat IndicConformer Hindi (MIT) + ONNX export (Apache 2.0) + Silero VAD (MIT) powered by Sherpa-ONNX (Apache License 2.0)."
                 }
               ]
             }

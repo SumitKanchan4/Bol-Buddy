@@ -33,11 +33,12 @@ Task tracker following [implementation.md](implementation.md), [decisions.md](de
 ---
 
 ## Phase 2: Poem & Text Recitation — English & Hindi (`feat/phase2-poems`)
-* [ ] Verify licenses for ML Kit Text Recognition v2 (Latin + Devanagari) (`Apache 2.0` / Play Store-safe SDK) and evaluate Hindi (`hi`) ASR pack (`Whisper` / `Indic` Apache/MIT) for Phase 2 Devanagari/Hinglish poems
-* [ ] Add multi-pack language routing in `AsrEngine` / `ModelSetupViewModel` (keeping `Parakeet 110M` for English and Hindi pack for Hindi poems)
-* [ ] Implement `ACTION_SEND` (`image/*` & `text/plain`), CameraX + cropper, Clipboard paste, and offline ML Kit OCR + Review/Edit/Save flow
-* [ ] Build `Profile → Subject → Topic → Poems` syllabus library (`PoemItemEntity` + UI)
-* [ ] Implement `PoemMatcher` (line-by-line fuzzy + skip recovery), Memory/Blur + Peek UI, and full scenario tests; confirm & squash-merge to `master`
+* [x] Verify licenses for ML Kit Text Recognition v2 (Latin + Devanagari) (`Apache 2.0` / Play Store-safe SDK) and evaluate Hindi (`hi`) ASR pack (`AI4Bharat IndicConformer` `MIT`, published in `models-v4`) for Devanagari poems
+* [x] Add multi-pack language routing in `AsrEngine` / `VoicePackManager` (keeping `Parakeet 110M` for English and on-demand `IndicConformer` for Hindi poems)
+* [x] Implement `ACTION_SEND` / `ACTION_SEND_MULTIPLE` (`image/*` & `text/plain`), CameraX + multi-page cropper & line selector, Clipboard paste, and offline ML Kit OCR + Review/Edit/Save flow
+* [x] Build `Profile → Subject → Topic → Poems` syllabus library (`PoemItemEntity`, `MIGRATION_1_2`, `PoemStore`, `HomeScreen` Poems tab)
+* [x] Implement `PoemMatcher` (line-by-line fuzzy + skip recovery), Memory/Blur + Hold-to-Peek UI, and full unit/AVD UI scenario tests
+* [x] Complete `OcrDeviceTest` verification on Pixel 7a, obtain user approval, and squash-merge `feat/phase2-poems` into `master` *(live end-to-end kid recitation & UI feedback deferred post-exams)*
 
 ---
 

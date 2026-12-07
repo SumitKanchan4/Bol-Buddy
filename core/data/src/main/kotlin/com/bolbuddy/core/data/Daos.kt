@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -47,6 +48,42 @@ interface SyllabusDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTopic(topic: TopicEntity): Long
+
+    @Query("SELECT * FROM subjects WHERE profileId = :profileId ORDER BY id ASC")
+    suspend fun getSubjectsForProfile(profileId: Long): List<SubjectEntity>
+
+    @Query("SELECT * FROM topics WHERE subjectId = :subjectId ORDER BY id ASC")
+    suspend fun getTopicsForSubject(subjectId: Long): List<TopicEntity>
+
+    @Query("SELECT topics.* FROM topics INNER JOIN subjects ON topics.subjectId = subjects.id WHERE subjects.profileId = :profileId ORDER BY subjects.id ASC, topics.id ASC")
+    suspend fun getTopicsForProfile(profileId: Long): List<TopicEntity>
+
+    @Query("SELECT * FROM topics WHERE id = :topicId LIMIT 1")
+    suspend fun getTopicById(topicId: Long): TopicEntity?
+
+    @Query("SELECT * FROM topics WHERE subjectId = :subjectId AND LOWER(title) = LOWER(:title) LIMIT 1")
+    suspend fun findTopicByTitle(subjectId: Long, title: String): TopicEntity?
+}
+
+/**
+ * Data access operations for saved poems and recitation texts.
+ */
+@Dao
+interface PoemDao {
+    @Query("SELECT * FROM poem_items WHERE profileId = :profileId ORDER BY updatedAtEpochMs DESC, id DESC")
+    fun observePoems(profileId: Long): Flow<List<PoemItemEntity>>
+
+    @Query("SELECT * FROM poem_items WHERE id = :poemId LIMIT 1")
+    suspend fun getPoemById(poemId: Long): PoemItemEntity?
+
+    @Insert
+    suspend fun insertPoem(poem: PoemItemEntity): Long
+
+    @Update
+    suspend fun updatePoem(poem: PoemItemEntity)
+
+    @Query("DELETE FROM poem_items WHERE id = :poemId")
+    suspend fun deletePoemById(poemId: Long)
 }
 
 /**

@@ -3,11 +3,11 @@
 Offline-first Android voice practice companion for kids to recite Maths tables, poems, and Q&As with instant Red/Green visual feedback.
 
 ## Architecture
-- `:app` — Jetpack Compose UI (Material 3) and navigation
-- `:core:domain` — Pure Kotlin/JVM parsers (`IndianCadenceNormalizer`), session state machines (`TableSessionEngine`), and manifest contracts
-- `:core:models` — GitHub Releases downloader, SHA-256 verification, and atomic model unpacking
-- `:core:speech` — Offline streaming audio capture (`Silero VAD` + AGC) and `AsrEngine` (`Sherpa-ONNX` + `Parakeet TDT-CTC 110M` INT8) / `TtsEngine` abstractions
-- `:core:data` — Room database and DataStore preferences
+- `:app` — Jetpack Compose UI (Material 3), CameraX + multi-page Compose crop/line-select scanner, ML Kit offline OCR (`Latin` + `Devanagari`), and `ACTION_SEND`/`ACTION_SEND_MULTIPLE` share receiver
+- `:core:domain` — Pure Kotlin/JVM parsers (`IndianCadenceNormalizer`, `PoemTextNormalizer`), session state machines (`TableSessionEngine`, `PoemMatcher`), and manifest contracts
+- `:core:models` — GitHub Releases downloader, SHA-256 verification, and atomic model unpacking (`en` + on-demand `hi` voice packs)
+- `:core:speech` — Offline streaming audio capture (`Silero VAD` + AGC) and `AsrEngine` (`Sherpa-ONNX` + English `Parakeet TDT-CTC 110M` / Hindi `IndicConformer` INT8) / `TtsEngine` abstractions
+- `:core:data` — Room database (`version = 2` with `MIGRATION_1_2` adding `poem_items`) and DataStore preferences
 
 ## Documentation & Guardrails
 - Product Blueprint: [docs/reefined-idea.md](docs/reefined-idea.md)

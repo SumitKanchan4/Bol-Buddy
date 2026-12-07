@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import android.os.Process
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -50,7 +51,11 @@ object AudioLevelCalculator {
 class AudioCapturePipeline {
 
     @SuppressLint("MissingPermission")
-    fun capture(sampleRateHz: Int = 16_000, enableAec: Boolean = false): Flow<AudioFrame> = channelFlow {
+    fun capture(
+        sampleRateHz: Int = 16_000,
+        enableAec: Boolean = false,
+        noisyRoomFilter: Boolean = false,
+    ): Flow<AudioFrame> = channelFlow {
         val minBufferBytes = AudioRecord.getMinBufferSize(
             sampleRateHz,
             AudioFormat.CHANNEL_IN_MONO,
@@ -63,13 +68,19 @@ class AudioCapturePipeline {
         val frameSamples = SILERO_WINDOW_SAMPLES // 512 samples = 32ms at 16kHz (1:1 Silero VAD window alignment)
         val recordBufferBytes = maxOf(minBufferBytes * 2, frameSamples * 16)
 
-        val audioRecord = createAudioRecord(sampleRateHz, recordBufferBytes)
+        val audioRecord = createAudioRecord(sampleRateHz, recordBufferBytes, noisyRoomFilter)
         var aec: AcousticEchoCanceler? = null
+        var noiseSuppressor: NoiseSuppressor? = null
 
         try {
-            if (enableAec && AcousticEchoCanceler.isAvailable()) {
+            if ((enableAec || noisyRoomFilter) && AcousticEchoCanceler.isAvailable()) {
                 aec = runCatching {
                     AcousticEchoCanceler.create(audioRecord.audioSessionId)?.apply { enabled = true }
+                }.getOrNull()
+            }
+            if (noisyRoomFilter && NoiseSuppressor.isAvailable()) {
+                noiseSuppressor = runCatching {
+                    NoiseSuppressor.create(audioRecord.audioSessionId)?.apply { enabled = true }
                 }.getOrNull()
             }
             if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
@@ -90,6 +101,7 @@ class AudioCapturePipeline {
                 }
             }
         } finally {
+            runCatching { noiseSuppressor?.release() }
             runCatching { aec?.release() }
             runCatching {
                 if (audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
@@ -101,26 +113,43 @@ class AudioCapturePipeline {
     }.buffer(capacity = CAPTURE_CHANNEL_CAPACITY).flowOn(Dispatchers.IO)
 
     @SuppressLint("MissingPermission")
-    private fun createAudioRecord(sampleRateHz: Int, bufferBytes: Int): AudioRecord {
-        // Prefer raw MIC so hardware VOICE_RECOGNITION noise gates don't clip soft syllables ("za", "six").
-        val primary = AudioRecord(
-            MediaRecorder.AudioSource.MIC,
-            sampleRateHz,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            bufferBytes,
-        )
-        if (primary.state == AudioRecord.STATE_INITIALIZED) {
-            return primary
+    private fun createAudioRecord(
+        sampleRateHz: Int,
+        bufferBytes: Int,
+        noisyRoomFilter: Boolean,
+    ): AudioRecord {
+        val candidates = if (noisyRoomFilter) {
+            // Multi-mic hardware beamforming (fan/traffic/chatter rejection) with clean fallbacks.
+            intArrayOf(
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                MediaRecorder.AudioSource.MIC,
+            )
+        } else {
+            // Raw MIC by default so quiet rooms don't clip soft whispers ("za", "six").
+            intArrayOf(
+                MediaRecorder.AudioSource.MIC,
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            )
         }
-        primary.release()
-        return AudioRecord(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION,
-            sampleRateHz,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            bufferBytes,
-        )
+
+        for (idx in candidates.indices) {
+            val source = candidates[idx]
+            val recorder = runCatching {
+                AudioRecord(
+                    source,
+                    sampleRateHz,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufferBytes,
+                )
+            }.getOrNull()
+            if (recorder != null && recorder.state == AudioRecord.STATE_INITIALIZED) {
+                return recorder
+            }
+            recorder?.release()
+        }
+        throw IllegalStateException("AudioRecord failed to initialize across candidate audio sources")
     }
 
     private companion object {

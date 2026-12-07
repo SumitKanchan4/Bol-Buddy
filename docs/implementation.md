@@ -84,7 +84,7 @@ BolBuddy/
 
 ## 4. Phase 2 & Phase 3 Extension Points
 
-* **Phase 2 (`feat/phase2-poems`):** `ACTION_SEND` (`image/*`, `text/plain`), CameraX + cropper, Clipboard paste, Google ML Kit Text Recognition v2 (Latin + Devanagari offline), Review/Edit/Save UI into `Profile → Subject → Topic → PoemItemEntity`, downloadable Hindi (`hi`) ASR pack alongside `Parakeet 110M` (`en`), `PoemMatcher`, and Memory/Blur + Peek UI.
+* **Phase 2 (Active on `feat/phase2-poems`):** `ACTION_SEND` (`image/*`, `text/plain`), CameraX capture + Compose drag cropper, Clipboard paste, bundled Google ML Kit Text Recognition v2 (Latin + Devanagari offline), Review/Edit/Save UI (`PoemReviewScreen` into `Profile → Subject → Topic → PoemItemEntity`, Room `v1 -> v2`), on-demand `AI4Bharat IndicConformer` Hindi INT8 pack (`models-v4`), `PoemMatcher` (streaming partials + Devanagari normalization + skip lookahead), `Read` vs `Blur` + `Hold-to-Peek` recitation (`PoemPracticeScreen`), and `PoemSummaryScreen`.
 * **Phase 3 (`feat/phase3-tts-qa`):** `AndroidOfflineTtsEngine` (`en-IN` / `hi-IN`) for spoken mistake feedback, multi-Q&A extraction & confirmation editor, TTS oral quiz flow, and downloadable compact `Apache 2.0`/`MIT` semantic/SLM packs (`all-MiniLM-L6-v2` INT8 ~23 MB or `SmolLM2` `Apache 2.0`).
 
 ---

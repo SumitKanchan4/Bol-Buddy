@@ -12,15 +12,23 @@ import com.bolbuddy.core.speech.NoOpTtsEngine
 import com.bolbuddy.core.speech.SherpaModelCache
 import com.bolbuddy.core.speech.SherpaParakeetAsrEngine
 import com.bolbuddy.core.speech.TtsEngine
+import com.bolbuddy.ocr.MlKitOcrTextExtractor
+import com.bolbuddy.ocr.OcrTextExtractor
+import com.bolbuddy.ui.ocr.AndroidPageImageProcessor
+import com.bolbuddy.ui.ocr.PageImageProcessor
+import com.bolbuddy.voice.VoicePackManager
 
 /**
- * Manual dependency container keeping Phase 1 builds lean without annotation-processor overhead.
+ * Manual dependency container keeping builds lean without annotation-processor overhead.
  */
 interface AppContainer {
     val modelRepository: ModelRepository
     val dataRepository: PracticeDataRepository
     val preferences: BolBuddyPreferences
     val ttsEngine: TtsEngine
+    val ocrExtractor: OcrTextExtractor
+    val pageImageProcessor: PageImageProcessor
+    val voicePackManager: VoicePackManager
     suspend fun preloadAsrModel(modelDirPath: String)
     fun createAsrEngine(): AsrEngine
 }
@@ -43,6 +51,16 @@ class DefaultAppContainer(context: Context) : AppContainer {
     }
 
     override val ttsEngine: TtsEngine by lazy { NoOpTtsEngine() }
+
+    override val ocrExtractor: OcrTextExtractor by lazy { MlKitOcrTextExtractor() }
+
+    override val pageImageProcessor: PageImageProcessor by lazy {
+        AndroidPageImageProcessor(context = appContext, ocrExtractor = ocrExtractor)
+    }
+
+    override val voicePackManager: VoicePackManager by lazy {
+        VoicePackManager(modelRepository = modelRepository)
+    }
 
     override suspend fun preloadAsrModel(modelDirPath: String) {
         runCatching { sherpaModelCache.preload(modelDirPath) }

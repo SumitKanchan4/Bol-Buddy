@@ -115,3 +115,35 @@ data class MistakeRecordEntity(
     val heardText: String,
     val mistakeType: String,
 )
+
+/**
+ * Saved poem or recitation text scoped under a [KidProfileEntity] and optional [TopicEntity].
+ */
+@Entity(
+    tableName = "poem_items",
+    foreignKeys = [
+        ForeignKey(
+            entity = KidProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["profileId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = TopicEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["topicId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+    indices = [Index("profileId"), Index("topicId")],
+)
+data class PoemItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val profileId: Long,
+    val topicId: Long? = null,
+    val title: String,
+    val bodyText: String,
+    val languageTag: String,
+    val sourceType: String,
+    val updatedAtEpochMs: Long,
+)

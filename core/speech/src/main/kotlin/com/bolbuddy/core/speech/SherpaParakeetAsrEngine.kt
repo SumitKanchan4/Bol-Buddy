@@ -130,7 +130,7 @@ class SherpaModelCache(
             val loaded = LoadedEngines(recognizer = recognizer, vad = vad)
             cachedEngines = loaded
             cachedKey = modelDirPath
-            Log.d(TAG, "Loaded Parakeet 110M + Silero VAD in ${System.currentTimeMillis() - startedMs} ms")
+            Log.d(TAG, "Loaded NeMo CTC ASR + Silero VAD in ${System.currentTimeMillis() - startedMs} ms")
             loaded
         }
     }
@@ -169,6 +169,7 @@ class SherpaParakeetAsrEngine(
     private data class DecodeRequest(
         val samples: FloatArray,
         val epoch: Long,
+        val estimatedNoiseRms: Float = 0f,
     )
 
     private sealed interface DecodePick {
@@ -190,7 +191,7 @@ class SherpaParakeetAsrEngine(
     override suspend fun preloadModel(modelDirPath: String) {
         if (File(modelDirPath).isDirectory) {
             runCatching { modelCache.preload(modelDirPath) }
-                .onFailure { Log.w(TAG, "Parakeet preload failed: ${it.message}") }
+                .onFailure { Log.w(TAG, "ASR model preload failed: ${it.message}") }
         }
     }
 
@@ -205,13 +206,13 @@ class SherpaParakeetAsrEngine(
                 }
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
-                Log.e(TAG, "Failed to initialize Parakeet 110M", t)
+                Log.e(TAG, "Failed to initialize NeMo CTC ASR (${config.languageCode})", t)
                 _events.tryEmit(AsrEvent.Error("Failed to load offline speech model: ${t.message}", t))
                 return
             }
 
             _events.tryEmit(AsrEvent.Ready)
-            Log.d(TAG, "Parakeet 110M listening started")
+            Log.d(TAG, "Offline ASR listening started (lang=${config.languageCode}, noisyFilter=${config.noisyRoomFilter})")
 
             val finalChannel = Channel<DecodeRequest>(capacity = Channel.UNLIMITED)
             val partialChannel = Channel<DecodeRequest>(capacity = Channel.CONFLATED)
@@ -221,7 +222,9 @@ class SherpaParakeetAsrEngine(
             }
 
             captureJob = scope.launch {
-                val preRoll = ArrayDeque<FloatArray>(PRE_ROLL_FRAMES)
+                val highPassFilter = SpeechHighPassFilter(sampleRateHz = config.sampleRateHz)
+                val vadGate = AdaptiveVadGate()
+                val preRoll = ArrayDeque<FloatArray>(MAX_PRE_ROLL_CARRY)
                 val utteranceFrames = ArrayList<FloatArray>(MAX_UTTERANCE_FRAMES)
                 var inSpeech = false
                 var silentFrames = 0
@@ -233,14 +236,22 @@ class SherpaParakeetAsrEngine(
                     audioPipeline.capture(
                         sampleRateHz = config.sampleRateHz,
                         enableAec = config.enableAec,
+                        noisyRoomFilter = config.noisyRoomFilter,
                     ).collect { frame ->
                         _events.tryEmit(AsrEvent.Amplitude(frame.normalizedRms))
                         val floats = PcmFloatConverter.toNormalizedFloats(frame.samples, frame.length)
+                        highPassFilter.processInPlace(floats)
+                        val postHpfRms = SpeechAgcNormalizer.computeRms(floats)
                         engines.vad.acceptWaveform(floats)
                         while (!engines.vad.empty()) {
                             engines.vad.pop()
                         }
-                        val speechNow = engines.vad.isSpeechDetected()
+                        val sileroSpeech = engines.vad.isSpeechDetected()
+                        val speechNow = vadGate.evaluate(
+                            sileroSpeechDetected = sileroSpeech,
+                            frameRms = postHpfRms,
+                            currentlyInSpeech = inSpeech,
+                        )
 
                         if (!inSpeech) {
                             preRoll.addLast(floats)
@@ -271,17 +282,29 @@ class SherpaParakeetAsrEngine(
                                 SILENCE_COMMIT_SHORT_SEC
                             }
 
-                            val readyForFinal =
-                                (silSeconds >= commitThreshold && utteranceFrames.size >= MIN_UTTERANCE_FRAMES) ||
-                                    utteranceFrames.size >= MAX_UTTERANCE_FRAMES
+                            val hitSilenceCommit = silSeconds >= commitThreshold && utteranceFrames.size >= MIN_UTTERANCE_FRAMES
+                            val hitForcedCut = utteranceFrames.size >= MAX_UTTERANCE_FRAMES
 
-                            if (readyForFinal) {
+                            if (hitSilenceCommit || hitForcedCut) {
                                 snapshotTrimmedAudio(utteranceFrames, lastSpeechEndIdx)?.let { finalAudio ->
                                     partialChannel.tryReceive() // Drop superseded partial before queuing final
-                                    finalChannel.trySend(DecodeRequest(finalAudio, epoch = currentEpoch))
+                                    finalChannel.trySend(
+                                        DecodeRequest(
+                                            samples = finalAudio,
+                                            epoch = currentEpoch,
+                                            estimatedNoiseRms = vadGate.estimatedNoiseRms,
+                                        ),
+                                    )
+                                }
+                                preRoll.clear()
+                                if (hitForcedCut) {
+                                    // Preserve trailing frames into the next window so words across a forced 6s boundary are never split in half.
+                                    val carryStart = (utteranceFrames.size - OVERLAP_CARRY_FRAMES).coerceAtLeast(0)
+                                    for (idx in carryStart until utteranceFrames.size) {
+                                        preRoll.addLast(utteranceFrames[idx])
+                                    }
                                 }
                                 utteranceFrames.clear()
-                                preRoll.clear()
                                 inSpeech = false
                                 silentFrames = 0
                                 lastSpeechEndIdx = 0
@@ -293,7 +316,13 @@ class SherpaParakeetAsrEngine(
                             ) {
                                 framesSincePartial = 0
                                 snapshotTrimmedAudio(utteranceFrames, lastSpeechEndIdx)?.let { partialAudio ->
-                                    partialChannel.trySend(DecodeRequest(partialAudio, epoch = currentEpoch))
+                                    partialChannel.trySend(
+                                        DecodeRequest(
+                                            samples = partialAudio,
+                                            epoch = currentEpoch,
+                                            estimatedNoiseRms = vadGate.estimatedNoiseRms,
+                                        ),
+                                    )
                                 }
                             }
                         }
@@ -306,7 +335,13 @@ class SherpaParakeetAsrEngine(
                 } finally {
                     if (utteranceFrames.isNotEmpty() && lastSpeechEndIdx > 0) {
                         snapshotTrimmedAudio(utteranceFrames, lastSpeechEndIdx)?.let { tail ->
-                            finalChannel.trySend(DecodeRequest(tail, epoch = currentEpoch))
+                            finalChannel.trySend(
+                                DecodeRequest(
+                                    samples = tail,
+                                    epoch = currentEpoch,
+                                    estimatedNoiseRms = vadGate.estimatedNoiseRms,
+                                ),
+                            )
                         }
                     }
                     finalChannel.close()
@@ -371,6 +406,7 @@ class SherpaParakeetAsrEngine(
                             engines = engines,
                             rawSamples = picked.req.samples,
                             sampleRateHz = sampleRateHz,
+                            ambientNoiseRms = picked.req.estimatedNoiseRms,
                             isFinal = true,
                         )
                     }
@@ -381,6 +417,7 @@ class SherpaParakeetAsrEngine(
                                 engines = engines,
                                 rawSamples = picked.req.samples,
                                 sampleRateHz = sampleRateHz,
+                                ambientNoiseRms = picked.req.estimatedNoiseRms,
                                 isFinal = false,
                                 previousText = lastPartialText,
                             )
@@ -401,11 +438,15 @@ class SherpaParakeetAsrEngine(
         engines: SherpaModelCache.LoadedEngines,
         rawSamples: FloatArray,
         sampleRateHz: Int,
+        ambientNoiseRms: Float,
         isFinal: Boolean,
         previousText: String = "",
     ): String? {
         val rawRms = SpeechAgcNormalizer.computeRms(rawSamples)
-        val normalized = SpeechAgcNormalizer.normalize(rawSamples)
+        val normalized = SpeechAgcNormalizer.normalize(
+            samples = rawSamples,
+            ambientNoiseRms = ambientNoiseRms,
+        )
         val startedMs = System.currentTimeMillis()
         val stream = engines.recognizer.createStream()
         return try {
@@ -417,7 +458,7 @@ class SherpaParakeetAsrEngine(
             val kind = if (isFinal) "FINAL" else "PARTIAL"
             Log.d(
                 TAG,
-                "Parakeet ($kind, ${elapsedMs}ms, ${rawSamples.size / 16}ms audio, rms=${"%.3f".format(rawRms)}): '$clean'",
+                "ASR ($kind, ${elapsedMs}ms, ${rawSamples.size / 16}ms audio, rms=${"%.3f".format(rawRms)}, noise=${"%.3f".format(ambientNoiseRms)}): '$clean'",
             )
             if (isFinal) {
                 if (clean.isNotEmpty()) {
@@ -459,12 +500,14 @@ class SherpaParakeetAsrEngine(
         const val TAG = "BolBuddyASR"
         const val FRAME_SAMPLES = 512
         const val PRE_ROLL_FRAMES = 10 // 320 ms
+        const val OVERLAP_CARRY_FRAMES = 14 // 448 ms carry across forced boundaries
+        const val MAX_PRE_ROLL_CARRY = 14
         const val TAIL_HANGOVER_FRAMES = 4 // 128 ms
         const val MIN_UTTERANCE_FRAMES = 14 // 448 ms
         const val PARTIAL_INTERVAL_FRAMES = 14 // ~448 ms
-        const val MAX_UTTERANCE_FRAMES = 375 // 12.0 s
-        const val LONG_UTTERANCE_SEC = 6.5f
-        const val SILENCE_COMMIT_SHORT_SEC = 0.85f
+        const val MAX_UTTERANCE_FRAMES = 187 // ~6.0 s anti-latch forced commit with overlap
+        const val LONG_UTTERANCE_SEC = 4.0f
+        const val SILENCE_COMMIT_SHORT_SEC = 0.75f
         const val SILENCE_COMMIT_LONG_SEC = 0.25f
     }
 }

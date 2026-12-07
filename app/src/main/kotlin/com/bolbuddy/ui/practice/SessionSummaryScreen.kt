@@ -34,8 +34,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.bolbuddy.core.domain.MistakeType
+import com.bolbuddy.core.domain.PoemSessionSummary
 import com.bolbuddy.core.domain.TableSessionSummary
 import com.bolbuddy.ui.theme.BolBuddyColors
+
+/**
+ * Shared summary line/step mistake display item for both Table and Poem summaries.
+ */
+data class SummaryMistakeItem(
+    val expectedText: String,
+    val heardText: String,
+    val type: MistakeType,
+)
 
 /**
  * End-of-session review screen displaying total Red count, earned stars,
@@ -44,6 +54,65 @@ import com.bolbuddy.ui.theme.BolBuddyColors
 @Composable
 fun SessionSummaryScreen(
     summary: TableSessionSummary,
+    onPracticeAgain: () -> Unit,
+    onBackHome: () -> Unit,
+) {
+    PracticeSummaryContent(
+        headerTitle = "Table of ${summary.tableNumber} Summary",
+        starsEarned = summary.starsEarned,
+        redCount = summary.redCount,
+        coverageText = "Steps covered: ${summary.stepsCompletedCount} / ${summary.totalSteps}",
+        isCleanRun = summary.isCleanRun,
+        mistakes = summary.mistakes.map {
+            SummaryMistakeItem(
+                expectedText = it.expectedEquation,
+                heardText = it.heardText,
+                type = it.type,
+            )
+        },
+        backButtonText = "Pick Another Table",
+        onPracticeAgain = onPracticeAgain,
+        onBackHome = onBackHome,
+    )
+}
+
+/**
+ * End-of-session review screen for Poem & Text recitation runs.
+ */
+@Composable
+fun PoemSummaryScreen(
+    summary: PoemSessionSummary,
+    onPracticeAgain: () -> Unit,
+    onBackHome: () -> Unit,
+) {
+    PracticeSummaryContent(
+        headerTitle = "${summary.poemTitle} Summary",
+        starsEarned = summary.starsEarned,
+        redCount = summary.redCount,
+        coverageText = "Lines covered: ${summary.linesCompletedCount} / ${summary.totalLines}",
+        isCleanRun = summary.isCleanRun,
+        mistakes = summary.mistakes.map {
+            SummaryMistakeItem(
+                expectedText = it.expectedLine,
+                heardText = it.heardText,
+                type = it.type,
+            )
+        },
+        backButtonText = "Back to Poems",
+        onPracticeAgain = onPracticeAgain,
+        onBackHome = onBackHome,
+    )
+}
+
+@Composable
+private fun PracticeSummaryContent(
+    headerTitle: String,
+    starsEarned: Int,
+    redCount: Int,
+    coverageText: String,
+    isCleanRun: Boolean,
+    mistakes: List<SummaryMistakeItem>,
+    backButtonText: String,
     onPracticeAgain: () -> Unit,
     onBackHome: () -> Unit,
 ) {
@@ -56,7 +125,7 @@ fun SessionSummaryScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = "Table of ${summary.tableNumber} Summary",
+                text = headerTitle,
                 style = MaterialTheme.typography.headlineMedium,
                 textAlign = TextAlign.Center,
             )
@@ -65,7 +134,7 @@ fun SessionSummaryScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (starIdx in 1..3) {
                     Icon(
-                        imageVector = if (starIdx <= summary.starsEarned) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                        imageVector = if (starIdx <= starsEarned) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                         contentDescription = null,
                         tint = BolBuddyColors.StarGold,
                         modifier = Modifier.size(44.dp),
@@ -77,7 +146,7 @@ fun SessionSummaryScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (summary.redCount == 0) BolBuddyColors.GreenBg else BolBuddyColors.RedBg,
+                    containerColor = if (redCount == 0) BolBuddyColors.GreenBg else BolBuddyColors.RedBg,
                 ),
             ) {
                 Column(
@@ -85,14 +154,14 @@ fun SessionSummaryScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = "Total Reds: ${summary.redCount}",
+                        text = "Total Reds: $redCount",
                         style = MaterialTheme.typography.titleLarge,
-                        color = if (summary.redCount == 0) BolBuddyColors.GreenInk else BolBuddyColors.RedInk,
+                        color = if (redCount == 0) BolBuddyColors.GreenInk else BolBuddyColors.RedInk,
                         modifier = Modifier.testTag("summary_red_count"),
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Steps covered: ${summary.stepsCompletedCount} / ${summary.totalSteps}",
+                        text = coverageText,
                         style = MaterialTheme.typography.bodyLarge,
                         color = BolBuddyColors.MutedText,
                     )
@@ -101,7 +170,7 @@ fun SessionSummaryScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            if (summary.mistakes.isEmpty()) {
+            if (mistakes.isEmpty()) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = BolBuddyColors.CardSurface),
@@ -118,7 +187,7 @@ fun SessionSummaryScreen(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = if (summary.isCleanRun) {
+                            text = if (isCleanRun) {
                                 "Clean run! Zero mistakes!"
                             } else {
                                 "No mistakes recorded so far."
@@ -141,7 +210,7 @@ fun SessionSummaryScreen(
                         .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(summary.mistakes) { mistake ->
+                    items(mistakes) { mistake ->
                         Card(
                             colors = CardDefaults.cardColors(containerColor = BolBuddyColors.CardSurface),
                             modifier = Modifier.fillMaxWidth(),
@@ -158,7 +227,7 @@ fun SessionSummaryScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = mistake.expectedEquation,
+                                        text = mistake.expectedText,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                     )
@@ -199,7 +268,7 @@ fun SessionSummaryScreen(
                     .height(54.dp)
                     .testTag("back_home_button"),
             ) {
-                Text("Pick Another Table")
+                Text(backButtonText)
             }
         }
     }

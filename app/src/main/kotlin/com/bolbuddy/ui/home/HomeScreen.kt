@@ -2,6 +2,8 @@ package com.bolbuddy.ui.home
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,14 +13,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
@@ -26,14 +33,19 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -49,13 +61,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bolbuddy.core.data.PoemItemEntity
+import com.bolbuddy.core.domain.PoemTextNormalizer
+import com.bolbuddy.core.models.ModelPackStatus
 import com.bolbuddy.ui.theme.BolBuddyColors
 
 /**
- * Kid-friendly home screen for picking a Maths table (`2..20`), editing the child profile,
- * configuring Flow vs Wait-on-Mistake mode, and viewing earned stars & clean-run streaks.
+ * Kid-friendly home screen for practicing Maths tables (`2..20`), managing saved Poems (EN/HI),
+ * configuring practice options, and viewing stars & streaks.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     uiState: HomeUiState,
@@ -65,8 +80,20 @@ fun HomeScreen(
     onToggleHaptics: (Boolean) -> Unit,
     onToggleDebugTranscript: (Boolean) -> Unit,
     onOpenLicenses: () -> Unit,
+    onToggleNoisyRoomFilter: (Boolean) -> Unit = {},
+    onSelectTab: (HomeTab) -> Unit = {},
+    onSelectPoem: (PoemItemEntity) -> Unit = {},
+    onEditPoem: (PoemItemEntity) -> Unit = {},
+    onDeletePoem: (Long) -> Unit = {},
+    onCapturePoemPhoto: () -> Unit = {},
+    onPickPoemFromGallery: () -> Unit = {},
+    onAddManualPoem: () -> Unit = {},
+    onDownloadHindiPack: () -> Unit = {},
+    onCancelHindiPack: () -> Unit = {},
 ) {
     var showRenameDialog by remember { mutableStateOf(false) }
+    var poemToDelete by remember { mutableStateOf<PoemItemEntity?>(null) }
+    var activeTab by remember(uiState.selectedTab) { mutableStateOf(uiState.selectedTab) }
     val profile = uiState.profile
     val tables = remember { (2..20).toList() }
 
@@ -99,15 +126,40 @@ fun HomeScreen(
             )
         },
     ) { innerPadding ->
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 96.dp),
-            contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
+            PrimaryTabRow(selectedTabIndex = activeTab.ordinal) {
+                Tab(
+                    selected = activeTab == HomeTab.TABLES,
+                    onClick = {
+                        activeTab = HomeTab.TABLES
+                        onSelectTab(HomeTab.TABLES)
+                    },
+                    text = { Text("Tables") },
+                    modifier = Modifier.testTag("tab_tables"),
+                )
+                Tab(
+                    selected = activeTab == HomeTab.POEMS,
+                    onClick = {
+                        activeTab = HomeTab.POEMS
+                        onSelectTab(HomeTab.POEMS)
+                    },
+                    text = { Text("Poems") },
+                    modifier = Modifier.testTag("tab_poems"),
+                )
+            }
+
+            if (activeTab == HomeTab.TABLES) {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 96.dp),
+                    contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -172,10 +224,21 @@ fun HomeScreen(
                         )
                         OptionToggleRow(
                             title = "Show Live Heard Words",
-                            subtitle = "Displays offline Whisper text for tuning",
+                            subtitle = "Displays offline heard text for tuning",
                             checked = uiState.preferences.debugTranscriptEnabled,
                             onCheckedChange = onToggleDebugTranscript,
                             tag = "debug_transcript_switch",
+                        )
+                        OptionToggleRow(
+                            title = "Noisy Room Filter",
+                            subtitle = if (uiState.preferences.noisyRoomFilterEnabled) {
+                                "Multi-mic hardware suppression for fans, traffic & chatter"
+                            } else {
+                                "Standard sensitive mic (best for quiet rooms & whispers)"
+                            },
+                            checked = uiState.preferences.noisyRoomFilterEnabled,
+                            onCheckedChange = onToggleNoisyRoomFilter,
+                            tag = "noisy_room_filter_switch",
                         )
                     }
                 }
@@ -218,13 +281,13 @@ fun HomeScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "Coming Soon in Phase 2 & 3",
+                            text = "Coming Soon in Phase 3",
                             style = MaterialTheme.typography.titleMedium,
                             color = BolBuddyColors.NeutralInk,
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "• Poems (English & Hindi Devanagari OCR + Share)\n• Spoken Mistake Feedback (TTS) & Q&A Quiz Syllabus",
+                            text = "• Spoken Mistake Feedback (TTS) & Q&A Quiz Syllabus",
                             style = MaterialTheme.typography.bodyMedium,
                             color = BolBuddyColors.NeutralInk,
                         )
@@ -232,6 +295,43 @@ fun HomeScreen(
                 }
             }
         }
+            } else {
+                PoemsLibraryTabContent(
+                    uiState = uiState,
+                    onCapturePoemPhoto = onCapturePoemPhoto,
+                    onPickPoemFromGallery = onPickPoemFromGallery,
+                    onAddManualPoem = onAddManualPoem,
+                    onSelectPoem = onSelectPoem,
+                    onEditPoem = onEditPoem,
+                    onRequestDeletePoem = { poemToDelete = it },
+                    onDownloadHindiPack = onDownloadHindiPack,
+                    onCancelHindiPack = onCancelHindiPack,
+                )
+            }
+        }
+    }
+
+    poemToDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { poemToDelete = null },
+            title = { Text("Delete Poem?") },
+            text = { Text("Remove \"${target.title}\" from your saved poems?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeletePoem(target.id)
+                        poemToDelete = null
+                    },
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { poemToDelete = null }) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 
     if (showRenameDialog) {
@@ -320,5 +420,203 @@ private fun OptionToggleRow(
             onCheckedChange = onCheckedChange,
             modifier = Modifier.testTag(tag),
         )
+    }
+}
+
+@Composable
+private fun PoemsLibraryTabContent(
+    uiState: HomeUiState,
+    onCapturePoemPhoto: () -> Unit,
+    onPickPoemFromGallery: () -> Unit,
+    onAddManualPoem: () -> Unit,
+    onSelectPoem: (PoemItemEntity) -> Unit,
+    onEditPoem: (PoemItemEntity) -> Unit,
+    onRequestDeletePoem: (PoemItemEntity) -> Unit,
+    onDownloadHindiPack: () -> Unit,
+    onCancelHindiPack: () -> Unit,
+) {
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = BolBuddyColors.CardSurface),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Add a Poem or Rhyme", style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = onCapturePoemPhoto,
+                            modifier = Modifier.weight(1f).testTag("add_poem_camera_btn"),
+                        ) {
+                            Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Camera")
+                        }
+                        OutlinedButton(
+                            onClick = onPickPoemFromGallery,
+                            modifier = Modifier.weight(1f).testTag("add_poem_gallery_btn"),
+                        ) {
+                            Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Gallery")
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onAddManualPoem,
+                        modifier = Modifier.fillMaxWidth().testTag("add_poem_manual_btn"),
+                    ) {
+                        Text("Type or Paste Text")
+                    }
+                    Text(
+                        text = "Tip: You can also Share poem text or photos directly from WhatsApp to BolBuddy.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BolBuddyColors.MutedText,
+                    )
+                }
+            }
+        }
+
+        item {
+            HindiVoiceStatusCard(
+                status = uiState.voicePackState.hindiStatus,
+                error = uiState.voicePackState.hindiError,
+                onDownload = onDownloadHindiPack,
+                onCancel = onCancelHindiPack,
+            )
+        }
+
+        item {
+            Text(
+                text = "Saved Poems (${uiState.poems.size})",
+                style = MaterialTheme.typography.titleLarge,
+            )
+        }
+
+        if (uiState.poems.isEmpty()) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = BolBuddyColors.SoftBlueBg),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "No poems saved yet. Snap a textbook page, choose a photo, or paste a rhyme to start!",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = BolBuddyColors.NeutralInk,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
+        } else {
+            items(uiState.poems, key = { it.id }) { poem ->
+                val lineCount = PoemTextNormalizer.splitPoemLines(poem.bodyText).size
+                val topicLabel = poem.topicId?.let { uiState.topicTitlesById[it] } ?: "General"
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = BolBuddyColors.CardSurface),
+                    modifier = Modifier.fillMaxWidth().testTag("poem_card_${poem.id}"),
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(poem.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "${poem.languageTag.uppercase()} · $topicLabel · $lineCount lines",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = BolBuddyColors.MutedText,
+                                )
+                            }
+                            IconButton(
+                                onClick = { onEditPoem(poem) },
+                                modifier = Modifier.testTag("edit_poem_${poem.id}"),
+                            ) {
+                                Icon(Icons.Outlined.Edit, contentDescription = "Edit Poem")
+                            }
+                            IconButton(
+                                onClick = { onRequestDeletePoem(poem) },
+                                modifier = Modifier.testTag("delete_poem_${poem.id}"),
+                            ) {
+                                Icon(Icons.Outlined.Delete, contentDescription = "Delete Poem")
+                            }
+                        }
+                        Button(
+                            onClick = { onSelectPoem(poem) },
+                            modifier = Modifier.fillMaxWidth().testTag("practice_poem_${poem.id}"),
+                        ) {
+                            Text("Practice Poem")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HindiVoiceStatusCard(
+    status: ModelPackStatus,
+    error: String?,
+    onDownload: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (status is ModelPackStatus.Ready) BolBuddyColors.GreenBg else BolBuddyColors.CardSurface,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (status) {
+                is ModelPackStatus.Ready -> {
+                    Text(
+                        text = "Hindi Voice Ready (Offline)",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = BolBuddyColors.GreenInk,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                is ModelPackStatus.Downloading -> {
+                    val progress = if (status.totalBytes > 0L) {
+                        (status.bytesDownloaded.toFloat() / status.totalBytes.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    Text("Downloading Hindi Voice (${(progress * 100).toInt()}%)...", style = MaterialTheme.typography.titleSmall)
+                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                    TextButton(onClick = onCancel) { Text("Cancel") }
+                }
+                is ModelPackStatus.Verifying -> {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                        Text("Verifying Hindi voice pack...", style = MaterialTheme.typography.titleSmall)
+                    }
+                }
+                else -> {
+                    val errText = error ?: (status as? ModelPackStatus.Failed)?.message
+                    Text(
+                        text = "Hindi Poems Voice Pack (~173 MB, optional)",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    if (errText != null) {
+                        Text(errText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    OutlinedButton(
+                        onClick = onDownload,
+                        modifier = Modifier.fillMaxWidth().testTag("download_hindi_btn"),
+                    ) {
+                        Text(if (errText != null) "Retry Hindi Voice Download" else "Download Hindi Voice")
+                    }
+                }
+            }
+        }
     }
 }

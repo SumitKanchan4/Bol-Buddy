@@ -10,6 +10,7 @@ data class AsrConfig(
     val sampleRateHz: Int = 16_000,
     val languageCode: String = "en",
     val enableAec: Boolean = false,
+    val noisyRoomFilter: Boolean = false,
 )
 
 /**

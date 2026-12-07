@@ -1,5 +1,8 @@
 package com.bolbuddy.core.speech
 
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -42,22 +45,166 @@ object PcmFloatConverter {
 }
 
 /**
- * Noise-gated Automatic Gain Control (AGC) normalizing soft child voices (~`0.01..0.04` RMS)
- * toward a clean ASR operating range (~`0.08` RMS) without amplifying dead background silence.
+ * Stateful 2nd-order Butterworth high-pass filter (`~95 Hz`) attenuating ceiling-fan hum,
+ * AC/vehicle rumble, DC offset, and breath thuds while leaving child speech (`200+ Hz`) lossless.
+ */
+class SpeechHighPassFilter(
+    cutoffHz: Float = DEFAULT_CUTOFF_HZ,
+    sampleRateHz: Int = 16_000,
+) {
+    private val b0: Float
+    private val b1: Float
+    private val b2: Float
+    private val a1: Float
+    private val a2: Float
+
+    private var x1 = 0f
+    private var x2 = 0f
+    private var y1 = 0f
+    private var y2 = 0f
+
+    init {
+        val w0 = 2.0 * PI * cutoffHz.toDouble() / sampleRateHz.toDouble()
+        val cosW0 = cos(w0)
+        val sinW0 = sin(w0)
+        val q = 0.7071067811865476 // Butterworth Q = 1 / sqrt(2)
+        val alpha = sinW0 / (2.0 * q)
+        val a0 = 1.0 + alpha
+
+        b0 = (((1.0 + cosW0) / 2.0) / a0).toFloat()
+        b1 = (-(1.0 + cosW0) / a0).toFloat()
+        b2 = b0
+        a1 = ((-2.0 * cosW0) / a0).toFloat()
+        a2 = ((1.0 - alpha) / a0).toFloat()
+    }
+
+    /** Clears filter delay line between capture restarts. */
+    fun reset() {
+        x1 = 0f
+        x2 = 0f
+        y1 = 0f
+        y2 = 0f
+    }
+
+    /** Filters [samples] in place cleanly across continuous frames. */
+    fun processInPlace(samples: FloatArray) {
+        for (i in samples.indices) {
+            val x0 = samples[i]
+            val y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+            x2 = x1
+            x1 = x0
+            y2 = y1
+            y1 = y0
+            samples[i] = y0
+        }
+    }
+
+    /** Returns a filtered copy without mutating [samples]. */
+    fun process(samples: FloatArray): FloatArray = samples.copyOf().also(::processInPlace)
+
+    private companion object {
+        const val DEFAULT_CUTOFF_HZ = 95f
+    }
+}
+
+/**
+ * Tracks ambient background noise RMS over a rolling 2-second percentile floor and prevents
+ * steady household noise (fans, traffic, ambient chatter) from latching Silero VAD continuously.
+ */
+class AdaptiveVadGate {
+    private val history = FloatArray(HISTORY_CAPACITY)
+    private val scratch = FloatArray(HISTORY_CAPACITY)
+    private var historyWriteIdx = 0
+    private var historyCount = 0
+    private var frameCounter = 0
+
+    var estimatedNoiseRms: Float = 0.004f
+        private set
+
+    fun reset() {
+        history.fill(0f)
+        historyWriteIdx = 0
+        historyCount = 0
+        frameCounter = 0
+        estimatedNoiseRms = 0.004f
+    }
+
+    /**
+     * Combines Silero probability [sileroSpeechDetected] with post-HPF [frameRms] SNR hysteresis.
+     */
+    fun evaluate(
+        sileroSpeechDetected: Boolean,
+        frameRms: Float,
+        currentlyInSpeech: Boolean,
+    ): Boolean {
+        history[historyWriteIdx] = frameRms
+        historyWriteIdx = (historyWriteIdx + 1) % HISTORY_CAPACITY
+        if (historyCount < HISTORY_CAPACITY) historyCount++
+        frameCounter++
+
+        // Update 20th-percentile background floor every 4 frames (~128ms) or early warmup;
+        // 20th percentile reads brief breath/syllable pauses even when speech is active.
+        if (historyCount <= 8 || frameCounter % 4 == 0) {
+            val p20 = computeLowerPercentile(historyCount)
+            val alpha = if (historyCount <= 8) 0.35f else 0.14f
+            estimatedNoiseRms = ((1f - alpha) * estimatedNoiseRms + alpha * p20)
+                .coerceIn(MIN_TRACKED_NOISE_RMS, MAX_TRACKED_NOISE_RMS)
+        }
+
+        if (!sileroSpeechDetected) return false
+
+        // Quiet room: preserve full whisper sensitivity as in Phase 1.
+        if (estimatedNoiseRms <= QUIET_ROOM_NOISE_RMS) {
+            return frameRms >= MIN_QUIET_SPEECH_RMS
+        }
+
+        // Noisy room: require speech to lift above the rolling room floor so steady fan/traffic does not latch.
+        val snrMultiplier = if (currentlyInSpeech) HOLD_SNR_MULTIPLIER else ENTRY_SNR_MULTIPLIER
+        return frameRms >= estimatedNoiseRms * snrMultiplier
+    }
+
+    private fun computeLowerPercentile(count: Int): Float {
+        if (count <= 0) return 0f
+        System.arraycopy(history, 0, scratch, 0, count)
+        scratch.sort(0, count)
+        val idx = ((count - 1) * NOISE_PERCENTILE).toInt().coerceIn(0, count - 1)
+        return scratch[idx]
+    }
+
+    private companion object {
+        const val HISTORY_CAPACITY = 64 // ~2.05 s at 32 ms/frame
+        const val NOISE_PERCENTILE = 0.20f
+        const val MIN_TRACKED_NOISE_RMS = 0.002f
+        const val MAX_TRACKED_NOISE_RMS = 0.075f
+        const val QUIET_ROOM_NOISE_RMS = 0.009f
+        const val MIN_QUIET_SPEECH_RMS = 0.002f
+        const val ENTRY_SNR_MULTIPLIER = 1.35f
+        const val HOLD_SNR_MULTIPLIER = 1.12f
+    }
+}
+
+/**
+ * Transient-resistant windowed Automatic Gain Control (AGC) normalizing soft child voices
+ * (~`0.01..0.04` RMS) toward `0.08` RMS per `~128 ms` sub-window so a single sudden horn
+ * or utensil clang never crushes gain for softer words in the same utterance.
  */
 object SpeechAgcNormalizer {
     private const val DEFAULT_TARGET_RMS = 0.08f
     private const val DEFAULT_MIN_VOICE_RMS = 0.004f
     private const val DEFAULT_MAX_GAIN = 8.0f
+    private const val WINDOW_SAMPLES = 2048 // 128 ms at 16 kHz
+    private const val AMBIENT_FLOOR_MULTIPLIER = 1.12f
     private const val PEAK_CLAMP = 0.95f
 
-    fun computeRms(samples: FloatArray): Float {
-        if (samples.isEmpty()) return 0f
+    fun computeRms(samples: FloatArray, start: Int = 0, endExclusive: Int = samples.size): Float {
+        val count = (endExclusive - start).coerceAtLeast(0)
+        if (count == 0 || samples.isEmpty()) return 0f
         var sumSquares = 0.0
-        for (sample in samples) {
+        for (i in start until endExclusive) {
+            val sample = samples[i]
             sumSquares += sample * sample
         }
-        return sqrt(sumSquares / samples.size).toFloat()
+        return sqrt(sumSquares / count).toFloat()
     }
 
     fun normalize(
@@ -65,15 +212,53 @@ object SpeechAgcNormalizer {
         targetRms: Float = DEFAULT_TARGET_RMS,
         minVoiceRms: Float = DEFAULT_MIN_VOICE_RMS,
         maxGain: Float = DEFAULT_MAX_GAIN,
+        ambientNoiseRms: Float = 0f,
     ): FloatArray {
         if (samples.isEmpty()) return samples
-        val rms = computeRms(samples)
-        if (rms < minVoiceRms) return samples
-        val gain = (targetRms / rms).coerceIn(1.0f, maxGain)
-        if (gain <= 1.05f) return samples
+        val floor = maxOf(minVoiceRms, ambientNoiseRms * AMBIENT_FLOOR_MULTIPLIER)
+
+        // Short frames (e.g., 512-sample smoke buffers) take single-window gain directly.
+        if (samples.size <= WINDOW_SAMPLES) {
+            val rms = computeRms(samples)
+            if (rms < floor) return samples
+            val gain = (targetRms / rms).coerceIn(1.0f, maxGain)
+            if (gain <= 1.05f) return samples
+            val out = FloatArray(samples.size)
+            for (i in samples.indices) {
+                out[i] = (samples[i] * gain).coerceIn(-PEAK_CLAMP, PEAK_CLAMP)
+            }
+            return out
+        }
+
+        val numWindows = (samples.size + WINDOW_SAMPLES - 1) / WINDOW_SAMPLES
+        val windowGains = FloatArray(numWindows) { 1.0f }
+        var anyBoost = false
+        for (w in 0 until numWindows) {
+            val s0 = w * WINDOW_SAMPLES
+            val s1 = minOf(samples.size, s0 + WINDOW_SAMPLES)
+            val wRms = computeRms(samples, s0, s1)
+            if (wRms >= floor) {
+                val g = (targetRms / wRms).coerceIn(1.0f, maxGain)
+                if (g > 1.05f) {
+                    windowGains[w] = g
+                    anyBoost = true
+                }
+            }
+        }
+        if (!anyBoost) return samples
+
         val out = FloatArray(samples.size)
-        for (i in samples.indices) {
-            out[i] = (samples[i] * gain).coerceIn(-PEAK_CLAMP, PEAK_CLAMP)
+        for (w in 0 until numWindows) {
+            val s0 = w * WINDOW_SAMPLES
+            val s1 = minOf(samples.size, s0 + WINDOW_SAMPLES)
+            val gPrev = if (w > 0) windowGains[w - 1] else windowGains[w]
+            val gCurr = windowGains[w]
+            val span = (s1 - s0).coerceAtLeast(1)
+            for (i in s0 until s1) {
+                val frac = (i - s0).toFloat() / span.toFloat()
+                val gain = gPrev + (gCurr - gPrev) * frac
+                out[i] = (samples[i] * gain).coerceIn(-PEAK_CLAMP, PEAK_CLAMP)
+            }
         }
         return out
     }

@@ -6,7 +6,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sin
 
 class SpeechSmokeTest {
 
@@ -14,11 +16,12 @@ class SpeechSmokeTest {
     val tempFolder = TemporaryFolder()
 
     @Test
-    fun `asr config defaults to 16kHz PCM English with AEC off`() {
+    fun `asr config defaults to 16kHz PCM English with AEC and noisy room filter off`() {
         val config = AsrConfig(modelDirPath = "/tmp/model")
         assertEquals(16_000, config.sampleRateHz)
         assertEquals("en", config.languageCode)
         assertEquals(false, config.enableAec)
+        assertEquals(false, config.noisyRoomFilter)
     }
 
     @Test
@@ -82,5 +85,67 @@ class SpeechSmokeTest {
         assertTrue(resolved!!.modelPath.endsWith("model.int8.onnx"))
         assertTrue(resolved.tokensPath.endsWith("tokens.txt"))
         assertTrue(resolved.sileroVadPath.endsWith("silero_vad.onnx"))
+    }
+
+    @Test
+    fun `high pass filter attenuates 50Hz fan hum while preserving 350Hz child voice band`() {
+        val sampleRate = 16_000
+        val fan50Hz = FloatArray(sampleRate) { i ->
+            0.20f * sin(2.0 * PI * 50.0 * i / sampleRate).toFloat()
+        }
+        val speech350Hz = FloatArray(sampleRate) { i ->
+            0.20f * sin(2.0 * PI * 350.0 * i / sampleRate).toFloat()
+        }
+
+        val hpfFan = SpeechHighPassFilter().process(fan50Hz)
+        val hpfSpeech = SpeechHighPassFilter().process(speech350Hz)
+
+        // Compare steady-state tail after initial 100ms settle
+        val fanInRms = SpeechAgcNormalizer.computeRms(fan50Hz, 2000, sampleRate)
+        val fanOutRms = SpeechAgcNormalizer.computeRms(hpfFan, 2000, sampleRate)
+        val speechInRms = SpeechAgcNormalizer.computeRms(speech350Hz, 2000, sampleRate)
+        val speechOutRms = SpeechAgcNormalizer.computeRms(hpfSpeech, 2000, sampleRate)
+
+        assertTrue("Expected 50Hz fan hum damped strongly, got ${fanOutRms / fanInRms}", fanOutRms < fanInRms * 0.35f)
+        assertTrue("Expected 350Hz voice preserved, got ${speechOutRms / speechInRms}", speechOutRms > speechInRms * 0.92f)
+    }
+
+    @Test
+    fun `adaptive vad gate prevents steady fan latching while keeping quiet whispers and loud voice`() {
+        val quietGate = AdaptiveVadGate()
+        repeat(20) {
+            quietGate.evaluate(sileroSpeechDetected = false, frameRms = 0.004f, currentlyInSpeech = false)
+        }
+        assertTrue(quietGate.evaluate(sileroSpeechDetected = true, frameRms = 0.005f, currentlyInSpeech = false))
+
+        val noisyGate = AdaptiveVadGate()
+        // Steady 0.035 RMS ambient noise even if Silero falsely detects 0.16+ continuously
+        var lastDecision = false
+        repeat(32) {
+            lastDecision = noisyGate.evaluate(sileroSpeechDetected = true, frameRms = 0.035f, currentlyInSpeech = lastDecision)
+        }
+        assertTrue("Expected room floor >= 0.025, got ${noisyGate.estimatedNoiseRms}", noisyGate.estimatedNoiseRms >= 0.025f)
+        assertEquals(false, lastDecision)
+        // Actual voice rising clearly above the noise floor still enters immediately
+        assertTrue(noisyGate.evaluate(sileroSpeechDetected = true, frameRms = 0.085f, currentlyInSpeech = false))
+    }
+
+    @Test
+    fun `windowed agc boosts trailing soft child speech after a loud utensil clang`() {
+        val sampleRate = 16_000
+        val total = 24_000 // 1.5s
+        val buffer = FloatArray(total) { i ->
+            if (i < 2048) {
+                if (i % 2 == 0) 0.45f else -0.45f // Sharp clang in first 128ms window
+            } else {
+                if (i % 2 == 0) 0.015f else -0.015f // Soft child speech in trailing windows
+            }
+        }
+
+        val normalized = SpeechAgcNormalizer.normalize(buffer, ambientNoiseRms = 0.006f)
+        val trailingRms = SpeechAgcNormalizer.computeRms(normalized, 6144, total)
+
+        assertTrue("Expected soft trailing voice boosted toward 0.08, got $trailingRms", trailingRms >= 0.06f)
+        assertTrue("Expected loud clang peak safely below 0.96", normalized.maxOf { abs(it) } <= 0.951f)
     }
 }

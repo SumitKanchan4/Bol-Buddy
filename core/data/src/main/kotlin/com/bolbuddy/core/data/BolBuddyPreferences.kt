@@ -19,6 +19,7 @@ data class UserPreferences(
     val waitOnMistakeDefault: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val debugTranscriptEnabled: Boolean = false,
+    val noisyRoomFilterEnabled: Boolean = false,
     val activeProfileId: Long? = null,
 )
 
@@ -34,6 +35,7 @@ class BolBuddyPreferences(private val dataStore: DataStore<Preferences>) {
             waitOnMistakeDefault = prefs[KEY_WAIT_ON_MISTAKE] ?: false,
             hapticsEnabled = prefs[KEY_HAPTICS_ENABLED] ?: true,
             debugTranscriptEnabled = prefs[KEY_DEBUG_TRANSCRIPT] ?: false,
+            noisyRoomFilterEnabled = prefs[KEY_NOISY_ROOM_FILTER] ?: false,
             activeProfileId = prefs[KEY_ACTIVE_PROFILE_ID],
         )
     }
@@ -50,6 +52,10 @@ class BolBuddyPreferences(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[KEY_DEBUG_TRANSCRIPT] = enabled }
     }
 
+    suspend fun setNoisyRoomFilterEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_NOISY_ROOM_FILTER] = enabled }
+    }
+
     suspend fun setActiveProfileId(profileId: Long) {
         dataStore.edit { it[KEY_ACTIVE_PROFILE_ID] = profileId }
     }
@@ -58,6 +64,7 @@ class BolBuddyPreferences(private val dataStore: DataStore<Preferences>) {
         val KEY_WAIT_ON_MISTAKE = booleanPreferencesKey("wait_on_mistake_default")
         val KEY_HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val KEY_DEBUG_TRANSCRIPT = booleanPreferencesKey("debug_transcript_enabled")
+        val KEY_NOISY_ROOM_FILTER = booleanPreferencesKey("noisy_room_filter_enabled")
         val KEY_ACTIVE_PROFILE_ID = longPreferencesKey("active_profile_id")
     }
 }

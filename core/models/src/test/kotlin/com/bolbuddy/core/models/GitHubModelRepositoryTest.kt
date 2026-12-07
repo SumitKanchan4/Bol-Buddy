@@ -187,12 +187,12 @@ class GitHubModelRepositoryTest {
         )
         val manifest = repo.loadManifest(preferRemote = true)
         assertEquals(1, manifest.schemaVersion)
-        assertEquals("asr-parakeet-110m-en-v1", manifest.packs.single().id)
+        assertEquals(listOf("asr-parakeet-110m-en-v1", "asr-indicconformer-hi-v1"), manifest.packs.map { it.id })
     }
 
     @Test
     fun `loadManifest invalidates stale cached manifest from previous release and preserves fresh remote cache`() = runTest {
-        // Simulate an older v2 cache left on disk before app upgrade to models-v3
+        // Simulate an older v2 cache left on disk before app upgrade to models-v4
         File(filesDir, "manifest_cache.json").writeText(
             """{"schemaVersion":1,"packs":[{"id":"asr-whisper-base-en-hi-v1","name":"Old Whisper","language":"en,hi","version":"1.0","downloadUrl":"https://example.com/old.zip","sha256":"abc","sizeBytes":10,"license":"MIT","noticeText":"old"}]}""",
         )
@@ -202,7 +202,8 @@ class GitHubModelRepositoryTest {
             manifestUrl = "http://127.0.0.1:1/unreachable.json",
         )
         val upgraded = repoOffline.loadManifest(preferRemote = false)
-        assertEquals("asr-parakeet-110m-en-v1", upgraded.packs.single().id)
+        assertEquals("asr-parakeet-110m-en-v1", upgraded.packs.first().id)
+        assertEquals("asr-indicconformer-hi-v1", upgraded.packs[1].id)
         assertFalse(File(filesDir, "manifest_cache.json").exists())
 
         // Fresh remote fetch for current release caches cleanly for subsequent offline loads

@@ -51,11 +51,13 @@ class TablePracticeViewModelTest {
             modelDirPath = "/tmp/model",
             asrEngine = fakeAsr,
             dataRepository = fakeRepo,
+            noisyRoomFilter = true,
         )
 
         vm.startListening()
         advanceUntilIdle()
         assertTrue(fakeAsr.started)
+        assertEquals(true, fakeAsr.lastConfig?.noisyRoomFilter)
 
         fakeAsr.emit(AsrEvent.Ready)
         fakeAsr.emit(AsrEvent.Amplitude(0.6f))
@@ -98,6 +100,7 @@ class TablePracticeViewModelTest {
         override val events: Flow<AsrEvent> = flow
         var started = false
         var stopped = false
+        var lastConfig: AsrConfig? = null
 
         suspend fun emit(event: AsrEvent) {
             flow.emit(event)
@@ -105,6 +108,7 @@ class TablePracticeViewModelTest {
 
         override suspend fun startListening(config: AsrConfig) {
             started = true
+            lastConfig = config
         }
 
         override suspend fun stopListening() {

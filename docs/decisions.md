@@ -15,6 +15,8 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ADR-009 | Licensing & Git Flow | Commercial-safe `Apache 2.0`/`MIT`/`BSD` only; squash-merge branches to `master` | Active |
 | ADR-010 | Sherpa-ONNX Whisper Base | Replaced Vosk with `Sherpa-ONNX` + `Silero VAD` + `Whisper Base` INT8 (superseded by `ADR-011`) | Superseded |
 | ADR-011 | Parakeet TDT-CTC 110M | `Sherpa-ONNX` (`Apache 2.0`) + `Silero VAD` (`MIT`) + `Parakeet TDT-CTC 110M` INT8 (`CC-BY-4.0`) | Active |
+| ADR-012 | Hindi IndicConformer + ML Kit OCR | On-demand `AI4Bharat IndicConformer` Hindi INT8 (`models-v4`) + bundled ML Kit v2 (`Latin` + `Devanagari`) + multi-page CameraX/Crop/line-select scanner | Active |
+| ADR-013 | Noisy-Room Front-End Filtering | `95 Hz` HPF + percentile `AdaptiveVadGate` + windowed AGC + 6s overlap + optional hardware `Noisy Room Filter` toggle | Active |
 
 ---
 
@@ -61,3 +63,11 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 ### ADR-011: Parakeet TDT-CTC 110M INT8 (`CC-BY-4.0`) + Rolling Context & AGC (`models-v3`)
 * **Decision:** Use NVIDIA & Suno `Parakeet TDT-CTC 110M INT8` (`CC-BY-4.0`, user-approved attribution in `LicensesScreen`) with `Silero VAD` (`MIT`), noise-gated AGC, and a growing context window (`<= 12 s`) via `Sherpa-ONNX` (`Apache 2.0`) for English ASR; Phase 2 Hindi will add a separate Hindi pack behind `AsrEngine`.
 * **Reason:** On the user's real Pixel 7a Table 19 recording, `Parakeet TDT-CTC 110M` decoded ~21x faster than realtime (`1.47 s` for `30.8 s`) and outperformed `Whisper Base`, `Whisper Small`, `Moonshine Base`, `Zipformer+Hotwords`, and `Parakeet 0.6B Redux` on Indian cadence (`"eightza"`, `"tenza"`).
+
+### ADR-012: Hindi `IndicConformer` INT8 (`models-v4`), Bundled ML Kit OCR & Multi-Page Crop/Select Scanner
+* **Decision:** Keep English `Parakeet TDT-CTC 110M INT8` as default (`models-v3`), offer `AI4Bharat IndicConformer` Hindi INT8 (`MIT`, `models-v4`, ~173 MB zip) as an optional on-demand offline download inside `Sherpa-ONNX` `OfflineNemoEncDecCtcModelConfig`, and bundle ML Kit Text Recognition v2 (`text-recognition` + `text-recognition-devanagari` `16.0.1`), `CameraX 1.4.1` (`Apache 2.0`), and a pure Compose multi-page cropper + interactive line-selection overlay (`PoemScanViewModel`).
+* **Reason:** Benchmarked `IndicConformer` Hindi INT8 decoded `9.2 s` Hindi TTS audio to 100% Devanagari in `0.59 s` while reusing `:core:speech`'s exact `SherpaModelCache` loader; bundled ML Kit works immediately in Airplane Mode with zero third-party cropper libraries, and multi-page scanning + synced image-box/checklist toggling lets users exclude textbook QR codes, headings, and margin noise across multi-page poems.
+
+### ADR-013: Noisy-Room Front-End Conditioning & Optional Hardware Multi-Mic Filter
+* **Decision:** Add a stateful `95 Hz` Butterworth high-pass filter, 20th-percentile `AdaptiveVadGate`, windowed clang-resistant `SpeechAgcNormalizer`, `6.0 s` overlap-preserving forced commits, and an optional Home **Noisy Room Filter** toggle (`AudioSource.VOICE_COMMUNICATION` + Android `NoiseSuppressor`), instead of bundling `GTCRN` (`523 KB`) or `DPDFNet2` (`10.2 MB`).
+* **Reason:** Benchmarks against real soft child Table 19 audio (`p50 = 0.0080` RMS) showed both `GTCRN` and unblended `DPDFNet2` attenuated soft child consonants (`38`, `76`, `114`) while adding `2.8×–6.6×` CPU overhead; DSP conditioning + optional hardware multi-mic beamforming eliminates VAD noise-latching and transient gain suppression at ~0% CPU cost.

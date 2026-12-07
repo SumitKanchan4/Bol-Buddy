@@ -38,6 +38,7 @@ class TablePracticeViewModel(
     private val modelDirPath: String,
     private val asrEngine: AsrEngine,
     private val dataRepository: PracticeHistoryStore,
+    private val noisyRoomFilter: Boolean = false,
 ) : ViewModel() {
 
     private var engine = TableSessionEngine(
@@ -102,6 +103,7 @@ class TablePracticeViewModel(
                     modelDirPath = modelDirPath,
                     languageCode = "en",
                     enableAec = false,
+                    noisyRoomFilter = noisyRoomFilter,
                 ),
             )
         }
@@ -172,6 +174,7 @@ class TablePracticeViewModel(
         private val modelDirPath: String,
         private val asrEngine: AsrEngine,
         private val dataRepository: PracticeHistoryStore,
+        private val noisyRoomFilter: Boolean = false,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = TablePracticeViewModel(
@@ -181,6 +184,7 @@ class TablePracticeViewModel(
             modelDirPath = modelDirPath,
             asrEngine = asrEngine,
             dataRepository = dataRepository,
+            noisyRoomFilter = noisyRoomFilter,
         ) as T
     }
 }
