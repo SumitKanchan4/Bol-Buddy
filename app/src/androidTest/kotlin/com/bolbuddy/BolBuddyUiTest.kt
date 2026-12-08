@@ -21,6 +21,8 @@ import com.bolbuddy.core.data.KidProfileEntity
 import com.bolbuddy.core.data.PoemItemEntity
 import com.bolbuddy.core.domain.ModelPackInfo
 import com.bolbuddy.core.domain.PoemMatcher
+import com.bolbuddy.core.domain.RandomTableQuestion
+import com.bolbuddy.core.domain.RandomTableQuizEngine
 import com.bolbuddy.core.domain.TableSessionEngine
 import com.bolbuddy.core.models.ModelPackStatus
 import com.bolbuddy.ocr.NormalizedBoundingBox
@@ -38,6 +40,9 @@ import com.bolbuddy.ui.poems.PoemPracticeRouteScreen
 import com.bolbuddy.ui.poems.PoemPracticeUiState
 import com.bolbuddy.ui.poems.PoemReviewScreen
 import com.bolbuddy.ui.poems.PoemReviewUiState
+import com.bolbuddy.ui.practice.OralQuizTurnPhase
+import com.bolbuddy.ui.practice.RandomTableQuizRouteScreen
+import com.bolbuddy.ui.practice.RandomTableQuizUiState
 import com.bolbuddy.ui.practice.TablePracticeRouteScreen
 import com.bolbuddy.ui.practice.TablePracticeUiState
 import com.bolbuddy.ui.setup.ModelSetupScreen
@@ -511,5 +516,84 @@ class BolBuddyUiTest {
         composeRule.onNodeWithTag("select_all_lines_btn").performClick()
         composeRule.onNodeWithTag("proceed_to_review_btn").performClick()
         assertTrue(proceeded)
+    }
+
+    @Test
+    fun homeRandomQuizCardAndQuizSummaryRenderRetryMissedOnly() {
+        var startedArgs: Triple<Int, Int, Int>? = null
+        composeRule.setContent {
+            BolBuddyTheme {
+                HomeScreen(
+                    uiState = HomeUiState(profile = KidProfileEntity(id = 1L, name = "Kiaan")),
+                    onSelectTable = {},
+                    onRenameProfile = {},
+                    onToggleWaitOnMistake = {},
+                    onToggleHaptics = {},
+                    onToggleDebugTranscript = {},
+                    onOpenLicenses = {},
+                    onStartRandomTableQuiz = { min, max, count -> startedArgs = Triple(min, max, count) },
+                )
+            }
+        }
+        composeRule.onNodeWithTag("quiz_range_up_to_12").performScrollTo().performClick()
+        composeRule.onNodeWithTag("quiz_count_15").performClick()
+        composeRule.onNodeWithTag("start_random_quiz_btn").performClick()
+        assertEquals(Triple(2, 12, 15), startedArgs)
+    }
+
+    @Test
+    fun randomTableQuizScreenShowsPromptAccuracyAndRetryMissedOnFinish() {
+        var retriedMissed = false
+        composeRule.setContent {
+            BolBuddyTheme {
+                val engine = remember {
+                    RandomTableQuizEngine(
+                        minTable = 7,
+                        maxTable = 8,
+                        questions = listOf(
+                            RandomTableQuestion(0, 7, 6),
+                            RandomTableQuestion(1, 8, 5),
+                        ),
+                    )
+                }
+                var uiState by remember {
+                    engine.onTranscript("42", isFinal = true)
+                    val wrong = engine.onTranscript("48", isFinal = true)
+                    mutableStateOf(
+                        RandomTableQuizUiState(
+                            session = wrong,
+                            turnPhase = OralQuizTurnPhase.LISTENING,
+                            isListening = true,
+                        ),
+                    )
+                }
+
+                RandomTableQuizRouteScreen(
+                    uiState = uiState,
+                    hapticsEnabled = false,
+                    showDebugTranscript = false,
+                    onStartOrResume = {},
+                    onPauseAudio = {},
+                    onRepeatPrompt = {},
+                    onDoneSpeaking = {},
+                    onSkipQuestion = {},
+                    onFinish = {
+                        uiState = uiState.copy(session = engine.finish(), turnPhase = OralQuizTurnPhase.FINISHED)
+                    },
+                    onRetryMissedOnly = { retriedMissed = true },
+                    onPracticeAgain = {},
+                    onBackHome = {},
+                    autoRequestPermission = false,
+                    initialPermissionGrantedOverride = true,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("quiz_accuracy_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("50%").assertIsDisplayed()
+        composeRule.onNodeWithTag("quiz_finish_button").performClick()
+
+        composeRule.onNodeWithTag("retry_missed_button").assertIsDisplayed().performClick()
+        assertTrue(retriedMissed)
     }
 }

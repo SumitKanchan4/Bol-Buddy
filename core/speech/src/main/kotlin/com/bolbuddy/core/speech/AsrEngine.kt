@@ -20,6 +20,8 @@ sealed interface AsrEvent {
     data object Ready : AsrEvent
     data class PartialText(val text: String) : AsrEvent
     data class FinalText(val text: String) : AsrEvent
+    /** End-pointed speech audio was captured by VAD but decoded to empty text. */
+    data object UnrecognizedSpeech : AsrEvent
     data class Amplitude(val level: Float) : AsrEvent
     data class Error(val message: String, val cause: Throwable? = null) : AsrEvent
     data object Stopped : AsrEvent
@@ -38,9 +40,19 @@ interface AsrEngine {
 }
 
 /**
- * Pluggable offline text-to-speech abstraction for Phase 3 spoken feedback and Q&A prompts.
+ * Availability status of an offline TTS voice for a target language.
+ */
+enum class TtsVoiceAvailability {
+    READY,
+    MISSING_VOICE_DATA,
+    UNAVAILABLE,
+}
+
+/**
+ * Pluggable offline text-to-speech abstraction for Phase 3 quiz prompts and Phase 4 mistake review.
  */
 interface TtsEngine {
+    suspend fun checkAvailability(languageTag: String): TtsVoiceAvailability = TtsVoiceAvailability.READY
     suspend fun speak(text: String, languageTag: String)
     fun stop()
     fun release()

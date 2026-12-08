@@ -64,6 +64,7 @@ import com.bolbuddy.core.domain.FeedbackSignal
 import com.bolbuddy.core.domain.StepStatus
 import com.bolbuddy.core.domain.TableStep
 import com.bolbuddy.ui.theme.BolBuddyColors
+import com.bolbuddy.ui.theme.resolveFeedbackPalette
 import kotlinx.coroutines.delay
 
 /**
@@ -160,25 +161,14 @@ fun TablePracticeRouteScreen(
     }
 
     val effectiveSignal = resolveVisualFeedback(uiState.session.feedbackSignal, redPulseActive)
+    val palette = resolveFeedbackPalette(effectiveSignal)
     val animatedBg by animateColorAsState(
-        targetValue = when (effectiveSignal) {
-            FeedbackSignal.NEUTRAL -> BolBuddyColors.SoftBlueBg
-            FeedbackSignal.GREEN -> BolBuddyColors.GreenBg
-            FeedbackSignal.RED -> BolBuddyColors.RedBg
-        },
+        targetValue = palette.background,
         animationSpec = tween(durationMillis = 240),
         label = "practiceBg",
     )
-    val accentColor = when (effectiveSignal) {
-        FeedbackSignal.NEUTRAL -> BolBuddyColors.PrimaryBlue
-        FeedbackSignal.GREEN -> BolBuddyColors.GreenAccent
-        FeedbackSignal.RED -> BolBuddyColors.RedAccent
-    }
-    val inkColor = when (effectiveSignal) {
-        FeedbackSignal.NEUTRAL -> BolBuddyColors.NeutralInk
-        FeedbackSignal.GREEN -> BolBuddyColors.GreenInk
-        FeedbackSignal.RED -> BolBuddyColors.RedInk
-    }
+    val accentColor = palette.accent
+    val inkColor = palette.ink
 
     Scaffold(containerColor = animatedBg) { innerPadding ->
         Column(

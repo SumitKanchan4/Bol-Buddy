@@ -7,8 +7,8 @@ import com.bolbuddy.core.data.BolBuddyPreferences
 import com.bolbuddy.core.data.PracticeDataRepository
 import com.bolbuddy.core.models.GitHubModelRepository
 import com.bolbuddy.core.models.ModelRepository
+import com.bolbuddy.core.speech.AndroidOfflineTtsEngine
 import com.bolbuddy.core.speech.AsrEngine
-import com.bolbuddy.core.speech.NoOpTtsEngine
 import com.bolbuddy.core.speech.SherpaModelCache
 import com.bolbuddy.core.speech.SherpaParakeetAsrEngine
 import com.bolbuddy.core.speech.TtsEngine
@@ -50,7 +50,7 @@ class DefaultAppContainer(context: Context) : AppContainer {
         BolBuddyPreferences(appContext)
     }
 
-    override val ttsEngine: TtsEngine by lazy { NoOpTtsEngine() }
+    override val ttsEngine: TtsEngine by lazy { AndroidOfflineTtsEngine(appContext) }
 
     override val ocrExtractor: OcrTextExtractor by lazy { MlKitOcrTextExtractor() }
 

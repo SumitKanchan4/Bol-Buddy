@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -35,6 +36,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -81,6 +83,7 @@ fun HomeScreen(
     onToggleDebugTranscript: (Boolean) -> Unit,
     onOpenLicenses: () -> Unit,
     onToggleNoisyRoomFilter: (Boolean) -> Unit = {},
+    onStartRandomTableQuiz: (minTable: Int, maxTable: Int, count: Int) -> Unit = { _, _, _ -> },
     onSelectTab: (HomeTab) -> Unit = {},
     onSelectPoem: (PoemItemEntity) -> Unit = {},
     onEditPoem: (PoemItemEntity) -> Unit = {},
@@ -245,6 +248,12 @@ fun HomeScreen(
             }
 
             item(span = { GridItemSpan(maxLineSpan) }) {
+                RandomTableQuizCard(
+                    onStartQuiz = onStartRandomTableQuiz,
+                )
+            }
+
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     text = "Pick a Table (2 – 20)",
                     style = MaterialTheme.typography.titleLarge,
@@ -281,13 +290,13 @@ fun HomeScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "Coming Soon in Phase 3",
+                            text = "Coming Next in Slice 3B",
                             style = MaterialTheme.typography.titleMedium,
                             color = BolBuddyColors.NeutralInk,
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "• Spoken Mistake Feedback (TTS) & Q&A Quiz Syllabus",
+                            text = "• Chapter Q&A, Fill-in-the-Blanks & Word Meanings (English & Hindi)",
                             style = MaterialTheme.typography.bodyMedium,
                             color = BolBuddyColors.NeutralInk,
                         )
@@ -365,6 +374,119 @@ fun HomeScreen(
                 }
             },
         )
+    }
+}
+
+private enum class RandomRangePreset(val label: String, val min: Int, val max: Int) {
+    UP_TO_10("2 – 10", 2, 10),
+    UP_TO_12("2 – 12", 2, 12),
+    UP_TO_20("2 – 20", 2, 20),
+    SINGLE("Single", 7, 7),
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RandomTableQuizCard(
+    onStartQuiz: (minTable: Int, maxTable: Int, count: Int) -> Unit,
+) {
+    var selectedPreset by remember { mutableStateOf(RandomRangePreset.UP_TO_10) }
+    var singleTable by remember { mutableStateOf(7) }
+    var questionCount by remember { mutableStateOf(10) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = BolBuddyColors.CardSurface),
+        modifier = Modifier.fillMaxWidth().testTag("random_table_quiz_card"),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.Shuffle,
+                    contentDescription = null,
+                    tint = BolBuddyColors.PrimaryBlue,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column {
+                    Text(
+                        text = "Random Table Quiz",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = "Spoken dodging-table questions with hands-free answer check",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BolBuddyColors.MutedText,
+                    )
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                RandomRangePreset.entries.forEach { preset ->
+                    FilterChip(
+                        selected = selectedPreset == preset,
+                        onClick = { selectedPreset = preset },
+                        label = { Text(preset.label) },
+                        modifier = Modifier.testTag("quiz_range_${preset.name.lowercase()}"),
+                    )
+                }
+            }
+
+            if (selectedPreset == RandomRangePreset.SINGLE) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = { if (singleTable > 2) singleTable -= 1 },
+                        enabled = singleTable > 2,
+                    ) {
+                        Text("-")
+                    }
+                    Text(
+                        text = "Table of $singleTable",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    OutlinedButton(
+                        onClick = { if (singleTable < 20) singleTable += 1 },
+                        enabled = singleTable < 20,
+                    ) {
+                        Text("+")
+                    }
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Questions:", style = MaterialTheme.typography.bodyMedium, color = BolBuddyColors.MutedText)
+                listOf(10, 15, 20).forEach { count ->
+                    FilterChip(
+                        selected = questionCount == count,
+                        onClick = { questionCount = count },
+                        label = { Text("$count") },
+                        modifier = Modifier.testTag("quiz_count_$count"),
+                    )
+                }
+            }
+
+            Button(
+                onClick = {
+                    val minT = if (selectedPreset == RandomRangePreset.SINGLE) singleTable else selectedPreset.min
+                    val maxT = if (selectedPreset == RandomRangePreset.SINGLE) singleTable else selectedPreset.max
+                    onStartQuiz(minT, maxT, questionCount)
+                },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("start_random_quiz_btn"),
+            ) {
+                Text("Start Random Quiz")
+            }
+        }
     }
 }
 

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.bolbuddy.core.domain.MistakeType
 import com.bolbuddy.core.domain.PoemSessionSummary
+import com.bolbuddy.core.domain.RandomTableQuizSummary
 import com.bolbuddy.core.domain.TableSessionSummary
 import com.bolbuddy.ui.theme.BolBuddyColors
 
@@ -104,6 +105,42 @@ fun PoemSummaryScreen(
     )
 }
 
+/**
+ * End-of-session review screen for [RandomTableQuizSummary], featuring accuracy percentage and `Retry Missed Only`.
+ */
+@Composable
+fun RandomTableSummaryScreen(
+    summary: RandomTableQuizSummary,
+    onRetryMissedOnly: (() -> Unit)?,
+    onPracticeAgain: () -> Unit,
+    onBackHome: () -> Unit,
+) {
+    PracticeSummaryContent(
+        headerTitle = "${summary.rangeLabel} Summary",
+        starsEarned = summary.starsEarned,
+        redCount = summary.redCount,
+        coverageText = "Accuracy: ${summary.accuracyPercent}% (${summary.correctCount}/${summary.totalQuestions} correct)",
+        isCleanRun = summary.isCleanRun,
+        mistakes = summary.mistakes.map {
+            SummaryMistakeItem(
+                expectedText = it.expectedEquation,
+                heardText = it.heardText,
+                type = it.type,
+            )
+        },
+        backButtonText = "Back to Tables",
+        retryMissedLabel = if (summary.missedQuestions.isNotEmpty() && onRetryMissedOnly != null) {
+            "Retry Missed Only (${summary.missedQuestions.size})"
+        } else {
+            null
+        },
+        onRetryMissedOnly = onRetryMissedOnly,
+        practiceAgainLabel = "Practice New Set",
+        onPracticeAgain = onPracticeAgain,
+        onBackHome = onBackHome,
+    )
+}
+
 @Composable
 private fun PracticeSummaryContent(
     headerTitle: String,
@@ -115,6 +152,9 @@ private fun PracticeSummaryContent(
     backButtonText: String,
     onPracticeAgain: () -> Unit,
     onBackHome: () -> Unit,
+    retryMissedLabel: String? = null,
+    onRetryMissedOnly: (() -> Unit)? = null,
+    practiceAgainLabel: String = "Practice Again",
 ) {
     Scaffold(containerColor = BolBuddyColors.PageBackground) { innerPadding ->
         Column(
@@ -249,15 +289,39 @@ private fun PracticeSummaryContent(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            Button(
-                onClick = onPracticeAgain,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .testTag("practice_again_button"),
-            ) {
-                Text("Practice Again")
+            if (retryMissedLabel != null && onRetryMissedOnly != null) {
+                Button(
+                    onClick = onRetryMissedOnly,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("retry_missed_button"),
+                ) {
+                    Text(retryMissedLabel)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onPracticeAgain,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("practice_again_button"),
+                ) {
+                    Text(practiceAgainLabel)
+                }
+            } else {
+                Button(
+                    onClick = onPracticeAgain,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("practice_again_button"),
+                ) {
+                    Text(practiceAgainLabel)
+                }
             }
             Spacer(modifier = Modifier.height(10.dp))
             OutlinedButton(

@@ -77,6 +77,7 @@ class TablePracticeViewModel(
                             liveTranscript = event.text,
                         )
                     }
+                    AsrEvent.UnrecognizedSpeech -> Unit
                     is AsrEvent.Error -> {
                         _uiState.value = _uiState.value.copy(
                             isListening = false,

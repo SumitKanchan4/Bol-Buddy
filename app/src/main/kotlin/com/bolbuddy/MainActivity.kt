@@ -37,6 +37,8 @@ import com.bolbuddy.ui.poems.PoemPracticeRouteScreen
 import com.bolbuddy.ui.poems.PoemPracticeViewModel
 import com.bolbuddy.ui.poems.PoemReviewScreen
 import com.bolbuddy.ui.poems.PoemReviewViewModel
+import com.bolbuddy.ui.practice.RandomTableQuizRouteScreen
+import com.bolbuddy.ui.practice.RandomTableQuizViewModel
 import com.bolbuddy.ui.practice.TablePracticeRouteScreen
 import com.bolbuddy.ui.practice.TablePracticeViewModel
 import com.bolbuddy.ui.setup.ModelSetupScreen
@@ -92,6 +94,7 @@ private object Routes {
     const val HOME = "home"
     const val LICENSES = "licenses"
     const val PRACTICE = "practice/{tableNumber}/{modelDir}"
+    const val RANDOM_TABLE_QUIZ = "random_table_quiz/{minTable}/{maxTable}/{count}/{modelDir}"
     const val POEM_CAMERA = "poem_camera"
     const val POEM_SCAN = "poem_scan"
     const val POEM_REVIEW = "poem_review?poemId={poemId}&source={source}&draftSeq={draftSeq}"
@@ -100,6 +103,11 @@ private object Routes {
     fun practice(tableNumber: Int, modelDir: String): String {
         val encoded = URLEncoder.encode(modelDir, Charsets.UTF_8.name())
         return "practice/$tableNumber/$encoded"
+    }
+
+    fun randomTableQuiz(minTable: Int, maxTable: Int, count: Int, modelDir: String): String {
+        val encoded = URLEncoder.encode(modelDir, Charsets.UTF_8.name())
+        return "random_table_quiz/$minTable/$maxTable/$count/$encoded"
     }
 
     fun poemReview(poemId: Long, sourceType: String, draftSeq: Int): String {
@@ -242,6 +250,14 @@ fun BolBuddyApp(
                 onToggleDebugTranscript = homeViewModel::setDebugTranscriptEnabled,
                 onOpenLicenses = { navController.navigate(Routes.LICENSES) },
                 onToggleNoisyRoomFilter = homeViewModel::setNoisyRoomFilterEnabled,
+                onStartRandomTableQuiz = { minTable, maxTable, count ->
+                    val modelDir = setupState.modelDirPath
+                    if (modelDir != null) {
+                        navController.navigate(Routes.randomTableQuiz(minTable, maxTable, count, modelDir))
+                    } else {
+                        navController.navigate(Routes.SETUP)
+                    }
+                },
                 onSelectTab = homeViewModel::selectTab,
                 onSelectPoem = { poem ->
                     navController.navigate(Routes.poemPractice(poem.id))
@@ -310,6 +326,54 @@ fun BolBuddyApp(
                 onStopListening = practiceViewModel::stopListening,
                 onFinish = practiceViewModel::finishSession,
                 onPracticeAgain = practiceViewModel::resetAndRestart,
+                onBackHome = { navController.popBackStack() },
+            )
+        }
+
+        composable(
+            route = Routes.RANDOM_TABLE_QUIZ,
+            arguments = listOf(
+                navArgument("minTable") { type = NavType.IntType },
+                navArgument("maxTable") { type = NavType.IntType },
+                navArgument("count") { type = NavType.IntType },
+                navArgument("modelDir") { type = NavType.StringType },
+            ),
+        ) { backStackEntry ->
+            val minTable = backStackEntry.arguments?.getInt("minTable") ?: 2
+            val maxTable = backStackEntry.arguments?.getInt("maxTable") ?: 10
+            val count = backStackEntry.arguments?.getInt("count") ?: 10
+            val encodedDir = backStackEntry.arguments?.getString("modelDir").orEmpty()
+            val modelDir = URLDecoder.decode(encodedDir, Charsets.UTF_8.name())
+
+            val quizViewModel: RandomTableQuizViewModel = viewModel(
+                key = "random_quiz_${minTable}_${maxTable}_${count}_${homeState.preferences.noisyRoomFilterEnabled}",
+                factory = RandomTableQuizViewModel.Factory(
+                    minTable = minTable,
+                    maxTable = maxTable,
+                    questionCount = count,
+                    waitOnMistake = homeState.preferences.waitOnMistakeDefault,
+                    profileId = homeState.profile?.id ?: 1L,
+                    modelDirPath = modelDir,
+                    asrEngine = container.createAsrEngine(),
+                    ttsEngine = container.ttsEngine,
+                    dataRepository = container.dataRepository,
+                    noisyRoomFilter = homeState.preferences.noisyRoomFilterEnabled,
+                ),
+            )
+            val quizState by quizViewModel.uiState.collectAsStateWithLifecycle()
+
+            RandomTableQuizRouteScreen(
+                uiState = quizState,
+                hapticsEnabled = homeState.preferences.hapticsEnabled,
+                showDebugTranscript = homeState.preferences.debugTranscriptEnabled,
+                onStartOrResume = quizViewModel::startOrResumeQuiz,
+                onPauseAudio = quizViewModel::pauseAudio,
+                onRepeatPrompt = quizViewModel::repeatPrompt,
+                onDoneSpeaking = quizViewModel::submitManualDone,
+                onSkipQuestion = quizViewModel::skipQuestion,
+                onFinish = quizViewModel::finishSession,
+                onRetryMissedOnly = quizViewModel::retryMissedOnly,
+                onPracticeAgain = quizViewModel::startFreshQuiz,
                 onBackHome = { navController.popBackStack() },
             )
         }

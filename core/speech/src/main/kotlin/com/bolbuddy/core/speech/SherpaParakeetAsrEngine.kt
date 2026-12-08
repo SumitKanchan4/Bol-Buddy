@@ -463,6 +463,8 @@ class SherpaParakeetAsrEngine(
             if (isFinal) {
                 if (clean.isNotEmpty()) {
                     _events.tryEmit(AsrEvent.FinalText(clean))
+                } else {
+                    _events.tryEmit(AsrEvent.UnrecognizedSpeech)
                 }
                 clean
             } else if (clean.isNotEmpty() && clean != previousText) {

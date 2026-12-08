@@ -42,8 +42,14 @@ Task tracker following [implementation.md](implementation.md), [decisions.md](de
 
 ---
 
-## Phase 3: Spoken TTS Feedback & Future Q&A Mode (`feat/phase3-tts-qa`)
-* [ ] Implement `AndroidOfflineTtsEngine` (`en-IN` / `hi-IN`) behind `TtsEngine` for end-of-session mistake reading (verify any optional Sherpa-ONNX / Verba-TTS licensing first)
-* [ ] Build multi-Q&A screenshot/text parser (`Q:` / `A:` confirmation editor) and TTS-led oral quiz flow
-* [ ] Evaluate and package compact `Apache 2.0` / `MIT` semantic/SLM model (`all-MiniLM-L6-v2` INT8 / `SmolLM2`) via GitHub Releases for paraphrased answer checking
-* [ ] Complete full scenario test suite, Play Store Families compliance check, confirm & squash-merge to `master`
+## Phase 3: Spoken Quiz Prompts, Random Tables & Bilingual Q&A (`feat/phase3-tts-qa` → `feat/phase3-qa`)
+* [x] **Slice 3A:** Implement pluggable `AndroidOfflineTtsEngine` (`en-IN` / `hi-IN`, preferring local `QUALITY_HIGH` voices) behind `TtsEngine`, build Random Table Questions (`2–20` single shuffled or range, hands-free TTS→ASR turn-taking, Wait-on-Mistake, `Retry Missed Only`) + unit/device tests, verify on Pixel 7a, and squash-merge to `master`
+* [ ] **Slice 3B:** Add Room `MIGRATION_2_3` (`SubjectEntity.languageTag`, `StudyQuestionEntity` under `Profile → Subject → Chapter → Type`, and `PracticeSessionEntity` accuracy/subject metrics) + multi-page OCR/text parsers & editors for Q&A, Fill-in-the-Blanks, and Word Meanings + word-by-word `%` live 3-color grading (`>=80%` Green, `50–79%` Amber, `<50%` Red)
+* [ ] Complete Slice 3B test suite, verify on Pixel 7a, confirm & squash-merge `feat/phase3-qa` to `master`
+
+---
+
+## Phase 4: UX Rebuild, Progress Reports & Spoken Mistake Review (`feat/phase4-ux-reports`)
+* [ ] Rebuild child/parent UX flows based on live testing feedback and add voice comparison / optional commercial-safe neural TTS spike (`Supertone Supertonic` `OpenRAIL-M` evaluation)
+* [ ] Implement Daily / 7-day / Subject / Chapter Progress Reports powered by `PracticeSessionEntity` metrics
+* [ ] Add Finish-screen Spoken Mistake Feedback (`TtsEngine` readout) + Play Store Families compliance & release ProGuard verification

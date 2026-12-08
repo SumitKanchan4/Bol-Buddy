@@ -6,10 +6,10 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | :--- | :--- | :--- | :--- |
 | ADR-001 | Live Recitation Flow | Non-blocking flow + optional Wait-on-Mistake + manual Finish summary | Active |
 | ADR-002 | Offline Speech Engine | Replaced native `SpeechRecognizer` with embedded `AsrEngine` (Vosk initially; superseded by `ADR-010`) | Superseded |
-| ADR-003 | Voice TTS & Verba-TTS | Pluggable `TtsEngine` (Android offline TTS now; `Verba-TTS` blocked/spike) | Active |
+| ADR-003 | Voice TTS & Verba-TTS | Pluggable `TtsEngine` (Android neural offline TTS first; voice comparison/Supertone spike deferred) | Active |
 | ADR-004 | Live Feedback Modality | Visual-only Red/Green glow during mic streaming (optional haptics / AEC sound) | Active |
 | ADR-005 | Maths Tables Scope | Tables 2–20 (`×1..×10`, auto-skip `×1`), Indian English only (no Hindi tables) | Active |
-| ADR-006 | Feature Phasing | P1 Tables → P2 Poems (Image+Text, En+Hi) → P3 TTS Feedback & Q&A | Active |
+| ADR-006 | Feature Phasing | P1 Tables → P2 Poems → P3 TTS Prompts & Random Tables / Q&A / Blanks / Meanings → P4 UX Rebuild, Progress & Spoken Mistakes | Active |
 | ADR-007 | Syllabus Data Model | Optional kid profiles scaling to `Profile → Subject → Topic → Content` | Active |
 | ADR-008 | Model Distribution | Light base APK (~20–30 MB); models downloaded from GitHub Releases + SHA-256 | Active |
 | ADR-009 | Licensing & Git Flow | Commercial-safe `Apache 2.0`/`MIT`/`BSD` only; squash-merge branches to `master` | Active |
@@ -17,6 +17,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ADR-011 | Parakeet TDT-CTC 110M | `Sherpa-ONNX` (`Apache 2.0`) + `Silero VAD` (`MIT`) + `Parakeet TDT-CTC 110M` INT8 (`CC-BY-4.0`) | Active |
 | ADR-012 | Hindi IndicConformer + ML Kit OCR | On-demand `AI4Bharat IndicConformer` Hindi INT8 (`models-v4`) + bundled ML Kit v2 (`Latin` + `Devanagari`) + multi-page CameraX/Crop/line-select scanner | Active |
 | ADR-013 | Noisy-Room Front-End Filtering | `95 Hz` HPF + percentile `AdaptiveVadGate` + windowed AGC + 6s overlap + optional hardware `Noisy Room Filter` toggle | Active |
+| ADR-014 | Phase 3 Quiz & Grading Model | Hands-free TTS→ASR turn-taking, 3-tier word-by-word `%` colors (`>=80%` Green, `50–79%` Amber, `<50%` Red), Subject language default + per-item override | Active |
 
 ---
 
@@ -71,3 +72,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 ### ADR-013: Noisy-Room Front-End Conditioning & Optional Hardware Multi-Mic Filter
 * **Decision:** Add a stateful `95 Hz` Butterworth high-pass filter, 20th-percentile `AdaptiveVadGate`, windowed clang-resistant `SpeechAgcNormalizer`, `6.0 s` overlap-preserving forced commits, and an optional Home **Noisy Room Filter** toggle (`AudioSource.VOICE_COMMUNICATION` + Android `NoiseSuppressor`), instead of bundling `GTCRN` (`523 KB`) or `DPDFNet2` (`10.2 MB`).
 * **Reason:** Benchmarks against real soft child Table 19 audio (`p50 = 0.0080` RMS) showed both `GTCRN` and unblended `DPDFNet2` attenuated soft child consonants (`38`, `76`, `114`) while adding `2.8×–6.6×` CPU overhead; DSP conditioning + optional hardware multi-mic beamforming eliminates VAD noise-latching and transient gain suppression at ~0% CPU cost.
+
+### ADR-014: Phase 3 Oral Quiz Turn-Taking, Word-by-Word Grading & Subject Language Default
+* **Decision:** Build Phase 3 as Slice 3A (`AndroidOfflineTtsEngine` neural local voices + Random Table Quiz `2–20` + `Retry Missed Only`) and Slice 3B (`Profile → Subject → Chapter → Type` for EN/HI Q&A, Blanks, Word Meanings + `MIGRATION_2_3` session accuracy fields), using deterministic word-by-word matching with 3-tier live `%` colors (`>= 80%` Green, `50–79%` Amber, `< 50%` Red; strict `100%` pass for Tables/Blanks/Meanings, `>= 80%` for Q&A). Subjects set default `en`/`hi` language with per-item override; Finish-screen spoken mistake feedback & Progress Reports move to Phase 4.
+* **Reason:** Trains kids toward exact textbook recall without heavy SLM/embedding packs or `GPL`/`CC-BY-NC` TTS license conflicts (`espeak-ng`/`Piper`), avoids mid-item ASR language swaps, and preps Room metrics cleanly for Daily/7-day/Subject/Chapter reports.

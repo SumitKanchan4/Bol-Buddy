@@ -1,6 +1,7 @@
 package com.bolbuddy.core.data
 
 import com.bolbuddy.core.domain.PoemSessionSummary
+import com.bolbuddy.core.domain.RandomTableQuizSummary
 import com.bolbuddy.core.domain.TableSessionSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
@@ -11,6 +12,7 @@ import kotlinx.coroutines.sync.withLock
  */
 interface PracticeHistoryStore {
     suspend fun saveTableSummary(profileId: Long, summary: TableSessionSummary): Long
+    suspend fun saveRandomTableSummary(profileId: Long, summary: RandomTableQuizSummary): Long = 0L
 }
 
 /**
@@ -93,6 +95,28 @@ class PracticeDataRepository(
             topicId = null,
             mode = MODE_TABLES,
             targetLabel = "Table of ${summary.tableNumber}",
+            redCount = summary.redCount,
+            starsEarned = summary.starsEarned,
+            isCleanRun = summary.isCleanRun,
+            mistakes = summary.mistakes.map { mistake ->
+                MistakeRecordEntity(
+                    sessionId = 0L,
+                    expectedText = mistake.expectedEquation,
+                    heardText = mistake.heardText,
+                    mistakeType = mistake.type.name,
+                )
+            },
+        )
+
+    /**
+     * Persists a finished [RandomTableQuizSummary], logs missed questions, and awards stars/streak.
+     */
+    override suspend fun saveRandomTableSummary(profileId: Long, summary: RandomTableQuizSummary): Long =
+        recordSession(
+            profileId = profileId,
+            topicId = null,
+            mode = MODE_RANDOM_TABLES,
+            targetLabel = summary.rangeLabel,
             redCount = summary.redCount,
             starsEarned = summary.starsEarned,
             isCleanRun = summary.isCleanRun,
@@ -250,6 +274,7 @@ class PracticeDataRepository(
 
     companion object {
         const val MODE_TABLES = "TABLES"
+        const val MODE_RANDOM_TABLES = "RANDOM_TABLES"
         const val MODE_POEMS = "POEMS"
         const val SUBJECT_ENGLISH = "English"
         const val SUBJECT_HINDI = "Hindi"

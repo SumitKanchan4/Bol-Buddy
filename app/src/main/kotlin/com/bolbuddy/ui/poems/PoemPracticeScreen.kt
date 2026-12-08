@@ -78,6 +78,7 @@ import com.bolbuddy.core.models.ModelPackStatus
 import com.bolbuddy.ui.practice.PoemSummaryScreen
 import com.bolbuddy.ui.practice.resolveVisualFeedback
 import com.bolbuddy.ui.theme.BolBuddyColors
+import com.bolbuddy.ui.theme.resolveFeedbackPalette
 import kotlinx.coroutines.delay
 
 /**
@@ -222,20 +223,13 @@ fun PoemPracticeRouteScreen(
     }
 
     val effectiveSignal = resolveVisualFeedback(session.feedbackSignal, redPulseActive)
+    val palette = resolveFeedbackPalette(effectiveSignal)
     val animatedBg by animateColorAsState(
-        targetValue = when (effectiveSignal) {
-            FeedbackSignal.NEUTRAL -> BolBuddyColors.SoftBlueBg
-            FeedbackSignal.GREEN -> BolBuddyColors.GreenBg
-            FeedbackSignal.RED -> BolBuddyColors.RedBg
-        },
+        targetValue = palette.background,
         animationSpec = tween(durationMillis = 240),
         label = "poemPracticeBg",
     )
-    val accentColor = when (effectiveSignal) {
-        FeedbackSignal.NEUTRAL -> BolBuddyColors.PrimaryBlue
-        FeedbackSignal.GREEN -> BolBuddyColors.GreenAccent
-        FeedbackSignal.RED -> BolBuddyColors.RedAccent
-    }
+    val accentColor = palette.accent
 
     val listState = rememberLazyListState()
     LaunchedEffect(session.currentLineIndex) {

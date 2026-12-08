@@ -1,11 +1,12 @@
 package com.bolbuddy.core.domain
 
 /**
- * Visual color state emitted to the Compose UI during active table recitation.
+ * Visual color state emitted to the Compose UI during active recitation and oral quizzes.
  */
 enum class FeedbackSignal {
     NEUTRAL,
     GREEN,
+    AMBER,
     RED,
 }
 
