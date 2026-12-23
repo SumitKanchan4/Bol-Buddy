@@ -16,7 +16,9 @@ import com.bolbuddy.core.models.ModelPackStatus
 import com.bolbuddy.core.speech.AsrConfig
 import com.bolbuddy.core.speech.AsrEngine
 import com.bolbuddy.core.speech.AsrEvent
+import com.bolbuddy.ui.home.HomeTab
 import com.bolbuddy.ui.home.HomeUiState
+import com.bolbuddy.ui.home.SubjectsDrillLevel
 import com.bolbuddy.ui.study.StudyReviewViewModel
 import com.bolbuddy.ui.study.VoiceDictateStep
 import com.bolbuddy.voice.VoicePackState
@@ -35,6 +37,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -122,7 +125,7 @@ class AppPhase4Tests {
     }
 
     @Test
-    fun `home ui state computes sticker milestones, universal mastered tables, and period deltas cleanly`() {
+    fun `home ui state computes sticker milestones, classes with books, next table, and period deltas cleanly`() {
         val now = System.currentTimeMillis()
         val oneDayMs = 86_400_000L
         val uiState = HomeUiState(
@@ -172,18 +175,39 @@ class AppPhase4Tests {
                     correctCount = 8,
                 ),
             ),
+            masteredTableNumbers = setOf(2, 3, 7),
             reportPeriod = ReportPeriod.THIRTY_DAYS,
         )
 
-        assertTrue(uiState.isViewingOlderClass)
         assertEquals(2, uiState.activeClassSubjects.size)
-        assertEquals(listOf("Class 3"), uiState.archivedClassLabels)
-        assertEquals(setOf(7), uiState.masteredTableNumbers)
+        assertEquals(listOf("Class 2", "Class 3"), uiState.classesWithBooks)
+        assertEquals("Class 2", uiState.booksClass)
+        assertEquals("Class 3", uiState.copy(viewedClass = "Class 3").booksClass)
+        assertEquals("Class 2", uiState.copy(viewedClass = "Class 3").activeClass)
+        assertEquals(4, uiState.nextTable)
+        assertNull(uiState.copy(masteredTableNumbers = (2..20).toSet()).nextTable)
         assertEquals(100, uiState.tablesBestAccuracyPercent)
         assertEquals(30, uiState.stickerProgress.nextTargetStars)
         assertTrue(uiState.stickerProgress.nextTitle.contains("Super Star Cup"))
-        assertEquals(2L, uiState.latestMistakeSession?.id)
         assertTrue(uiState.reportSnapshot.hasData)
+    }
+
+    @Test
+    fun `a deleted book or chapter falls back to the shelf instead of an empty page`() {
+        val open = HomeUiState(
+            selectedTab = HomeTab.BOOKS,
+            subjectsDrillLevel = SubjectsDrillLevel.CHAPTER_DETAIL,
+            allSubjects = listOf(SubjectEntity(id = 1L, profileId = 1L, name = "English")),
+            chapters = listOf(TopicEntity(id = 5L, subjectId = 1L, title = "The Banyan Tree")),
+            selectedSubjectId = 1L,
+            selectedChapterId = 5L,
+        )
+        assertTrue(open.isInsideBook)
+        assertFalse(open.copy(chapters = emptyList()).isInsideBook)
+        assertFalse(open.copy(selectedTab = HomeTab.HOME).isInsideBook)
+        val subjectPage = open.copy(subjectsDrillLevel = SubjectsDrillLevel.SUBJECT_CHAPTERS, selectedChapterId = null)
+        assertTrue(subjectPage.isInsideBook)
+        assertFalse(subjectPage.copy(allSubjects = emptyList()).isInsideBook)
     }
 
     private fun readyEnVoice(): VoicePackState = VoicePackState(

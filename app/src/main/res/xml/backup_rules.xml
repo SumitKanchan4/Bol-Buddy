@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. Keep the same list as data_extraction_rules.xml.
+     Only the children's content and progress (the database and its unsaved changes) and the settings.
+     Never the voice packs: the app downloads them again, and they are far over Android's 25 MB limit,
+     which makes Android skip the whole backup. -->
+<full-backup-content>
+    <include domain="database" path="bolbuddy.db" />
+    <include domain="database" path="bolbuddy.db-wal" />
+    <include domain="database" path="bolbuddy.db-journal" />
+    <include domain="file" path="datastore" />
+</full-backup-content>

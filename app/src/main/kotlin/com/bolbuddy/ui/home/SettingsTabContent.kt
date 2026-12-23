@@ -27,8 +27,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.bolbuddy.R
 import com.bolbuddy.core.domain.KidAvatarStyle
 import com.bolbuddy.core.models.ModelPackStatus
 import com.bolbuddy.ui.theme.BolBuddyColors
@@ -44,6 +46,7 @@ internal fun SettingsTabContent(
     onAddProfile: () -> Unit,
     onOpenClassPicker: () -> Unit,
     onToggleParentLock: (Boolean) -> Unit,
+    onToggleCloudBackup: (Boolean) -> Unit,
     onToggleAutoReadMistakes: (Boolean) -> Unit,
     onToggleWaitOnMistake: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
@@ -59,7 +62,7 @@ internal fun SettingsTabContent(
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().testTag("settings_list"),
     ) {
         // Active Kid Profile Card
         item {
@@ -137,6 +140,16 @@ internal fun SettingsTabContent(
                         checked = uiState.preferences.parentLockEnabled,
                         onCheckedChange = onToggleParentLock,
                         tag = "parent_lock_switch",
+                    )
+                    HorizontalDivider(color = BolBuddyColors.PageBackground)
+                    SettingToggleRow(
+                        title = stringResource(R.string.settings_backup),
+                        subtitle = stringResource(
+                            if (uiState.preferences.cloudBackupEnabled) R.string.settings_backup_on else R.string.settings_backup_off,
+                        ),
+                        checked = uiState.preferences.cloudBackupEnabled,
+                        onCheckedChange = onToggleCloudBackup,
+                        tag = "cloud_backup_switch",
                     )
                     HorizontalDivider(color = BolBuddyColors.PageBackground)
                     SettingToggleRow(

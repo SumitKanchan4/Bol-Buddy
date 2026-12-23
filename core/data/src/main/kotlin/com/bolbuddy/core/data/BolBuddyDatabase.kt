@@ -31,6 +31,7 @@ abstract class BolBuddyDatabase : RoomDatabase() {
     abstract fun studyQuestionDao(): StudyQuestionDao
 
     companion object {
+        /** Also named in the app's `res/xml/backup_rules.xml` and `data_extraction_rules.xml`. */
         private const val DB_NAME = "bolbuddy.db"
 
         /**

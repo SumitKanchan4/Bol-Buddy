@@ -1,14 +1,19 @@
 package com.bolbuddy.ui.home
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.bolbuddy.R
 import com.bolbuddy.core.data.BolBuddyPreferences
 import com.bolbuddy.core.data.KidProfileEntity
+import com.bolbuddy.core.data.LessonSummary
 import com.bolbuddy.core.data.PoemItemEntity
 import com.bolbuddy.core.data.PracticeDataRepository
 import com.bolbuddy.core.data.PracticeSessionEntity
 import com.bolbuddy.core.data.StudyQuestionEntity
+import com.bolbuddy.core.data.SubjectBook
 import com.bolbuddy.core.data.SubjectEntity
 import com.bolbuddy.core.data.TopicEntity
 import com.bolbuddy.core.data.UserPreferences
@@ -20,9 +25,11 @@ import com.bolbuddy.core.domain.ReportSessionRecord
 import com.bolbuddy.core.domain.ReportSubjectCatalogEntry
 import com.bolbuddy.core.domain.StickerProgress
 import com.bolbuddy.core.domain.StickerProgressCalculator
+import com.bolbuddy.core.domain.TableSessionEngine
 import com.bolbuddy.voice.VoicePackManager
 import com.bolbuddy.voice.VoicePackState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,21 +39,25 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** Lessons on the Home pile. The next table makes it three books. */
+private const val HOME_LESSON_LIMIT = 2
+
 /**
- * Primary 4-tab navigation across the redesigned BolBuddy home experience.
+ * The bottom bar. `Plan` takes the place of `Settings` once the timetable is built (ADR-017).
  */
-enum class HomeTab(val label: String) {
-    HOME("Home"),
-    SUBJECTS("Subjects"),
-    REPORTS("Reports"),
-    SETTINGS("Settings"),
+enum class HomeTab(@StringRes val label: Int, @DrawableRes val icon: Int) {
+    HOME(R.string.tab_home, R.drawable.ic_home),
+    BOOKS(R.string.tab_books, R.drawable.ic_book),
+    REPORTS(R.string.tab_reports, R.drawable.ic_chart),
+    SETTINGS(R.string.tab_settings, R.drawable.ic_settings),
 }
 
 /**
- * Drill-down level within the `Subjects` tab (`Subjects -> Subject Workbook -> Chapter Detail`).
+ * Drill-down level within the `Books` tab (`Books -> Subject Workbook -> Chapter Detail`).
  */
 enum class SubjectsDrillLevel {
     SUBJECTS_GRID,
@@ -55,7 +66,7 @@ enum class SubjectsDrillLevel {
 }
 
 /**
- * Complete UI state driving `Home`, `Subjects`, `Reports`, `Settings`, and the top profile switcher.
+ * Complete UI state driving `Home`, `Books`, `Reports`, `Settings`, and the profile switcher.
  */
 data class HomeUiState(
     val selectedTab: HomeTab = HomeTab.HOME,
@@ -72,7 +83,14 @@ data class HomeUiState(
     val subjectsDrillLevel: SubjectsDrillLevel = SubjectsDrillLevel.SUBJECTS_GRID,
     val selectedSubjectId: Long? = null,
     val selectedChapterId: Long? = null,
-    val showArchivedClasses: Boolean = false,
+    /** The past class opened on the Books page, or `null` for this year's class. Home always shows this year. */
+    val viewedClass: String? = null,
+    /** Books of [booksClass]. */
+    val books: List<SubjectBook> = emptyList(),
+    /** Lessons for the Home pile, or `null` until they are read from the database. */
+    val lessons: List<LessonSummary>? = null,
+    val masteredTableNumbers: Set<Int> = emptySet(),
+    val sessionToFix: PracticeSessionEntity? = null,
     val reportPeriod: ReportPeriod = ReportPeriod.SEVEN_DAYS,
     val parentUnlockedUntilTabChange: Boolean = false,
 ) {
@@ -82,27 +100,39 @@ data class HomeUiState(
     val highestClass: String
         get() = ClassCatalog.normalizeClassLabel(profile?.highestClass ?: profile?.activeClass)
 
-    val isViewingOlderClass: Boolean
-        get() = ClassCatalog.classOrderIndex(activeClass) < ClassCatalog.classOrderIndex(highestClass)
+    val kidName: String
+        get() = profile?.name.orEmpty()
+
+    /** Class shown on the Books page. */
+    val booksClass: String
+        get() = viewedClass ?: activeClass
+
+    /** Every class this child has books in, this year's first. */
+    val classesWithBooks: List<String>
+        get() = (allSubjects.map { ClassCatalog.normalizeClassLabel(it.classLabel) } + activeClass)
+            .distinct()
+            .sortedWith(compareByDescending<String> { it == activeClass }.thenByDescending(ClassCatalog::classOrderIndex))
+
+    /** The smallest table not yet said without a mistake, or `null` when all are done. */
+    val nextTable: Int?
+        get() = (TableSessionEngine.MIN_TABLE..TableSessionEngine.MAX_TABLE).firstOrNull { it !in masteredTableNumbers }
 
     val activeClassSubjects: List<SubjectEntity>
         get() = allSubjects.filter { it.classLabel.equals(activeClass, ignoreCase = true) }
-
-    val archivedClassLabels: List<String>
-        get() = allSubjects
-            .map { ClassCatalog.normalizeClassLabel(it.classLabel) }
-            .distinct()
-            .filterNot { it.equals(activeClass, ignoreCase = true) }
-            .sortedBy { ClassCatalog.classOrderIndex(it) }
-
-    val archivedClassSubjects: List<SubjectEntity>
-        get() = allSubjects.filterNot { it.classLabel.equals(activeClass, ignoreCase = true) }
 
     val selectedSubject: SubjectEntity?
         get() = allSubjects.firstOrNull { it.id == selectedSubjectId }
 
     val selectedChapter: TopicEntity?
         get() = chapters.firstOrNull { it.id == selectedChapterId }
+
+    /** A subject or chapter page is open. When it no longer exists, the shelf shows instead. */
+    val isInsideBook: Boolean
+        get() = selectedTab == HomeTab.BOOKS && when (subjectsDrillLevel) {
+            SubjectsDrillLevel.SUBJECTS_GRID -> false
+            SubjectsDrillLevel.SUBJECT_CHAPTERS -> selectedSubject != null
+            SubjectsDrillLevel.CHAPTER_DETAIL -> selectedSubject != null && selectedChapter != null
+        }
 
     val stickerProgress: StickerProgress
         get() = StickerProgressCalculator.compute(
@@ -142,12 +172,6 @@ data class HomeUiState(
             )
         }
 
-    val masteredTableNumbers: Set<Int>
-        get() = recentSessions
-            .filter { it.mode == PracticeDataRepository.MODE_TABLES && it.accuracyPercent >= 90 && it.redCount == 0 }
-            .mapNotNull { it.targetLabel.removePrefix("Table of ").trim().toIntOrNull() }
-            .toSet()
-
     val tablesBestAccuracyPercent: Int
         get() = recentSessions
             .filter {
@@ -155,18 +179,6 @@ data class HomeUiState(
                     it.mode == PracticeDataRepository.MODE_RANDOM_TABLES
             }
             .maxOfOrNull { it.accuracyPercent } ?: 0
-
-    val latestMistakeSession: PracticeSessionEntity?
-        get() = recentSessions.firstOrNull { it.redCount > 0 }
-
-    val continueLessonChapter: TopicEntity?
-        get() {
-            val activeSubjIds = activeClassSubjects.map { it.id }.toSet()
-            return chapters.firstOrNull { ch ->
-                ch.subjectId in activeSubjIds &&
-                    (studyQuestions.any { it.topicId == ch.id } || poems.any { it.topicId == ch.id })
-            }
-        }
 }
 
 /**
@@ -215,7 +227,9 @@ class HomeViewModel(
                             subjectsDrillLevel = if (sameProfile) state.subjectsDrillLevel else SubjectsDrillLevel.SUBJECTS_GRID,
                             selectedSubjectId = if (sameProfile) state.selectedSubjectId else null,
                             selectedChapterId = if (sameProfile) state.selectedChapterId else null,
-                            showArchivedClasses = if (sameProfile) state.showArchivedClasses else false,
+                            viewedClass = if (sameProfile) state.viewedClass else null,
+                            books = if (sameProfile) state.books else emptyList(),
+                            lessons = if (sameProfile) state.lessons else null,
                         )
                     }
                     if (resolved != null) {
@@ -227,6 +241,28 @@ class HomeViewModel(
                         }
                     }
                 }
+            }
+
+            launch {
+                kidAndClass { it.activeClass }
+                    .flatMapLatest { (pid, classLabel) ->
+                        combine(
+                            dataRepository.observeNextLessons(pid, classLabel, HOME_LESSON_LIMIT),
+                            dataRepository.observeMasteredTables(pid),
+                            dataRepository.observeSessionToFix(pid),
+                            ::Triple,
+                        )
+                    }.collectLatest { (lessons, mastered, toFix) ->
+                        _uiState.update {
+                            it.copy(lessons = lessons, masteredTableNumbers = mastered, sessionToFix = toFix)
+                        }
+                    }
+            }
+
+            launch {
+                kidAndClass { it.booksClass }
+                    .flatMapLatest { (pid, classLabel) -> dataRepository.observeBooks(pid, classLabel) }
+                    .collectLatest { books -> _uiState.update { it.copy(books = books) } }
             }
 
             launch {
@@ -277,6 +313,10 @@ class HomeViewModel(
         }
     }
 
+    /** Child and class always change together, so one child's work can never show under another's name. */
+    private fun kidAndClass(pickClass: (HomeUiState) -> String): Flow<Pair<Long, String>> =
+        _uiState.mapNotNull { state -> state.profile?.let { it.id to pickClass(state) } }.distinctUntilChanged()
+
     private suspend fun refreshTopics(profileId: Long) {
         val topics = dataRepository.getTopicsForProfile(profileId)
         _uiState.update {
@@ -303,7 +343,7 @@ class HomeViewModel(
     fun openSubject(subjectId: Long) {
         _uiState.update {
             it.copy(
-                selectedTab = HomeTab.SUBJECTS,
+                selectedTab = HomeTab.BOOKS,
                 subjectsDrillLevel = SubjectsDrillLevel.SUBJECT_CHAPTERS,
                 selectedSubjectId = subjectId,
                 selectedChapterId = null,
@@ -315,7 +355,7 @@ class HomeViewModel(
         val topic = _uiState.value.chapters.firstOrNull { it.id == topicId }
         _uiState.update {
             it.copy(
-                selectedTab = HomeTab.SUBJECTS,
+                selectedTab = HomeTab.BOOKS,
                 subjectsDrillLevel = SubjectsDrillLevel.CHAPTER_DETAIL,
                 selectedSubjectId = topic?.subjectId ?: it.selectedSubjectId,
                 selectedChapterId = topicId,
@@ -342,8 +382,9 @@ class HomeViewModel(
         }
     }
 
-    fun toggleArchivedClasses() {
-        _uiState.update { it.copy(showArchivedClasses = !it.showArchivedClasses) }
+    /** Opens the books of [classLabel]. This only looks: the child stays in this year's class. */
+    fun viewClass(classLabel: String) {
+        _uiState.update { it.copy(viewedClass = classLabel.takeIf { label -> label != it.activeClass }) }
     }
 
     fun setReportPeriod(period: ReportPeriod) {
@@ -392,7 +433,7 @@ class HomeViewModel(
                     subjectsDrillLevel = SubjectsDrillLevel.SUBJECTS_GRID,
                     selectedSubjectId = null,
                     selectedChapterId = null,
-                    showArchivedClasses = false,
+                    viewedClass = null,
                 )
             }
         }
@@ -412,7 +453,7 @@ class HomeViewModel(
                     subjectsDrillLevel = SubjectsDrillLevel.SUBJECTS_GRID,
                     selectedSubjectId = null,
                     selectedChapterId = null,
-                    showArchivedClasses = false,
+                    viewedClass = null,
                 )
             }
         }
@@ -435,7 +476,7 @@ class HomeViewModel(
                 it.copy(
                     selectedSubjectId = created.id,
                     subjectsDrillLevel = SubjectsDrillLevel.SUBJECT_CHAPTERS,
-                    showArchivedClasses = false,
+                    viewedClass = null,
                 )
             }
         }
@@ -504,6 +545,10 @@ class HomeViewModel(
 
     fun setParentLockEnabled(enabled: Boolean) {
         viewModelScope.launch { preferences.setParentLockEnabled(enabled) }
+    }
+
+    fun setCloudBackupEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferences.setCloudBackupEnabled(enabled) }
     }
 
     fun setAutoReadMistakesOnFinish(enabled: Boolean) {

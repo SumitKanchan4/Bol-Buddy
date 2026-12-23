@@ -12,6 +12,7 @@ BolBuddy may be published as a paid app on the Google Play Store for children. E
 ## Allowed vs Blocked Licenses
 
 * **Allowed:** `Apache 2.0`, `MIT`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `CC0` / Public Domain, and official Google Android/Play Services SDKs under standard Play Store terms (e.g., Jetpack, Room, ML Kit).
+* **Allowed for fonts only:** `SIL OFL 1.1` (user-approved, ADR-017). Ship the licence text with the font and never sell the font on its own.
 * **Requires Explicit User Approval:** Custom model terms with distribution/use-case riders (e.g., Gemma Terms of Use) or `CC-BY-4.0` assets requiring prominent attribution.
 * **Strictly Blocked:** `CC-BY-NC*` (non-commercial), `GPL`, `AGPL`, `SSPL`, paid/proprietary SDKs with per-seat/runtime royalties, or any model/code with no clear license (e.g., currently `Verba-TTS-Indic-Zero`).
 

@@ -5,11 +5,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -64,6 +69,7 @@ import com.bolbuddy.ui.study.StudyQuizUiState
 import com.bolbuddy.ui.theme.BolBuddyTheme
 import com.bolbuddy.voice.VoicePackState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -108,40 +114,6 @@ class BolBuddyUiTest {
         composeRule.onNodeWithText("Network unreachable").assertIsDisplayed()
         composeRule.onNodeWithTag("retry_download_button").performClick()
         assertTrue(clickedDownload)
-    }
-
-    @Test
-    fun homeScreenDisplaysProfileDropdownClassSelectorAndLaunchpad() {
-        var openedTablesQuest = false
-        var openedClassPicker = false
-        composeRule.setContent {
-            BolBuddyTheme {
-                HomeScreen(
-                    uiState = HomeUiState(
-                        selectedTab = HomeTab.HOME,
-                        profile = KidProfileEntity(
-                            id = 1,
-                            name = "Aarav",
-                            streakCount = 4,
-                            totalStars = 12,
-                            activeClass = "Class 3",
-                            highestClass = "Class 3",
-                        ),
-                    ),
-                    onOpenTablesFromHome = { openedTablesQuest = true },
-                    onSwitchActiveClass = { openedClassPicker = true },
-                )
-            }
-        }
-
-        composeRule.onNodeWithTag("profile_dropdown_button").assertIsDisplayed()
-        composeRule.onNodeWithText("Aarav").assertIsDisplayed()
-        composeRule.onNodeWithTag("stars_value").assertIsDisplayed()
-        composeRule.onNodeWithTag("home_welcome_title").assertIsDisplayed()
-        composeRule.onNodeWithTag("home_class_picker_btn").assertIsDisplayed()
-        composeRule.onNodeWithTag("home_trophy_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("home_tile_tables_quest").performClick()
-        assertTrue(openedTablesQuest)
     }
 
     @Test
@@ -232,6 +204,8 @@ class BolBuddyUiTest {
         composeRule.onNodeWithText("Google ML Kit Text Recognition v2 (Latin & Devanagari)").assertIsDisplayed()
         composeRule.onNodeWithTag("licenses_list").performScrollToNode(hasText("AndroidX CameraX"))
         composeRule.onNodeWithText("AndroidX CameraX").assertIsDisplayed()
+        composeRule.onNodeWithTag("licenses_list").performScrollToNode(hasText("Mukta (font)"))
+        composeRule.onAllNodesWithText("SIL Open Font License 1.1", substring = true).onFirst().assertIsDisplayed()
     }
 
     @Test
@@ -262,8 +236,34 @@ class BolBuddyUiTest {
         assertTrue(toggledParentLock)
         composeRule.onNodeWithTag("noisy_room_filter_switch").performClick()
         assertTrue(toggledNoisyRoom)
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("download_hindi_btn"))
         composeRule.onNodeWithTag("download_hindi_btn").performScrollTo().performClick()
         assertTrue(clickedHindiDownload)
+    }
+
+    @Test
+    fun backupChangesOnlyAfterTheParentCheckEvenWithTheLockOff() {
+        var backup: Boolean? = null
+        composeRule.setContent {
+            BolBuddyTheme {
+                HomeScreen(
+                    uiState = HomeUiState(selectedTab = HomeTab.SETTINGS, profile = KidProfileEntity(id = 1L, name = "Aarav")),
+                    onToggleCloudBackup = { backup = it },
+                )
+            }
+        }
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("cloud_backup_switch"))
+        composeRule.onNodeWithTag("cloud_backup_switch").performScrollTo().assertIsOff().performClick()
+        composeRule.onNodeWithText("Solve to unlock: Backup to Google").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+        assertNull(backup)
+
+        composeRule.onNodeWithTag("cloud_backup_switch").performClick()
+        val sum = composeRule.onNodeWithText("= ?", substring = true).fetchSemanticsNode()
+            .config[SemanticsProperties.Text].joinToString("")
+        val (a, b) = Regex("\\d+").findAll(sum).map { it.value.toInt() }.toList()
+        composeRule.onNodeWithTag("parent_lock_opt_${a * b}").performClick()
+        assertEquals(true, backup)
     }
 
     @Test
@@ -481,7 +481,9 @@ class BolBuddyUiTest {
         composeRule.onNodeWithText("Use 2 Lines → Review").assertIsDisplayed()
 
         // Switch to Page 2 and confirm Page 2's line renders
+        composeRule.onNodeWithTag("remove_page_btn_1", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("scan_page_tab_1").performClick()
+        composeRule.onNodeWithTag("remove_page_btn_1", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("They stand together row by row,").assertIsDisplayed()
 
         // Toggle Crop mode and verify Scan Area appears, then cancel back
@@ -614,7 +616,7 @@ class BolBuddyUiTest {
         )
         composeRule.setContent {
             BolBuddyTheme {
-                var currentTab by remember { mutableStateOf(HomeTab.SUBJECTS) }
+                var currentTab by remember { mutableStateOf(HomeTab.BOOKS) }
                 HomeScreen(
                     uiState = HomeUiState(
                         selectedTab = currentTab,
@@ -629,7 +631,7 @@ class BolBuddyUiTest {
                         ),
                     ),
                     onSelectTab = { currentTab = it },
-                    onOpenTablesFromMaths = { openedTablesFromMaths = true },
+                    onOpenTables = { from -> openedTablesFromMaths = from == "Maths" },
                     onSelectReportPeriod = { selectedPeriod = it },
                 )
             }

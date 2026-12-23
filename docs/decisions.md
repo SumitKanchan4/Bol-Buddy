@@ -6,7 +6,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | :--- | :--- | :--- | :--- |
 | ADR-001 | Live Recitation Flow | Non-blocking flow + optional Wait-on-Mistake + manual Finish summary | Active |
 | ADR-002 | Offline Speech Engine | Replaced native `SpeechRecognizer` with embedded `AsrEngine` (Vosk initially; superseded by `ADR-010`) | Superseded |
-| ADR-003 | Voice TTS & Verba-TTS | Pluggable `TtsEngine` (Android neural offline TTS first; voice comparison/Supertone spike deferred) | Active |
+| ADR-003 | Voice TTS & Verba-TTS | Pluggable `TtsEngine` (Android neural offline TTS first; default voice superseded by `ADR-016`) | Active |
 | ADR-004 | Live Feedback Modality | Visual-only Red/Green glow during mic streaming (optional haptics / AEC sound) | Active |
 | ADR-005 | Maths Tables Scope | Tables 2–20 (`×1..×10`, auto-skip `×1`), Indian English only (no Hindi tables) | Active |
 | ADR-006 | Feature Phasing | P1 Tables → P2 Poems → P3 TTS Prompts & Random Tables / Q&A / Blanks / Meanings → P4 UX Rebuild, Progress & Spoken Mistakes | Active |
@@ -19,6 +19,8 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ADR-013 | Noisy-Room Front-End Filtering | `95 Hz` HPF + percentile `AdaptiveVadGate` + windowed AGC + 6s overlap + optional hardware `Noisy Room Filter` toggle | Active |
 | ADR-014 | Phase 3 Quiz & Grading Model | Hands-free TTS→ASR turn-taking, 3-tier word-by-word `%` colors (`>=80%` Green, `50–79%` Amber, `<50%` Red), Subject language default + per-item override | Active |
 | ADR-015 | Phase 4 Student-First UX, Class Scoping & Trend Reports | 4 tabs (`Home`, `Subjects`, `Reports`, `Settings`), dedicated `Tables` screen (`2–5`..`16–20` bands), privacy-safe Kid Profiles (`Avatar Style`, `Active/Highest Class`, no `Sex`), `MIGRATION_3_4`, spoken mistake review, Voice Dictate & `Parent Lock` | Active |
+| ADR-016 | App Voice | `Kokoro-82M` (`Apache 2.0`) voice `hf_alpha` from DeskBuddy as an optional download behind `TtsEngine`; Android TTS stays as fallback | Accepted, not built |
+| ADR-017 | Notebook UI | Build every screen from the agreed notebook-and-parrot prototype; fonts `Baloo 2`, `Mukta`, `Kalam` (`SIL OFL 1.1`, user-approved) | Active |
 
 ---
 
@@ -81,3 +83,18 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 ### ADR-015: Phase 4 4-Tab UX, Privacy-Safe Profiles, Universal Tables & Time-Trend Reports
 * **Decision:** Reorganize top-level navigation to `Home`, `Subjects`, `Reports`, and `Settings` (with Name+Avatar dropdown header, optional `Parent Lock` math check, and no `Sex` field). Scope subjects/chapters per active Class while keeping Multiplication Tables universal across all classes on a dedicated `Tables` screen (`2–5`..`16–20` bands + stepper), merge Poems + Study Q&A/Blanks/Meanings inside Chapters with offline Voice Dictate, compute `7D`/`30D`/`All` improved-vs-declined deltas in pure Kotlin, and read Finish-screen mistakes aloud via `TtsEngine`.
 * **Reason:** Matches kid/parent usability without redundant `(EN)`/`(HI)` clutter, complies strictly with Play Store Families privacy rules, avoids external chart/TTS license risks, and preserves Slice 2/3 data safely across Room `MIGRATION_3_4`.
+
+### ADR-016: Kokoro Voice from DeskBuddy
+* **Decision:** Add a `TtsEngine` that speaks with `Kokoro-82M` voice `hf_alpha` (Hindi and Indian-accent English), reusing DeskBuddy's `KokoroVoice`, `Phonemes.kt` and `Hindi.kt`. It is an optional Wi-Fi download (~360 MB full size; the ~132 MB INT8 pack is to be compared on a phone first). `AndroidOfflineTtsEngine` stays as the fallback.
+* **Reason:** `Kokoro` is `Apache 2.0`, and DeskBuddy's own pronunciation rules avoid the `GPL` `espeak-ng`. Checked Dec 2026: `Supertonic 3` speaks Hindi but is `OpenRAIL` (use restrictions), and `Phonon` Hindi is `CC BY-NC` (no paid apps). The current `Sherpa-ONNX 2.0.3` already includes the Kokoro classes, so no library upgrade is expected.
+* **Check while building:** Kokoro mumbles very short text, so single dictation words need a carrier sentence or a repeat; DeskBuddy needs Android 13 while BolBuddy supports Android 8, so `AudioTrack.setStartThresholdInFrames` (API 31) needs a guard; speed and memory on low-cost phones are untested.
+
+### ADR-017: Notebook UI from the Agreed Prototype
+* **Decision:** Replace the Phase 4 look screen by screen with the clickable prototype (https://claude.ai/artifact/9vYUP6uXN8XidZFEVZdGGR): subjects as covered notebooks, Tables as a slate, and Mithu the parrot who listens and speaks. Tabs become `Home`, `Books`, `Plan`, `Reports`; `Settings` keeps its tab until `Plan` is built. Past classes are an archive behind a dropdown. Dictation is spoken by the app and spelled by the child. The Phase 4 screens stay in use until their replacement is ready.
+* **Fonts:** `Baloo 2` (headings), `Mukta` (text), `Kalam` (handwriting, added with dictation) under `SIL OFL 1.1`, which allows use inside a paid app.
+* **Reason:** The user approved this design and did not like the earlier look. One screen group per branch keeps the app working throughout.
+
+### ADR-018: Backup Is the Parent's Choice and Holds Only the Child's Work
+* **Decision:** Use Android's own Google backup, off until the parent turns it on in `Settings` (the parent check always asks, even with `Parent Lock` off). `StudyBackupAgent` reads that switch; `res/xml/backup_rules.xml` and `data_extraction_rules.xml` limit the copy to the database and the settings. Turning it off replaces the cloud copy with an empty file at the next backup. A direct phone-to-phone copy always works, because it never reaches the cloud.
+* **Reason:** A lost or broken phone must not lose a child's work. Before this, backup was on but never worked: the voice packs went over Android's 25 MB limit, so Android skipped all of it (`Size quota exceeded`, seen on the emulator). Voice packs are downloaded again at start.
+* **Limits:** Android decides when to back up (about once a day, idle, on Wi-Fi) and only if backup is on in the phone's own settings, which an app cannot read. A new database file must be added to both lists.

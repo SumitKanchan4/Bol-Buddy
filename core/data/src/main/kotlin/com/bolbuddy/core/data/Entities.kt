@@ -1,5 +1,6 @@
 package com.bolbuddy.core.data
 
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -64,6 +65,31 @@ data class TopicEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val subjectId: Long,
     val title: String,
+)
+
+/**
+ * A subject as a book on the shelf. The database counts its chapters, so no chapter is loaded to draw the shelf.
+ */
+data class SubjectBook(
+    @Embedded val subject: SubjectEntity,
+    val chapterCount: Int,
+    /** Chapters answered at least once with a good score. */
+    val learntChapterCount: Int,
+)
+
+/**
+ * A chapter that has something to practise, as shown on the Home pile.
+ */
+data class LessonSummary(
+    val topicId: Long,
+    val title: String,
+    val subjectName: String,
+    /** Saved questions, blanks and meanings. `0` means the chapter only has poems. */
+    val questionCount: Int,
+    /** The [StudyQuestionEntity.questionType] when every question is of one kind, else `null`. */
+    val onlyQuestionType: String?,
+    /** Score of the latest practice, or `null` when the chapter is new. */
+    val lastAccuracyPercent: Int?,
 )
 
 /**

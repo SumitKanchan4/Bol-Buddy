@@ -1,4 +1,101 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">BolBuddy</string>
+
+    <!-- Language of these texts, so that the right voice reads them aloud. -->
+    <string name="speech_language" translatable="false">en</string>
+
+    <!-- Bottom bar -->
+    <string name="tab_home">Home</string>
+    <string name="tab_books">Books</string>
+    <string name="tab_reports">Reports</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Reading a page aloud -->
+    <string name="read_aloud">Read this page to me</string>
+    <string name="read_aloud_stop">Stop reading</string>
+    <string name="read_aloud_no_voice">I cannot speak on this phone yet. Ask a grown-up to open the phone\'s Settings, search for Text-to-speech, and install a voice.</string>
+
+    <!-- Children -->
+    <string name="kid_and_class">%1$s, %2$s</string>
+    <string name="kid_default_name">Learner</string>
+    <string name="kid_switch">Change child</string>
+    <string name="kid_active">Studying now</string>
+    <string name="kid_add">Add a child</string>
+
+    <!-- Home -->
+    <string-array name="home_titles">
+        <item>Add a lesson to open today</item>
+        <item>One book to open today</item>
+        <item>Two books to open today</item>
+        <item>Three books to open today</item>
+    </string-array>
+    <string name="home_mithu_ready">Mithu is ready to listen.</string>
+    <string name="home_read_books">%1$s, today is %2$s. Tap a book to open it, then tap Start.</string>
+    <string name="home_read_empty">%1$s, there is no book for today. Go to Books and add a lesson.</string>
+    <string name="home_book_open">Open this book</string>
+    <string name="home_book_close">Close this book</string>
+    <string name="home_start">Start</string>
+    <string name="home_lesson_new">New</string>
+    <string name="home_last_score">%1$d%%</string>
+    <string name="home_last_score_spoken">Last time, %1$d percent</string>
+    <string name="home_table_title">Table of %1$d</string>
+    <string name="home_table_detail">Say it from %1$d ones to %1$d tens</string>
+    <string name="home_table_spoken">the table of %1$d</string>
+    <string name="home_poem_detail">Say it by heart</string>
+    <plurals name="home_questions">
+        <item quantity="one">%1$d question and answer</item>
+        <item quantity="other">%1$d questions and answers</item>
+    </plurals>
+    <plurals name="home_blanks">
+        <item quantity="one">%1$d blank to fill</item>
+        <item quantity="other">%1$d blanks to fill</item>
+    </plurals>
+    <plurals name="home_meanings">
+        <item quantity="one">%1$d word meaning</item>
+        <item quantity="other">%1$d word meanings</item>
+    </plurals>
+    <plurals name="home_mixed">
+        <item quantity="one">%1$d thing to learn</item>
+        <item quantity="other">%1$d things to learn</item>
+    </plurals>
+    <string name="home_tables">Tables</string>
+    <string name="home_tables_detail">%1$d to %2$d, any time</string>
+    <plurals name="home_fix_mistakes">
+        <item quantity="one">Fix %1$d mistake</item>
+        <item quantity="other">Fix %1$d mistakes</item>
+    </plurals>
+
+    <!-- Books -->
+    <string name="books_title">%1$s\'s books</string>
+    <string name="books_read">These are your %1$s books. Tap a book to open it. To see books from another class, tap the class name at the top.</string>
+    <string name="books_class_menu">Change class, now %1$s</string>
+    <string name="books_class_now">This year</string>
+    <string name="books_class_old">Old books</string>
+    <string name="books_class_other">Other class</string>
+    <string name="books_old_note">Old books stay here, so you can go back and revise.</string>
+    <string name="books_tables">Tables %1$d to %2$d</string>
+    <string name="books_tables_detail">Always here, in every class</string>
+    <string name="books_tables_sum" translatable="false">7 × 8</string>
+    <string name="books_add">Add a book</string>
+    <string name="books_no_chapters">No chapters yet</string>
+    <string name="books_all_done">All chapters done</string>
+    <plurals name="books_chapters">
+        <item quantity="one">%1$d chapter</item>
+        <item quantity="other">%1$d chapters</item>
+    </plurals>
+    <plurals name="books_chapters_left">
+        <item quantity="one">%1$d chapter left</item>
+        <item quantity="other">%1$d chapters left</item>
+    </plurals>
+
+    <!-- Settings and privacy -->
+    <string name="settings_backup">Backup to Google</string>
+    <string name="settings_backup_off">Off. If this phone is lost or breaks, the children\'s work is lost too.</string>
+    <string name="settings_backup_on">On. Your Google account keeps a copy for a new phone. Backup must also be on in the phone\'s own settings.</string>
+    <string name="privacy_promise">BolBuddy contains zero ads and zero analytics. Voice processing runs 100% locally on your phone. The internet is used to download verified offline voice packs from GitHub Releases. If a parent turns on backup in Settings, the phone also keeps a copy of the children\'s names, books and scores in the parent\'s Google account. Voice is never saved.</string>
+
+    <string name="label_name">Name</string>
+    <string name="label_subject">Subject</string>
+    <string name="subject_hindi" translatable="false">हिंदी</string>
 </resources>

@@ -35,3 +35,55 @@
 - Since kids will be using need to be flexible with the pronunciation
 - They will use indian terminology like for tables "2 2 ja 4, 2 3 ja 6, 2 4 ja 8"...
 - For now lets focus only on Indian accent - hindi/English
+
+## Who it is for
+
+- Students of all classes, KG to Class 12
+- Kids whose parents are not educated enough to help them learn and prepare for exams. The child should be able to use the app alone, without a parent who can read the lesson or check the answers
+- More than one kid on the same phone, each with their own present and past classes
+- A new, lost or broken phone should not mean lost work. The parent can turn on a Google backup in Settings. It keeps only the content and progress; voice models are downloaded again when the app starts
+
+## How content is organised
+
+- It should feel like a book: Kid > Class > Subject > Book > Chapter > Items
+- One subject can have more than one book, mostly for seniors. When a subject has only one book, the child should not have to go through an extra step
+- The present class is what shows. Past classes are only an archive, so they sit behind a small dropdown and take no space on the screen
+- Items in a chapter: question/answers, fill in the blanks, word meanings, dictation, poems
+- Tables are there by default for every kid of every class, either one table in order or random questions. They do not belong to any book
+
+## Adding content
+
+- Scan with the camera, speak, copy paste, or share from another app. It has to be easy enough for a kid or a parent who is not used to apps
+- Many scans will be handwritten pages (school notebook), not only printed text books
+
+## Checking answers
+
+- Question/answers and similar long answers: show the % of the answer that matched, so the kid can be more precise
+- Word meanings, fill in the blanks, dictation, tables: only right or wrong, no %
+- Dictation: the app speaks the word and the kid spells it. The word is never shown before the answer is checked
+
+## Timetable
+
+- Parents/kids can plan the week and the month, so that studies are planned better
+
+## Reports
+
+- For today, 7 days, 30 days, 90 days and the whole period, always showing the improvement
+- Can be opened from subject to book to chapter to a single item in the chapter
+
+## Look and feel
+
+- Clean UI, probably different for different classes (a KG kid and a Class 10 student should not get the same screens)
+
+## Voice
+
+- The app speaks with the same voice as DeskBuddy (Kokoro, Hindi and Indian English), and falls back to the phone's own voice
+
+## Still to be decided
+
+- Where the correct answers come from when the parent cannot provide them
+- Whether the app can hear single letters well enough for spelling (b, d, e, p, t sound alike). Tapping the letters is the backup. How Hindi words are spelled is also open
+- Language of the app's own screens (only English today), and whether they are also read aloud
+- Which classes share the same look
+- Whether the timetable sends reminders
+- Whether handwritten pages can be read well enough offline. To be tested with real notebook pages in English and Hindi

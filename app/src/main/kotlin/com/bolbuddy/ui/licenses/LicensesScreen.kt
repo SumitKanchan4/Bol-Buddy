@@ -24,7 +24,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.bolbuddy.R
 import com.bolbuddy.ui.theme.BolBuddyColors
 
 private data class LicenseEntry(
@@ -33,6 +35,8 @@ private data class LicenseEntry(
     val license: String,
     val notice: String,
 )
+
+private const val FONT_LICENSE = "SIL Open Font License 1.1"
 
 private val openSourceAttributions = listOf(
     LicenseEntry(
@@ -89,6 +93,18 @@ private val openSourceAttributions = listOf(
         license = "Apache License 2.0",
         notice = "Copyright JetBrains s.r.o. and contributors. Licensed under Apache 2.0.",
     ),
+    LicenseEntry(
+        name = "Baloo 2 (font)",
+        author = "The Baloo 2 Project Authors, Ek Type",
+        license = FONT_LICENSE,
+        notice = "Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2). Licence text: https://openfontlicense.org.",
+    ),
+    LicenseEntry(
+        name = "Mukta (font)",
+        author = "Girish Dalvi, Ek Type",
+        license = FONT_LICENSE,
+        notice = "Copyright (c) 2014, Girish Dalvi, Ek Type. All rights reserved. Licence text: https://openfontlicense.org.",
+    ),
 )
 
 /**
@@ -134,7 +150,7 @@ fun LicensesScreen(onBack: () -> Unit) {
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "BolBuddy contains zero ads and zero analytics. Voice processing runs 100% locally on your phone. Network access is used only when downloading verified offline model packs from GitHub Releases.",
+                            text = stringResource(R.string.privacy_promise),
                             style = MaterialTheme.typography.bodyMedium,
                             color = BolBuddyColors.NeutralInk,
                         )

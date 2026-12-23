@@ -37,5 +37,6 @@ fun resolveAccuracySignal(percent: Int): FeedbackSignal = when {
     else -> FeedbackSignal.RED
 }
 
-private const val ACCURACY_GREEN_THRESHOLD = 80
+/** From this score up, work counts as good: it shows green and its chapter counts as learnt. */
+const val ACCURACY_GREEN_THRESHOLD = 80
 private const val ACCURACY_AMBER_THRESHOLD = 50

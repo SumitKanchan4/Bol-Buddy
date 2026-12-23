@@ -22,7 +22,8 @@ class ProfileAndRewardModelsTest {
         assertEquals("Class 3", ClassCatalog.highestClassOf("Class 2", "Class 3"))
         assertEquals("Class 4", ClassCatalog.highestClassOf("Class 4", "KG"))
         assertEquals("Class 4", ClassCatalog.nextPromotionClass("Class 3"))
-        assertNull(ClassCatalog.nextPromotionClass("Class 8"))
+        assertEquals("Class 9", ClassCatalog.nextPromotionClass("Class 8"))
+        assertNull(ClassCatalog.nextPromotionClass("Class 12"))
 
         assertTrue(ClassCatalog.isFixedLanguageSubject("English"))
         assertTrue(ClassCatalog.isFixedLanguageSubject("  hindi "))

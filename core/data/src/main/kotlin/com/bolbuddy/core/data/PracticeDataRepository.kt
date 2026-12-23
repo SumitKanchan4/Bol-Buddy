@@ -1,6 +1,7 @@
 package com.bolbuddy.core.data
 
 import androidx.room.withTransaction
+import com.bolbuddy.core.domain.ACCURACY_GREEN_THRESHOLD
 import com.bolbuddy.core.domain.ClassCatalog
 import com.bolbuddy.core.domain.KidAvatarStyle
 import com.bolbuddy.core.domain.PoemSessionSummary
@@ -11,6 +12,7 @@ import com.bolbuddy.core.domain.StudyQuestionType
 import com.bolbuddy.core.domain.StudyQuizSummary
 import com.bolbuddy.core.domain.TableSessionSummary
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -92,6 +94,24 @@ class PracticeDataRepository(
 
     fun observeRecentSessions(profileId: Long, limit: Int = 200): Flow<List<PracticeSessionEntity>> =
         sessionDao.observeRecentSessions(profileId, limit)
+
+    /** Books (subjects) of one class, each with its chapter counts. */
+    fun observeBooks(profileId: Long, classLabel: String): Flow<List<SubjectBook>> =
+        syllabusDao.observeBooks(profileId, classLabel, learntPercent = ACCURACY_GREEN_THRESHOLD)
+
+    /** Up to [limit] chapters to practise next in [classLabel], the most neglected first. */
+    fun observeNextLessons(profileId: Long, classLabel: String, limit: Int): Flow<List<LessonSummary>> =
+        syllabusDao.observeNextLessons(profileId, classLabel, limit)
+
+    /** The newest practice whose mistakes are not fixed yet, or `null`. */
+    fun observeSessionToFix(profileId: Long): Flow<PracticeSessionEntity?> =
+        sessionDao.observeSessionToFix(profileId)
+
+    /** Tables this child has said without a mistake, from the whole history. */
+    fun observeMasteredTables(profileId: Long): Flow<Set<Int>> =
+        sessionDao.observeCleanTargets(profileId, MODE_TABLES, minPercent = MASTERED_TABLE_PERCENT).map { labels ->
+            labels.mapNotNull { it.removePrefix(TABLE_LABEL_PREFIX).toIntOrNull() }.toSet()
+        }
 
     /**
      * Ensures at least one default kid profile and base subjects (`Maths`, `English`, `Hindi`) exist.
@@ -235,7 +255,7 @@ class PracticeDataRepository(
             subjectId = mathsSubjectId,
             classLabel = null, // Tables mastery stays universal across all classes
             mode = MODE_TABLES,
-            targetLabel = "Table of ${summary.tableNumber}",
+            targetLabel = "$TABLE_LABEL_PREFIX${summary.tableNumber}",
             redCount = summary.redCount,
             starsEarned = summary.starsEarned,
             isCleanRun = summary.isCleanRun,
@@ -616,7 +636,7 @@ class PracticeDataRepository(
         val normalizedClass = ClassCatalog.normalizeClassLabel(classLabel)
         val existing = syllabusDao.getSubjectsForProfileAndClass(profileId, normalizedClass)
         listOf(
-            "Maths" to PoemTextNormalizer.LANG_ENGLISH,
+            SUBJECT_MATHS to PoemTextNormalizer.LANG_ENGLISH,
             SUBJECT_ENGLISH to PoemTextNormalizer.LANG_ENGLISH,
             SUBJECT_HINDI to PoemTextNormalizer.LANG_HINDI,
         ).forEach { (subjectName, defaultLang) ->
@@ -651,6 +671,9 @@ class PracticeDataRepository(
         const val MODE_RANDOM_TABLES = "RANDOM_TABLES"
         const val MODE_POEMS = "POEMS"
         const val MODE_STUDY_QA = "STUDY_QA"
+        private const val TABLE_LABEL_PREFIX = "Table of "
+        private const val MASTERED_TABLE_PERCENT = 90
+        const val SUBJECT_MATHS = "Maths"
         const val SUBJECT_ENGLISH = "English"
         const val SUBJECT_HINDI = "Hindi"
         const val DEFAULT_ENGLISH_TOPIC = "Rhymes"

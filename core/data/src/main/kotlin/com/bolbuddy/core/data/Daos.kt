@@ -49,6 +49,39 @@ interface SyllabusDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSubject(subject: SubjectEntity): Long
 
+    @Query(
+        """
+        SELECT s.*, COUNT(t.id) AS chapterCount,
+            COUNT(CASE WHEN EXISTS (
+                SELECT 1 FROM practice_sessions p WHERE p.topicId = t.id AND p.accuracyPercent >= :learntPercent
+            ) THEN 1 END) AS learntChapterCount
+        FROM subjects s LEFT JOIN topics t ON t.subjectId = s.id
+        WHERE s.profileId = :profileId AND s.classLabel = :classLabel
+        GROUP BY s.id ORDER BY s.id ASC
+        """,
+    )
+    fun observeBooks(profileId: Long, classLabel: String, learntPercent: Int): Flow<List<SubjectBook>>
+
+    /** Chapters with something to practise: never practised first, then the one left alone the longest. */
+    @Query(
+        """
+        SELECT t.id AS topicId, t.title AS title, s.name AS subjectName,
+            COUNT(q.id) AS questionCount,
+            CASE WHEN MIN(q.questionType) = MAX(q.questionType) THEN MIN(q.questionType) END AS onlyQuestionType,
+            (SELECT p.accuracyPercent FROM practice_sessions p WHERE p.topicId = t.id
+                ORDER BY p.completedAtEpochMs DESC LIMIT 1) AS lastAccuracyPercent
+        FROM topics t
+        INNER JOIN subjects s ON s.id = t.subjectId
+        LEFT JOIN study_questions q ON q.topicId = t.id
+        WHERE s.profileId = :profileId AND s.classLabel = :classLabel
+            AND (q.id IS NOT NULL OR EXISTS (SELECT 1 FROM poem_items m WHERE m.topicId = t.id))
+        GROUP BY t.id
+        ORDER BY (SELECT MAX(p.completedAtEpochMs) FROM practice_sessions p WHERE p.topicId = t.id) ASC, t.id ASC
+        LIMIT :limit
+        """,
+    )
+    fun observeNextLessons(profileId: Long, classLabel: String, limit: Int): Flow<List<LessonSummary>>
+
     @Query("SELECT * FROM topics WHERE subjectId = :subjectId ORDER BY id ASC")
     fun observeTopics(subjectId: Long): Flow<List<TopicEntity>>
 
@@ -156,6 +189,28 @@ interface PracticeSessionDao {
 
     @Query("SELECT * FROM practice_sessions WHERE profileId = :profileId ORDER BY completedAtEpochMs DESC LIMIT :limit")
     fun observeRecentSessions(profileId: Long, limit: Int = 200): Flow<List<PracticeSessionEntity>>
+
+    /**
+     * The newest practice that still has mistakes to fix: a later try of the same table, poem or chapter replaces it.
+     * SQLite takes `id` and `redCount` from the row that holds the `MAX`.
+     */
+    @Query(
+        """
+        SELECT * FROM practice_sessions WHERE id = (
+            SELECT id FROM (
+                SELECT id, redCount, MAX(completedAtEpochMs) AS latestMs FROM practice_sessions
+                WHERE profileId = :profileId GROUP BY mode, targetLabel, topicId
+            ) WHERE redCount > 0 ORDER BY latestMs DESC LIMIT 1
+        )
+        """,
+    )
+    fun observeSessionToFix(profileId: Long): Flow<PracticeSessionEntity?>
+
+    @Query(
+        "SELECT DISTINCT targetLabel FROM practice_sessions " +
+            "WHERE profileId = :profileId AND mode = :mode AND redCount = 0 AND accuracyPercent >= :minPercent",
+    )
+    fun observeCleanTargets(profileId: Long, mode: String, minPercent: Int): Flow<List<String>>
 
     @Query("SELECT * FROM mistake_records WHERE sessionId = :sessionId ORDER BY id ASC")
     suspend fun getMistakesForSession(sessionId: Long): List<MistakeRecordEntity>

@@ -148,7 +148,7 @@ class StudyReviewViewModel(
             val pickedSubject = editingTopic?.let { t -> subjects.firstOrNull { it.id == t.subjectId } }
                 ?: initialSubjectId?.takeIf { it > 0L }?.let { sid -> subjects.firstOrNull { it.id == sid } }
                 ?: initialLanguageTag?.let { lang -> subjects.firstOrNull { it.languageTag == lang } }
-                ?: subjects.firstOrNull { !it.name.equals("Maths", ignoreCase = true) }
+                ?: subjects.firstOrNull { !it.name.equals(PracticeDataRepository.SUBJECT_MATHS, ignoreCase = true) }
                 ?: subjects.first()
 
             val subjectChapters = topics.filter { it.subjectId == pickedSubject.id }

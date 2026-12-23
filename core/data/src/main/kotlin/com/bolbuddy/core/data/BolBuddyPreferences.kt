@@ -21,8 +21,9 @@ data class UserPreferences(
     val debugTranscriptEnabled: Boolean = false,
     val noisyRoomFilterEnabled: Boolean = false,
     val parentLockEnabled: Boolean = false,
+    /** Off until the parent turns it on: only then does the phone's Google backup get the children's work. */
+    val cloudBackupEnabled: Boolean = false,
     val autoReadMistakesOnFinish: Boolean = false,
-    val dailyGoalSessions: Int = 2,
     val activeProfileId: Long? = null,
 )
 
@@ -40,8 +41,8 @@ class BolBuddyPreferences(private val dataStore: DataStore<Preferences>) {
             debugTranscriptEnabled = prefs[KEY_DEBUG_TRANSCRIPT] ?: false,
             noisyRoomFilterEnabled = prefs[KEY_NOISY_ROOM_FILTER] ?: false,
             parentLockEnabled = prefs[KEY_PARENT_LOCK] ?: false,
+            cloudBackupEnabled = prefs[KEY_CLOUD_BACKUP] ?: false,
             autoReadMistakesOnFinish = prefs[KEY_AUTO_READ_MISTAKES] ?: false,
-            dailyGoalSessions = 2,
             activeProfileId = prefs[KEY_ACTIVE_PROFILE_ID],
         )
     }
@@ -66,6 +67,10 @@ class BolBuddyPreferences(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[KEY_PARENT_LOCK] = enabled }
     }
 
+    suspend fun setCloudBackupEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_CLOUD_BACKUP] = enabled }
+    }
+
     suspend fun setAutoReadMistakesOnFinish(enabled: Boolean) {
         dataStore.edit { it[KEY_AUTO_READ_MISTAKES] = enabled }
     }
@@ -80,6 +85,7 @@ class BolBuddyPreferences(private val dataStore: DataStore<Preferences>) {
         val KEY_DEBUG_TRANSCRIPT = booleanPreferencesKey("debug_transcript_enabled")
         val KEY_NOISY_ROOM_FILTER = booleanPreferencesKey("noisy_room_filter_enabled")
         val KEY_PARENT_LOCK = booleanPreferencesKey("parent_lock_enabled")
+        val KEY_CLOUD_BACKUP = booleanPreferencesKey("cloud_backup_enabled")
         val KEY_AUTO_READ_MISTAKES = booleanPreferencesKey("auto_read_mistakes_on_finish")
         val KEY_ACTIVE_PROFILE_ID = longPreferencesKey("active_profile_id")
     }

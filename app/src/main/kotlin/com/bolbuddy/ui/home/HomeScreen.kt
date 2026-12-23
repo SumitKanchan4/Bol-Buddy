@@ -1,21 +1,18 @@
 package com.bolbuddy.ui.home
 
-import androidx.compose.foundation.BorderStroke
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
@@ -24,38 +21,43 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import com.bolbuddy.R
 import com.bolbuddy.core.data.KidProfileEntity
 import com.bolbuddy.core.data.PoemItemEntity
 import com.bolbuddy.core.data.SubjectEntity
 import com.bolbuddy.core.data.TopicEntity
 import com.bolbuddy.core.domain.ChapterShiftHighlight
-import com.bolbuddy.core.domain.KidAvatarStyle
 import com.bolbuddy.core.domain.ParentLockChallenge
 import com.bolbuddy.core.domain.ParentLockGenerator
 import com.bolbuddy.core.domain.ReportPeriod
 import com.bolbuddy.core.domain.StudyQuestionType
+import com.bolbuddy.core.speech.TtsEngine
+import com.bolbuddy.ui.components.rememberPageReader
 import com.bolbuddy.ui.theme.BolBuddyColors
 
 /**
- * Main 4-tab shell (`Home`, `Subjects`, `Reports`, `Settings`) featuring the top Kid Profile dropdown
- * (Avatar + Name only), stars counter, optional `Parent Lock`, Class selector/promotion, and all primary flows.
+ * Main 4-tab shell (`Home`, `Books`, `Reports`, `Settings`) with the dialogs and the parent lock they share.
+ * `Home` and `Books` bring their own header (ADR-017). The other pages keep the top bar until they are redesigned.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     uiState: HomeUiState,
@@ -66,16 +68,15 @@ fun HomeScreen(
     onUpdateProfile: (name: String, avatarKey: String, ageYears: Int?) -> Unit = { _, _, _ -> },
     onSwitchActiveClass: (String) -> Unit = {},
     onPromoteClass: (targetClass: String, deleteOldAssets: Boolean) -> Unit = { _, _ -> },
-    onOpenTablesFromHome: () -> Unit = {},
-    onOpenTablesFromMaths: () -> Unit = {},
-    onStartDailyMix: () -> Unit = {},
-    onContinueLesson: () -> Unit = {},
+    onOpenTables: (fromLabel: String) -> Unit = {},
+    onStartLesson: (topicId: Long) -> Unit = {},
+    onStartTable: (tableNumber: Int) -> Unit = {},
     onFixMissed: () -> Unit = {},
+    onViewClass: (String) -> Unit = {},
     onOpenSubject: (Long) -> Unit = {},
     onOpenChapter: (Long) -> Unit = {},
     onBackToSubjectsGrid: () -> Unit = {},
     onBackToSubjectChapters: () -> Unit = {},
-    onToggleArchive: () -> Unit = {},
     onCreateSubject: (name: String, languageTag: String) -> Unit = { _, _ -> },
     onCreateChapter: (subjectId: Long, title: String) -> Unit = { _, _ -> },
     onPracticeSubjectMix: (SubjectEntity) -> Unit = {},
@@ -92,6 +93,7 @@ fun HomeScreen(
     onSelectReportPeriod: (ReportPeriod) -> Unit = {},
     onPracticeReportHighlight: (ChapterShiftHighlight) -> Unit = {},
     onToggleParentLock: (Boolean) -> Unit = {},
+    onToggleCloudBackup: (Boolean) -> Unit = {},
     onToggleAutoReadMistakes: (Boolean) -> Unit = {},
     onToggleWaitOnMistake: (Boolean) -> Unit = {},
     onToggleHaptics: (Boolean) -> Unit = {},
@@ -100,11 +102,13 @@ fun HomeScreen(
     onDownloadHindiPack: () -> Unit = {},
     onCancelHindiPack: () -> Unit = {},
     onOpenLicenses: () -> Unit = {},
+    ttsEngine: TtsEngine? = null,
 ) {
     val profile = uiState.profile
-    val activeAvatar = KidAvatarStyle.fromKey(profile?.avatarKey)
+    val reader = rememberPageReader(ttsEngine)
+    val isInsideBook = uiState.isInsideBook
+    val hasOwnHeader = !isInsideBook && (uiState.selectedTab == HomeTab.HOME || uiState.selectedTab == HomeTab.BOOKS)
 
-    var profileDropdownOpen by remember { mutableStateOf(false) }
     var editingProfileTarget by remember { mutableStateOf<KidProfileEntity?>(null) }
     var showProfileDialog by remember { mutableStateOf(false) }
     var showClassPickerDialog by remember { mutableStateOf(false) }
@@ -117,8 +121,10 @@ fun HomeScreen(
     var pendingGateChallenge by remember { mutableStateOf<ParentLockChallenge?>(null) }
     var pendingGateCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
 
-    fun guardWithParentLock(actionLabel: String, action: () -> Unit) {
-        if (!uiState.preferences.parentLockEnabled || uiState.parentUnlockedUntilTabChange) {
+    /** [alwaysAsk] is for choices only a parent may make, even when the lock is off. */
+    fun guardWithParentLock(actionLabel: String, alwaysAsk: Boolean = false, action: () -> Unit) {
+        val needsParent = uiState.preferences.parentLockEnabled || alwaysAsk
+        if (!needsParent || uiState.parentUnlockedUntilTabChange) {
             action()
         } else {
             pendingGateActionLabel = actionLabel
@@ -130,159 +136,109 @@ fun HomeScreen(
         }
     }
 
+    val kidSwitcher = @Composable {
+        KidSwitcher(
+            profiles = uiState.profiles,
+            activeProfile = profile,
+            onSelectProfile = onSelectProfile,
+            onAddNewProfile = {
+                editingProfileTarget = null
+                showProfileDialog = true
+            },
+        )
+    }
+    val addBookGateLabel = stringResource(R.string.books_add)
+    val backupGateLabel = stringResource(R.string.settings_backup)
+    val homeLabel = stringResource(R.string.tab_home)
+    val booksLabel = stringResource(R.string.tab_books)
+
+    // The voice stops when the child moves to another page.
+    LaunchedEffect(uiState.selectedTab, uiState.subjectsDrillLevel) { reader.stop() }
+    StatusBarIcons(isLight = uiState.selectedTab == HomeTab.HOME)
+    BackHandler(enabled = uiState.selectedTab != HomeTab.HOME) {
+        when {
+            !isInsideBook -> onSelectTab(HomeTab.HOME)
+            uiState.subjectsDrillLevel == SubjectsDrillLevel.CHAPTER_DETAIL -> onBackToSubjectChapters()
+            else -> onBackToSubjectsGrid()
+        }
+    }
+
     Scaffold(
         containerColor = BolBuddyColors.PageBackground,
         topBar = {
-            TopAppBar(
-                title = {
-                    Box {
-                        Surface(
-                            onClick = { profileDropdownOpen = true },
-                            shape = RoundedCornerShape(999.dp),
-                            color = BolBuddyColors.PageBackground,
-                            border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
-                            modifier = Modifier.testTag("profile_dropdown_button"),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Text(text = activeAvatar.emoji, style = MaterialTheme.typography.titleMedium)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = profile?.name ?: "Learner",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Icon(
-                                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                                    contentDescription = "Switch kid profile",
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-
-                        ProfileSwitcherDropdown(
-                            expanded = profileDropdownOpen,
-                            profiles = uiState.profiles,
-                            activeProfileId = profile?.id,
-                            onDismiss = { profileDropdownOpen = false },
-                            onSelectProfile = onSelectProfile,
-                            onAddNewProfile = {
-                                editingProfileTarget = null
-                                showProfileDialog = true
-                            },
-                        )
-                    }
-                },
-                actions = {
-                    Surface(
-                        color = BolBuddyColors.SoftBlueBg,
-                        shape = RoundedCornerShape(999.dp),
-                        modifier = Modifier.padding(end = if (uiState.preferences.parentLockEnabled) 6.dp else 12.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Star,
-                                contentDescription = null,
-                                tint = BolBuddyColors.StarGold,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "${profile?.totalStars ?: 0}",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = BolBuddyColors.NeutralInk,
-                                modifier = Modifier.testTag("stars_value"),
-                            )
-                        }
-                    }
-                    if (uiState.preferences.parentLockEnabled) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = "Parent Lock enabled",
-                            tint = BolBuddyColors.AmberAccent,
-                            modifier = Modifier.padding(end = 12.dp).size(18.dp).testTag("top_parent_lock_badge"),
-                        )
-                    }
-                },
-            )
+            if (!hasOwnHeader) KidTopBar(uiState, kidSwitcher)
         },
         bottomBar = {
             NavigationBar(containerColor = BolBuddyColors.CardSurface) {
-                NavigationBarItem(
-                    selected = uiState.selectedTab == HomeTab.HOME,
-                    onClick = { onSelectTab(HomeTab.HOME) },
-                    icon = { Icon(Icons.Rounded.Home, contentDescription = null) },
-                    label = { Text(HomeTab.HOME.label) },
-                    modifier = Modifier.testTag("nav_tab_home"),
-                )
-                NavigationBarItem(
-                    selected = uiState.selectedTab == HomeTab.SUBJECTS,
-                    onClick = { onSelectTab(HomeTab.SUBJECTS) },
-                    icon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null) },
-                    label = { Text(HomeTab.SUBJECTS.label) },
-                    modifier = Modifier.testTag("nav_tab_subjects"),
-                )
-                NavigationBarItem(
-                    selected = uiState.selectedTab == HomeTab.REPORTS,
-                    onClick = { onSelectTab(HomeTab.REPORTS) },
-                    icon = { Icon(Icons.Rounded.BarChart, contentDescription = null) },
-                    label = { Text(HomeTab.REPORTS.label) },
-                    modifier = Modifier.testTag("nav_tab_reports"),
-                )
-                NavigationBarItem(
-                    selected = uiState.selectedTab == HomeTab.SETTINGS,
-                    onClick = {
-                        guardWithParentLock("Open Settings") {
-                            onSelectTab(HomeTab.SETTINGS)
-                        }
-                    },
-                    icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
-                    label = { Text(HomeTab.SETTINGS.label) },
-                    modifier = Modifier.testTag("nav_tab_settings"),
-                )
+                HomeTab.entries.forEach { tab ->
+                    NavigationBarItem(
+                        selected = uiState.selectedTab == tab,
+                        onClick = {
+                            when {
+                                tab == HomeTab.SETTINGS -> guardWithParentLock("Open Settings") { onSelectTab(tab) }
+                                tab == HomeTab.BOOKS && isInsideBook -> onBackToSubjectsGrid()
+                                else -> onSelectTab(tab)
+                            }
+                        },
+                        icon = { Icon(painterResource(tab.icon), contentDescription = null) },
+                        label = { Text(stringResource(tab.label), style = MaterialTheme.typography.labelMedium) },
+                        colors = NavigationBarItemDefaults.colors(
+                            indicatorColor = BolBuddyColors.StarGold,
+                            selectedIconColor = BolBuddyColors.NeutralInk,
+                            selectedTextColor = BolBuddyColors.NeutralInk,
+                            unselectedIconColor = BolBuddyColors.MutedText,
+                            unselectedTextColor = BolBuddyColors.MutedText,
+                        ),
+                        modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}"),
+                    )
+                }
             }
         },
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
+        val direction = LocalLayoutDirection.current
+        val bodyPadding = if (hasOwnHeader) {
+            // These pages colour the space behind the status bar themselves.
+            PaddingValues(
+                start = innerPadding.calculateStartPadding(direction),
+                end = innerPadding.calculateEndPadding(direction),
+                bottom = innerPadding.calculateBottomPadding(),
+            )
+        } else {
+            innerPadding
+        }
+        Column(modifier = Modifier.fillMaxSize().padding(bodyPadding)) {
             when (uiState.selectedTab) {
                 HomeTab.HOME -> {
-                    HomeDashboardContent(
+                    HomeContent(
                         uiState = uiState,
-                        onOpenClassPicker = { showClassPickerDialog = true },
-                        onBackToLatestClass = { onSwitchActiveClass(uiState.highestClass) },
-                        onStartDailyMix = onStartDailyMix,
-                        onOpenTablesQuest = onOpenTablesFromHome,
-                        onContinueLesson = onContinueLesson,
-                        onFixMissed = onFixMissed,
-                        onOpenSubjects = { onSelectTab(HomeTab.SUBJECTS) },
+                        reader = reader,
+                        kidSwitcher = kidSwitcher,
+                        onStartLesson = onStartLesson,
+                        onStartTable = onStartTable,
+                        onOpenTables = { onOpenTables(homeLabel) },
+                        onFixMistakes = onFixMissed,
                     )
                 }
 
-                HomeTab.SUBJECTS -> {
+                HomeTab.BOOKS -> if (!isInsideBook) {
+                    BooksContent(
+                        uiState = uiState,
+                        reader = reader,
+                        onSelectClass = onViewClass,
+                        onOpenTables = { onOpenTables(booksLabel) },
+                        onOpenBook = onOpenSubject,
+                        onAddBook = { guardWithParentLock(addBookGateLabel) { showCreateSubjectDialog = true } },
+                    )
+                } else {
                     SubjectsTabContent(
                         uiState = uiState,
-                        onOpenSubject = onOpenSubject,
                         onOpenChapter = onOpenChapter,
                         onBackToSubjectsGrid = onBackToSubjectsGrid,
                         onBackToSubjectChapters = onBackToSubjectChapters,
-                        onToggleArchive = onToggleArchive,
-                        onOpenCreateSubjectDialog = {
-                            guardWithParentLock("New Subject") { showCreateSubjectDialog = true }
-                        },
                         onOpenCreateChapterDialog = { subject ->
                             guardWithParentLock("New Chapter") { chapterDialogSubject = subject }
                         },
-                        onOpenTablesScreenFromMaths = onOpenTablesFromMaths,
+                        onOpenTablesScreenFromMaths = { onOpenTables(uiState.selectedSubject?.name ?: booksLabel) },
                         onOpenAddMaterial = { subjectId, topicId ->
                             guardWithParentLock("Add Content") {
                                 addMaterialContext = subjectId to topicId
@@ -329,6 +285,9 @@ fun HomeScreen(
                         },
                         onOpenClassPicker = { showClassPickerDialog = true },
                         onToggleParentLock = onToggleParentLock,
+                        onToggleCloudBackup = { enabled ->
+                            guardWithParentLock(backupGateLabel, alwaysAsk = true) { onToggleCloudBackup(enabled) }
+                        },
                         onToggleAutoReadMistakes = onToggleAutoReadMistakes,
                         onToggleWaitOnMistake = onToggleWaitOnMistake,
                         onToggleHaptics = onToggleHaptics,
@@ -443,5 +402,53 @@ fun HomeScreen(
                 pendingGateCallback = null
             },
         )
+    }
+}
+
+/** Top bar of the pages that are not redesigned yet: who is studying, their stars and the parent lock. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun KidTopBar(uiState: HomeUiState, kidSwitcher: @Composable () -> Unit) {
+    TopAppBar(
+        title = { kidSwitcher() },
+        actions = {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(end = 12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Star,
+                    contentDescription = null,
+                    tint = BolBuddyColors.StarGold,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = "${uiState.profile?.totalStars ?: 0}",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = BolBuddyColors.NeutralInk,
+                    modifier = Modifier.testTag("stars_value"),
+                )
+                if (uiState.preferences.parentLockEnabled) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = "Parent Lock enabled",
+                        tint = BolBuddyColors.AmberAccent,
+                        modifier = Modifier.size(18.dp).testTag("top_parent_lock_badge"),
+                    )
+                }
+            }
+        },
+    )
+}
+
+/** White clock and battery over the blue Home header, dark ones over every light page. */
+@Composable
+private fun StatusBarIcons(isLight: Boolean) {
+    val window = LocalActivity.current?.window ?: return
+    DisposableEffect(window, isLight) {
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        bars.isAppearanceLightStatusBars = !isLight
+        onDispose { bars.isAppearanceLightStatusBars = true }
     }
 }

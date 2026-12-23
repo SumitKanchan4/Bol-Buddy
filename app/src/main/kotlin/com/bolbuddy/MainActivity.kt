@@ -2,7 +2,9 @@ package com.bolbuddy
 
 import android.content.Intent
 import android.os.Bundle
+import android.graphics.Color
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -64,7 +66,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Every page is light, so the system bar icons stay dark even when the phone is in dark mode.
+        val lightBars = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = lightBars, navigationBarStyle = lightBars)
         if (savedInstanceState == null) {
             incomingShareFlow.value = ShareIntentParser.extractIncomingShare(this, intent)
         }
@@ -198,7 +202,7 @@ fun BolBuddyApp(
     ) { uris ->
         if (uris.isNotEmpty()) {
             val uriStrings = uris.map { it.toString() }
-            homeViewModel.selectTab(HomeTab.SUBJECTS)
+            homeViewModel.selectTab(HomeTab.BOOKS)
             if (appendToExistingScan && scanState.pages.isNotEmpty()) {
                 scanViewModel.appendPages(uriStrings, "GALLERY")
             } else {
@@ -276,6 +280,10 @@ fun BolBuddyApp(
         homeViewModel.openChapter(topicId)
     }
 
+    fun launchTableOrSetup(tableNumber: Int) {
+        navController.navigate(setupState.modelDirPath?.let { Routes.practice(tableNumber, it) } ?: Routes.SETUP)
+    }
+
     fun launchRandomTablesOrSetup(minTable: Int, maxTable: Int, count: Int) {
         val modelDir = setupState.modelDirPath
         if (modelDir != null) {
@@ -297,7 +305,7 @@ fun BolBuddyApp(
         val share = pendingShare ?: return@LaunchedEffect
         if (!setupState.isReady || currentRoute == null || currentRoute == Routes.SETUP) return@LaunchedEffect
 
-        homeViewModel.selectTab(HomeTab.SUBJECTS)
+        homeViewModel.selectTab(HomeTab.BOOKS)
         when (share) {
             is IncomingSharePayload.Text -> {
                 openNewPoemDraft(
@@ -352,26 +360,12 @@ fun BolBuddyApp(
                 onUpdateProfile = homeViewModel::updateProfileDetails,
                 onSwitchActiveClass = homeViewModel::switchActiveClass,
                 onPromoteClass = homeViewModel::promoteProfileClass,
-                onOpenTablesFromHome = { navController.navigate(Routes.tables("Home")) },
-                onOpenTablesFromMaths = { navController.navigate(Routes.tables("Maths")) },
-                onStartDailyMix = {
-                    val chapter = homeState.continueLessonChapter
-                    if (chapter != null) {
-                        launchTopicPractice(chapter.id)
-                    } else {
-                        launchRandomTablesOrSetup(minTable = 2, maxTable = 10, count = 8)
-                    }
-                },
-                onContinueLesson = {
-                    val chapter = homeState.continueLessonChapter
-                    if (chapter != null) {
-                        launchTopicPractice(chapter.id)
-                    } else {
-                        homeViewModel.selectTab(HomeTab.SUBJECTS)
-                    }
-                },
+                onOpenTables = { fromLabel -> navController.navigate(Routes.tables(fromLabel)) },
+                onStartLesson = ::launchTopicPractice,
+                onStartTable = ::launchTableOrSetup,
+                onViewClass = homeViewModel::viewClass,
                 onFixMissed = {
-                    val missed = homeState.latestMistakeSession
+                    val missed = homeState.sessionToFix
                     when {
                         missed?.topicId != null -> launchTopicPractice(missed.topicId!!)
                         missed?.mode == PracticeDataRepository.MODE_TABLES ||
@@ -385,7 +379,6 @@ fun BolBuddyApp(
                 onOpenChapter = homeViewModel::openChapter,
                 onBackToSubjectsGrid = homeViewModel::backToSubjectsGrid,
                 onBackToSubjectChapters = homeViewModel::backToSubjectChapters,
-                onToggleArchive = homeViewModel::toggleArchivedClasses,
                 onCreateSubject = homeViewModel::createSubject,
                 onCreateChapter = homeViewModel::createChapter,
                 onPracticeSubjectMix = { subject ->
@@ -451,10 +444,11 @@ fun BolBuddyApp(
                     when {
                         highlight.isTablesTarget -> navController.navigate(Routes.tables("Reports"))
                         highlight.topicId != null -> launchTopicPractice(highlight.topicId!!)
-                        else -> homeViewModel.selectTab(HomeTab.SUBJECTS)
+                        else -> homeViewModel.selectTab(HomeTab.BOOKS)
                     }
                 },
                 onToggleParentLock = homeViewModel::setParentLockEnabled,
+                onToggleCloudBackup = homeViewModel::setCloudBackupEnabled,
                 onToggleAutoReadMistakes = homeViewModel::setAutoReadMistakesOnFinish,
                 onToggleWaitOnMistake = homeViewModel::setWaitOnMistake,
                 onToggleHaptics = homeViewModel::setHapticsEnabled,
@@ -463,6 +457,7 @@ fun BolBuddyApp(
                 onDownloadHindiPack = homeViewModel::downloadHindiVoicePack,
                 onCancelHindiPack = homeViewModel::cancelHindiVoiceDownload,
                 onOpenLicenses = { navController.navigate(Routes.LICENSES) },
+                ttsEngine = container.ttsEngine,
             )
         }
 
@@ -475,14 +470,7 @@ fun BolBuddyApp(
                 backLabel = fromLabel,
                 masteredTables = homeState.masteredTableNumbers,
                 bestAccuracyPercent = homeState.tablesBestAccuracyPercent,
-                onSelectOrderTable = { tableNumber ->
-                    val modelDir = setupState.modelDirPath
-                    if (modelDir != null) {
-                        navController.navigate(Routes.practice(tableNumber, modelDir))
-                    } else {
-                        navController.navigate(Routes.SETUP)
-                    }
-                },
+                onSelectOrderTable = ::launchTableOrSetup,
                 onStartDodgingQuiz = { minTable, maxTable, count ->
                     launchRandomTablesOrSetup(minTable, maxTable, count)
                 },
@@ -722,14 +710,14 @@ fun BolBuddyApp(
                 onSave = {
                     reviewViewModel.savePoem {
                         scanViewModel.clearSession()
-                        homeViewModel.selectTab(HomeTab.SUBJECTS)
+                        homeViewModel.selectTab(HomeTab.BOOKS)
                         navController.popBackStack(Routes.HOME, inclusive = false)
                     }
                 },
                 onSaveAndPractice = {
                     reviewViewModel.savePoem { savedId ->
                         scanViewModel.clearSession()
-                        homeViewModel.selectTab(HomeTab.SUBJECTS)
+                        homeViewModel.selectTab(HomeTab.BOOKS)
                         navController.navigate(Routes.poemPractice(savedId)) {
                             popUpTo(Routes.HOME) { inclusive = false }
                         }
@@ -737,7 +725,7 @@ fun BolBuddyApp(
                 },
                 onBack = { navController.popBackStack() },
                 onSwitchToStudyImport = {
-                    homeViewModel.selectTab(HomeTab.SUBJECTS)
+                    homeViewModel.selectTab(HomeTab.BOOKS)
                     openStudyDraft(
                         rawText = reviewState.bodyText,
                         languageTag = reviewState.languageTag,
@@ -807,14 +795,14 @@ fun BolBuddyApp(
                 onSave = {
                     studyReviewViewModel.saveQuestions {
                         scanViewModel.clearSession()
-                        homeViewModel.selectTab(HomeTab.SUBJECTS)
+                        homeViewModel.selectTab(HomeTab.BOOKS)
                         navController.popBackStack(Routes.HOME, inclusive = false)
                     }
                 },
                 onSaveAndPractice = {
                     studyReviewViewModel.saveQuestions { savedTopicId ->
                         scanViewModel.clearSession()
-                        homeViewModel.selectTab(HomeTab.SUBJECTS)
+                        homeViewModel.selectTab(HomeTab.BOOKS)
                         navController.navigate(Routes.studyQuiz(savedTopicId, null)) {
                             popUpTo(Routes.HOME) { inclusive = false }
                         }
@@ -877,7 +865,7 @@ fun BolBuddyApp(
                 onRetryMissedOnly = studyQuizViewModel::retryMissedOnly,
                 onPracticeAgain = studyQuizViewModel::practiceAgain,
                 onBackHome = {
-                    homeViewModel.selectTab(HomeTab.SUBJECTS)
+                    homeViewModel.selectTab(HomeTab.BOOKS)
                     navController.popBackStack(Routes.HOME, inclusive = false)
                 },
                 ttsEngine = container.ttsEngine,
@@ -920,7 +908,7 @@ fun BolBuddyApp(
                 onFinish = poemViewModel::finishSession,
                 onPracticeAgain = poemViewModel::resetAndRestart,
                 onBackHome = {
-                    homeViewModel.selectTab(HomeTab.SUBJECTS)
+                    homeViewModel.selectTab(HomeTab.BOOKS)
                     navController.popBackStack(Routes.HOME, inclusive = false)
                 },
                 ttsEngine = container.ttsEngine,

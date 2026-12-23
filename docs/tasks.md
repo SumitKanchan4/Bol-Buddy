@@ -58,5 +58,23 @@ Task tracker following [implementation.md](implementation.md), [decisions.md](de
 
 ---
 
+## Phase 5: Notebook UI from the Agreed Prototype ([ADR-017](decisions.md))
+One branch per group of screens. The Phase 4 screens stay in use until replaced.
+* [x] **Home and Books (`feat/notebook-home-books`):** target Android 16 (API 36); theme, fonts, notebook covers, slate, Mithu and page reading as shared parts in `ui/components`; Home pile (two most neglected chapters and the next table), class menu for past classes, KG to Class 12; chapter counts, mastered tables and open mistakes counted in SQL
+* [x] **Backup switch ([ADR-018](decisions.md)):** the parent turns it on in `Settings`; only content, progress and settings are copied; restore checked on the emulator by removing and reinstalling the app
+* [ ] Backup and restore with a real Google account on two phones
+* [ ] Before release: name the Google backup in the Play Data safety form, and check what ML Kit itself reports to Google
+* [ ] Live check of Home and Books on the Pixel 7a and on a low-cost phone
+* [ ] Subject, Chapter and Tables pages
+* [ ] Practice pages: Q&A, Blanks, Word Meanings, Dictation, Poem, Result
+* [ ] Plan (timetable): replaces the `Settings` tab and decides what "today" means on Home
+* [ ] Reports down to a single item
+* [ ] "Who is studying?" and "For parents" pages (add the backup switch to the prototype first)
+* [ ] Mithu's voice with Kokoro ([ADR-016](decisions.md))
+* [ ] `Book` level and removal of values stored twice, with a migration
+* [ ] Scanning handwritten notes
+
+---
+
 ## Backlog (Future Enhancements)
 * [ ] **Parent-Scheduled Practice Quests:** Allow parents to schedule recurring or dated practice assignments per child/class (e.g., specific Tables, Poems, or Study Chapters), surface pending items on the child's Practice Home, and show completion status (`Completed` / `Pending` / `Missed`) in parent Progress Reports.

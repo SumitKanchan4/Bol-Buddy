@@ -566,7 +566,8 @@ private fun PageStripRow(
                     selected = isSelected,
                     onClick = { onSelectPage(idx) },
                     label = { Text("P${idx + 1} $statusSuffix") },
-                    trailingIcon = if (pages.size > 1) {
+                    // Only on the open page: the small cross fills half the tab, so opening a page could delete it.
+                    trailingIcon = if (pages.size > 1 && isSelected) {
                         {
                             Icon(
                                 imageVector = Icons.Rounded.Close,

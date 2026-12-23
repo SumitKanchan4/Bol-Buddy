@@ -106,7 +106,6 @@ data class ProgressReportSnapshot(
 object ProgressReportEngine {
 
     private const val ONE_DAY_MS = 86_400_000L
-    private const val GOOD_MASTERY_THRESHOLD = 80
 
     fun buildReport(
         sessions: List<ReportSessionRecord>,
@@ -400,13 +399,13 @@ object ProgressReportEngine {
         if (worstDecliningChapter != null) return worstDecliningChapter
 
         val weakestChapter = chapterDeltas
-            .filter { it.currentPercent < GOOD_MASTERY_THRESHOLD }
+            .filter { it.currentPercent < ACCURACY_GREEN_THRESHOLD }
             .minByOrNull { it.currentPercent }
         if (weakestChapter != null) return weakestChapter
 
         // Fallback to any declining or low-scoring subject (including Maths Tables)
         val subjects = buildSubjectDeltas(currentWindow, previousWindow, activeClassSubjects)
-        val weakSubject = subjects.firstOrNull { it.deltaPercent < 0 || it.currentPercent < GOOD_MASTERY_THRESHOLD }
+        val weakSubject = subjects.firstOrNull { it.deltaPercent < 0 || it.currentPercent < ACCURACY_GREEN_THRESHOLD }
             ?: return null
 
         val detail = if (!weakSubject.isBaselineOnly && weakSubject.deltaPercent < 0) {

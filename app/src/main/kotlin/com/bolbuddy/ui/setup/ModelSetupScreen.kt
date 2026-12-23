@@ -74,7 +74,7 @@ fun ModelSetupScreen(
             val sizeMb = pack?.let { (it.sizeBytes / (1024f * 1024f)).toInt().coerceAtLeast(1) }
             val sizeLabel = if (sizeMb != null) "~$sizeMb MB" else "offline voice model"
             Text(
-                text = "One-time Wi-Fi download ($sizeLabel) from GitHub Releases. Everything stays 100% private and offline on your phone afterward.",
+                text = "One-time Wi-Fi download ($sizeLabel) from GitHub Releases. After this, BolBuddy listens without the internet.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = BolBuddyColors.MutedText,
                 textAlign = TextAlign.Center,

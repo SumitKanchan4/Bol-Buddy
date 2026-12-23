@@ -16,9 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,7 +33,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -51,9 +47,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.bolbuddy.R
 import com.bolbuddy.core.data.PoemItemEntity
 import com.bolbuddy.core.data.SubjectEntity
 import com.bolbuddy.core.data.TopicEntity
@@ -62,19 +60,15 @@ import com.bolbuddy.core.domain.StudyQuestionType
 import com.bolbuddy.ui.theme.BolBuddyColors
 
 /**
- * Student-first `Subjects` tab implementing clean Subject tiles (no `(EN)`/`(HI)` clutter),
- * a Maths top card linking to the dedicated Tables screen, actionable Within-Subject cards,
- * and unified Chapter Assets (Poems + Q&A + Blanks + Word Meanings + Add).
+ * Inside one book: the subject page, with a Maths card linking to the Tables screen, and the chapter page
+ * (Poems + Q&A + Blanks + Word Meanings + Add). The shelf itself is [BooksContent].
  */
 @Composable
 internal fun SubjectsTabContent(
     uiState: HomeUiState,
-    onOpenSubject: (Long) -> Unit,
     onOpenChapter: (Long) -> Unit,
     onBackToSubjectsGrid: () -> Unit,
     onBackToSubjectChapters: () -> Unit,
-    onToggleArchive: () -> Unit,
-    onOpenCreateSubjectDialog: () -> Unit,
     onOpenCreateChapterDialog: (SubjectEntity) -> Unit,
     onOpenTablesScreenFromMaths: () -> Unit,
     onOpenAddMaterial: (subjectId: Long?, topicId: Long?) -> Unit,
@@ -130,172 +124,6 @@ internal fun SubjectsTabContent(
         }
         SubjectsDrillLevel.SUBJECTS_GRID -> Unit
     }
-
-    SubjectsRootGridContent(
-        uiState = uiState,
-        onOpenSubject = onOpenSubject,
-        onToggleArchive = onToggleArchive,
-        onOpenCreateSubjectDialog = onOpenCreateSubjectDialog,
-    )
-}
-
-@Composable
-private fun SubjectsRootGridContent(
-    uiState: HomeUiState,
-    onOpenSubject: (Long) -> Unit,
-    onToggleArchive: () -> Unit,
-    onOpenCreateSubjectDialog: () -> Unit,
-) {
-    val visibleSubjects = if (uiState.showArchivedClasses) {
-        uiState.archivedClassSubjects
-    } else {
-        uiState.activeClassSubjects
-    }
-    val archivedCount = uiState.archivedClassLabels.size
-
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        item(span = { GridItemSpan(2) }) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = BolBuddyColors.CardSurface),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${uiState.profile?.name ?: "Learner"}'s Workbook",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = BolBuddyColors.MutedText,
-                        )
-                        Text(
-                            text = if (uiState.showArchivedClasses) {
-                                "Other Classes"
-                            } else {
-                                "${uiState.activeClass} Subjects"
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (archivedCount > 0) {
-                            OutlinedButton(
-                                onClick = onToggleArchive,
-                                modifier = Modifier.testTag("subjects_archive_toggle_btn"),
-                            ) {
-                                Text(if (uiState.showArchivedClasses) "Back" else "Archive ($archivedCount)")
-                            }
-                        }
-                        if (!uiState.showArchivedClasses) {
-                            Button(
-                                onClick = onOpenCreateSubjectDialog,
-                                modifier = Modifier.testTag("add_subject_btn"),
-                            ) {
-                                Text("+ Subject")
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        items(visibleSubjects, key = { it.id }) { subject ->
-            val style = subjectVisualStyle(subject.name)
-            val chapterCount = uiState.chapters.count { it.subjectId == subject.id }
-            val isMaths = ClassCatalog.isMathsSubject(subject.name)
-            val mastery = computeSubjectAccuracyPercent(subject, uiState.recentSessions)
-            val mediumLabel = optionalSubjectMediumLabel(subject)
-
-            Surface(
-                onClick = { onOpenSubject(subject.id) },
-                shape = RoundedCornerShape(20.dp),
-                color = style.containerColor,
-                border = BorderStroke(1.dp, style.borderColor),
-                modifier = Modifier.fillMaxWidth().testTag("subject_card_${subject.id}"),
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Surface(
-                            color = BolBuddyColors.CardSurface,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, style.borderColor),
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.size(38.dp),
-                            ) {
-                                Text(
-                                    text = style.iconText,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                        if (mastery != null) {
-                            val (pillBg, pillInk) = masteryPillColors(mastery)
-                            Surface(color = pillBg, shape = RoundedCornerShape(999.dp)) {
-                                Text(
-                                    text = "$mastery%",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = pillInk,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = subject.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = BolBuddyColors.NeutralInk,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        val subtitle = when {
-                            isMaths -> "Tables 2–20 + $chapterCount Ch"
-                            uiState.showArchivedClasses -> "${subject.classLabel} · $chapterCount Chapters"
-                            mediumLabel != null -> "$chapterCount Chapters · $mediumLabel"
-                            else -> "$chapterCount Chapters"
-                        }
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = BolBuddyColors.MutedText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    LinearProgressIndicator(
-                        progress = { ((mastery ?: 0) / 100f).coerceIn(0f, 1f) },
-                        color = style.accentColor,
-                        trackColor = BolBuddyColors.CardSurface,
-                        modifier = Modifier.fillMaxWidth().height(6.dp),
-                    )
-                }
-            }
-        }
-    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -341,7 +169,7 @@ private fun WithinSubjectWorkbookContent(
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Subjects")
+                    Text(stringResource(R.string.tab_books))
                 }
                 OutlinedButton(
                     onClick = onOpenCreateChapterDialog,

@@ -38,6 +38,7 @@ class DataSmokeTest {
         assertFalse(initial.debugTranscriptEnabled)
         assertFalse(initial.noisyRoomFilterEnabled)
         assertFalse(initial.parentLockEnabled)
+        assertFalse(initial.cloudBackupEnabled)
         assertFalse(initial.autoReadMistakesOnFinish)
         assertNull(initial.activeProfileId)
 
@@ -46,6 +47,7 @@ class DataSmokeTest {
         prefs.setDebugTranscriptEnabled(true)
         prefs.setNoisyRoomFilterEnabled(true)
         prefs.setParentLockEnabled(true)
+        prefs.setCloudBackupEnabled(true)
         prefs.setAutoReadMistakesOnFinish(true)
         prefs.setActiveProfileId(42L)
 
@@ -55,6 +57,7 @@ class DataSmokeTest {
         assertTrue(updated.debugTranscriptEnabled)
         assertTrue(updated.noisyRoomFilterEnabled)
         assertTrue(updated.parentLockEnabled)
+        assertTrue(updated.cloudBackupEnabled)
         assertTrue(updated.autoReadMistakesOnFinish)
         assertEquals(42L, updated.activeProfileId)
     }

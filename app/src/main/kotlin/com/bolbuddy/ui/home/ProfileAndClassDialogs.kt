@@ -2,6 +2,7 @@ package com.bolbuddy.ui.home
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -9,10 +10,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.EditNote
@@ -39,10 +45,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.bolbuddy.R
 import com.bolbuddy.core.data.KidProfileEntity
 import com.bolbuddy.core.domain.ClassCatalog
 import com.bolbuddy.core.domain.KidAvatarStyle
@@ -53,8 +64,56 @@ import com.bolbuddy.ui.theme.BolBuddyColors
 /**
  * Top bar Profile Switcher dropdown displaying ONLY the learner's avatar + name on the trigger pill.
  */
+/** The child's name and class. Tapping it changes the child. */
 @Composable
-internal fun ProfileSwitcherDropdown(
+internal fun KidSwitcher(
+    profiles: List<KidProfileEntity>,
+    activeProfile: KidProfileEntity?,
+    onSelectProfile: (Long) -> Unit,
+    onAddNewProfile: () -> Unit,
+) {
+    var isOpen by remember { mutableStateOf(false) }
+    Box {
+        Surface(
+            onClick = { isOpen = true },
+            shape = CircleShape,
+            color = BolBuddyColors.DeepBlue,
+            contentColor = Color.White,
+            modifier = Modifier.testTag("profile_dropdown_button"),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp),
+            ) {
+                Text(
+                    text = activeProfile?.let { stringResource(R.string.kid_and_class, it.name, it.activeClass) }
+                        ?: stringResource(R.string.kid_default_name),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Icon(
+                    painter = painterResource(R.drawable.ic_down),
+                    contentDescription = stringResource(R.string.kid_switch),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        ProfileSwitcherDropdown(
+            expanded = isOpen,
+            profiles = profiles,
+            activeProfileId = activeProfile?.id,
+            onDismiss = { isOpen = false },
+            onSelectProfile = onSelectProfile,
+            onAddNewProfile = onAddNewProfile,
+        )
+    }
+}
+
+@Composable
+private fun ProfileSwitcherDropdown(
     expanded: Boolean,
     profiles: List<KidProfileEntity>,
     activeProfileId: Long?,
@@ -82,7 +141,7 @@ internal fun ProfileSwitcherDropdown(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = if (isCurrent) "Active" else prof.activeClass,
+                            text = if (isCurrent) stringResource(R.string.kid_active) else prof.activeClass,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isCurrent) BolBuddyColors.PrimaryBlue else BolBuddyColors.MutedText,
                         )
@@ -98,7 +157,7 @@ internal fun ProfileSwitcherDropdown(
         DropdownMenuItem(
             text = {
                 Text(
-                    text = "+ Add Kid Profile",
+                    text = stringResource(R.string.kid_add),
                     color = BolBuddyColors.PrimaryBlue,
                     fontWeight = FontWeight.Bold,
                 )
@@ -138,7 +197,10 @@ internal fun KidProfileEditorDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (isEditing) "Edit Kid Profile" else "Add Kid Profile") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            ) {
                 Text("Avatar Style", style = MaterialTheme.typography.labelLarge)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -174,7 +236,7 @@ internal fun KidProfileEditorDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        ClassCatalog.ALL_CLASSES.take(6).forEach { cls ->
+                        ClassCatalog.ALL_CLASSES.forEach { cls ->
                             FilterChip(
                                 selected = selectedClass == cls,
                                 onClick = { selectedClass = cls },
@@ -303,7 +365,7 @@ internal fun ClassPickerDialog(
 }
 
 /**
- * Grown-up multiplication check shown when `Parent Lock` is enabled.
+ * Grown-up multiplication check, shown when `Parent Lock` is on and before every choice only a parent may make.
  */
 @Composable
 internal fun ParentLockDialog(

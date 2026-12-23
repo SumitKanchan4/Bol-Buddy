@@ -31,6 +31,7 @@ class BolBuddyDatabaseTest {
 
     private lateinit var db: BolBuddyDatabase
     private lateinit var repository: PracticeDataRepository
+    private var nowMs = 1_700_000_000_000L
 
     @Before
     fun setUp() {
@@ -38,7 +39,7 @@ class BolBuddyDatabaseTest {
         db = Room.inMemoryDatabaseBuilder(context, BolBuddyDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        repository = PracticeDataRepository(db, clockMs = { 1_700_000_000_000L })
+        repository = PracticeDataRepository(db, clockMs = { nowMs++ })
     }
 
     @After
@@ -96,6 +97,110 @@ class BolBuddyDatabaseTest {
         assertEquals(1, loggedMistakes.size)
         assertEquals("5 × 3 = 15", loggedMistakes.single().expectedText)
         assertEquals("5 × 3 = 16", loggedMistakes.single().heardText)
+    }
+
+    @Test
+    fun shelfCountsOnlyTheAskedClassAndKidAndKnowsLearntChapters() = runTest {
+        val aarav = repository.createProfile(name = "Aarav", initialClass = "Class 4")
+        val meera = repository.createProfile(name = "Meera", initialClass = "Class 4")
+        val english = repository.ensureSubjectForClass(aarav.id, "Class 4", "English", "en")
+        val learnt = repository.ensureChapter(english.id, "The Kind Potter")
+        val weak = repository.ensureChapter(english.id, "The Banyan Tree")
+        repository.ensureChapter(english.id, "Not started")
+        val oldEnglish = repository.ensureSubjectForClass(aarav.id, "Class 3", "English", "en")
+        repository.ensureChapter(oldEnglish.id, "Old chapter")
+        practise(aarav.id, learnt.id, percent = 40)
+        practise(aarav.id, learnt.id, percent = 80)
+        practise(aarav.id, weak.id, percent = 79)
+
+        val shelf = repository.observeBooks(aarav.id, "Class 4").first().associateBy { it.subject.name }
+        assertEquals(setOf("Maths", "English", "Hindi"), shelf.keys)
+        assertEquals(3, shelf.getValue("English").chapterCount)
+        assertEquals(1, shelf.getValue("English").learntChapterCount)
+        assertEquals(0, shelf.getValue("Maths").chapterCount)
+        assertEquals(1, repository.observeBooks(aarav.id, "Class 3").first().sumOf { it.chapterCount })
+        assertEquals(0, repository.observeBooks(meera.id, "Class 4").first().sumOf { it.chapterCount })
+        assertTrue(repository.observeBooks(aarav.id, "Class 9").first().isEmpty())
+    }
+
+    @Test
+    fun nextLessonsSkipEmptyChaptersAndPutTheMostNeglectedFirst() = runTest {
+        val kid = repository.createProfile(name = "Aarav", initialClass = "Class 4")
+        val english = repository.ensureSubjectForClass(kid.id, "Class 4", "English", "en")
+        val older = repository.ensureChapter(english.id, "Practised long ago")
+        val recent = repository.ensureChapter(english.id, "Practised just now")
+        val poemOnly = repository.ensureChapter(english.id, "Only a poem")
+        repository.ensureChapter(english.id, "Nothing inside")
+        addQuestions(kid.id, older.id, StudyQuestionType.QA, StudyQuestionType.QA)
+        addQuestions(kid.id, recent.id, StudyQuestionType.QA, StudyQuestionType.WORD_MEANING)
+        repository.savePoem(kid.id, null, "Rain", "Rain on the green grass", "en", "MANUAL", poemOnly.id)
+        practise(kid.id, older.id, percent = 55)
+        practise(kid.id, recent.id, percent = 90)
+
+        val lessons = repository.observeNextLessons(kid.id, "Class 4", limit = 5).first()
+        assertEquals(listOf(poemOnly.id, older.id, recent.id), lessons.map { it.topicId })
+        assertEquals(listOf(0, 2, 2), lessons.map { it.questionCount })
+        assertEquals(listOf(null, "QA", null), lessons.map { it.onlyQuestionType })
+        assertEquals(listOf(null, 55, 90), lessons.map { it.lastAccuracyPercent })
+        assertEquals(1, repository.observeNextLessons(kid.id, "Class 4", limit = 1).first().size)
+        assertTrue(repository.observeNextLessons(kid.id, "Class 3", limit = 5).first().isEmpty())
+    }
+
+    @Test
+    fun masteredTablesNeverExpireAndFixedMistakesStopShowing() = runTest {
+        val kid = repository.createProfile(name = "Aarav", initialClass = "Class 4")
+        assertNull(repository.observeSessionToFix(kid.id).first())
+        sayTable(kid.id, table = 7, mistakes = 0)
+        sayTable(kid.id, table = 8, mistakes = 2)
+        repeat(210) { sayTable(kid.id, table = 9, mistakes = 1) }
+
+        assertEquals(setOf(7), repository.observeMasteredTables(kid.id).first())
+        assertEquals("Table of 9", repository.observeSessionToFix(kid.id).first()?.targetLabel)
+        sayTable(kid.id, table = 9, mistakes = 0)
+        assertEquals("Table of 8", repository.observeSessionToFix(kid.id).first()?.targetLabel)
+        sayTable(kid.id, table = 8, mistakes = 0)
+        assertNull(repository.observeSessionToFix(kid.id).first())
+        assertEquals(setOf(7, 8, 9), repository.observeMasteredTables(kid.id).first())
+    }
+
+    private suspend fun sayTable(kidId: Long, table: Int, mistakes: Int) {
+        repository.saveTableSummary(
+            kidId,
+            TableSessionSummary(
+                tableNumber = table,
+                totalSteps = 10,
+                stepsCompletedCount = 10,
+                redCount = mistakes,
+                mistakes = emptyList(),
+                starsEarned = 1,
+            ),
+        )
+    }
+
+    private suspend fun practise(kidId: Long, topicId: Long, percent: Int) {
+        db.practiceSessionDao().insertSession(
+            PracticeSessionEntity(
+                profileId = kidId,
+                topicId = topicId,
+                mode = PracticeDataRepository.MODE_STUDY_QA,
+                targetLabel = "Chapter",
+                redCount = if (percent == 100) 0 else 1,
+                starsEarned = 1,
+                isCleanRun = percent == 100,
+                completedAtEpochMs = nowMs++,
+                accuracyPercent = percent,
+            ),
+        )
+    }
+
+    private suspend fun addQuestions(kidId: Long, topicId: Long, vararg types: StudyQuestionType) {
+        repository.saveStudyQuestions(
+            profileId = kidId,
+            topicId = topicId,
+            drafts = types.mapIndexed { index, type -> StudyQuestionDraft("Question $index", "Answer $index", type) },
+            defaultLanguageTag = "en",
+            sourceType = "MANUAL",
+        )
     }
 
     @Test

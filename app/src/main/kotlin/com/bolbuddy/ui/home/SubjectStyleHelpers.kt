@@ -1,56 +1,56 @@
 package com.bolbuddy.ui.home
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.stringResource
+import com.bolbuddy.R
+import com.bolbuddy.core.data.PracticeDataRepository
 import com.bolbuddy.core.data.PracticeSessionEntity
 import com.bolbuddy.core.data.SubjectEntity
 import com.bolbuddy.core.data.TopicEntity
 import com.bolbuddy.core.domain.ClassCatalog
 import com.bolbuddy.core.domain.PoemTextNormalizer
+import com.bolbuddy.ui.components.NotebookRuling
 import com.bolbuddy.ui.theme.BolBuddyColors
 import kotlin.math.roundToInt
 
+/** Look of one subject: its emoji, and the colour and ruling of its notebook cover. */
 internal data class SubjectVisualStyle(
     val iconText: String,
-    val containerColor: Color,
-    val borderColor: Color,
-    val accentColor: Color,
-)
+    val cover: Color,
+    val ruling: NotebookRuling,
+) {
+    /** Pale tint of the cover, for cards on the pages that are not redesigned yet. */
+    val containerColor: Color get() = lerp(BolBuddyColors.CardSurface, cover, 0.10f)
+    val borderColor: Color get() = lerp(BolBuddyColors.CardSurface, cover, 0.35f)
+}
 
 internal fun subjectVisualStyle(subjectName: String): SubjectVisualStyle {
     val clean = subjectName.trim().lowercase()
     return when {
-        ClassCatalog.isMathsSubject(clean) -> SubjectVisualStyle(
-            iconText = "\uD83D\uDCD0",
-            containerColor = Color(0xFFEEF2FF),
-            borderColor = Color(0xFFC7D2FE),
-            accentColor = Color(0xFF4338CA),
-        )
-        clean == "english" -> SubjectVisualStyle(
-            iconText = "\uD83D\uDCD6",
-            containerColor = Color(0xFFE0F2FE),
-            borderColor = Color(0xFFBAE6FD),
-            accentColor = Color(0xFF0369A1),
-        )
-        clean == "hindi" -> SubjectVisualStyle(
-            iconText = "\u0905",
-            containerColor = Color(0xFFFEF3C7),
-            borderColor = Color(0xFFFDE68A),
-            accentColor = Color(0xFFB45309),
-        )
-        clean.contains("sci") || clean == "evs" -> SubjectVisualStyle(
-            iconText = "\uD83C\uDF3F",
-            containerColor = Color(0xFFDCFCE7),
-            borderColor = Color(0xFFBBF7D0),
-            accentColor = Color(0xFF15803D),
-        )
-        else -> SubjectVisualStyle(
-            iconText = "\uD83C\uDF0D",
-            containerColor = Color(0xFFF3E8FF),
-            borderColor = Color(0xFFE9D5FF),
-            accentColor = Color(0xFF7E22CE),
-        )
+        ClassCatalog.isMathsSubject(clean) ->
+            SubjectVisualStyle("\uD83D\uDCD0", BolBuddyColors.CoverMaths, NotebookRuling.SQUARES)
+        clean == "english" ->
+            SubjectVisualStyle("\uD83D\uDCD6", BolBuddyColors.CoverEnglish, NotebookRuling.FOUR_LINES)
+        clean == "hindi" ->
+            SubjectVisualStyle("\u0905", BolBuddyColors.CoverHindi, NotebookRuling.SINGLE_LINES)
+        // "Social Science" is not a science book.
+        clean == "evs" || (clean.contains("sci") && !clean.contains("social")) ->
+            SubjectVisualStyle("\uD83C\uDF3F", BolBuddyColors.CoverScience, NotebookRuling.DOTS)
+        else ->
+            SubjectVisualStyle("\uD83C\uDF0D", BolBuddyColors.CoverOther, NotebookRuling.DIAGONAL)
     }
 }
+
+/** The subject as printed on the book itself: a Hindi book says it in Hindi. */
+@Composable
+internal fun subjectTitle(subjectName: String): String =
+    if (subjectName.equals(PracticeDataRepository.SUBJECT_HINDI, ignoreCase = true)) {
+        stringResource(R.string.subject_hindi)
+    } else {
+        subjectName
+    }
 
 /**
  * Returns a clean optional language subtitle ONLY for non-Hindi/non-English subjects configured
