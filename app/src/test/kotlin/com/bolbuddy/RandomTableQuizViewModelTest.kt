@@ -352,6 +352,119 @@ class RandomTableQuizViewModelTest {
         assertEquals(100, vm.uiState.value.session.summary?.accuracyPercent)
     }
 
+    @Test
+    fun `active SpeechActivity prevents premature cutoff when child speaks late on a turn`() = runTest {
+        val asr = FakeQuizAsrEngine()
+        val tts = FakeQuizTtsEngine()
+        asr.bindTts(tts)
+        val store = FakeQuizHistoryStore()
+        val questions = listOf(RandomTableQuestion(index = 0, tableNumber = 7, multiplier = 6))
+
+        val vm = RandomTableQuizViewModel(
+            minTable = 7,
+            maxTable = 7,
+            questionCount = 1,
+            waitOnMistake = false,
+            profileId = 1L,
+            modelDirPath = "/tmp/en",
+            asrEngine = asr,
+            ttsEngine = tts,
+            dataRepository = store,
+            initialQuestions = questions,
+            correctFeedbackDelayMs = 50L,
+            wrongFeedbackDelayMs = 50L,
+            postTtsCooldownMs = 0L,
+            postSpeechSilenceMs = 500L,
+            noSpeechTimeoutMs = 1_000L,
+        )
+
+        vm.startOrResumeQuiz()
+        runCurrent()
+        advanceTimeBy(900L)
+        asr.emit(AsrEvent.SpeechActivity)
+        runCurrent()
+        advanceTimeBy(800L) // Past initial 1000ms timeout
+        runCurrent()
+        assertEquals(OralQuizTurnPhase.LISTENING, vm.uiState.value.turnPhase)
+        assertEquals(0, vm.uiState.value.session.redFlashCount)
+
+        asr.emit(AsrEvent.FinalText("42"))
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.session.isFinished)
+        assertEquals(1, vm.uiState.value.session.correctCount)
+        assertEquals(0, vm.uiState.value.session.redFlashCount)
+    }
+
+    @Test
+    fun `sustains 6 consecutive turns and auto-recovers from transient asr error on turn 4`() = runTest {
+        val asr = FakeQuizAsrEngine()
+        val tts = FakeQuizTtsEngine()
+        asr.bindTts(tts)
+        val store = FakeQuizHistoryStore()
+        val questions = listOf(
+            RandomTableQuestion(index = 0, tableNumber = 2, multiplier = 2),
+            RandomTableQuestion(index = 1, tableNumber = 3, multiplier = 3),
+            RandomTableQuestion(index = 2, tableNumber = 4, multiplier = 4),
+            RandomTableQuestion(index = 3, tableNumber = 5, multiplier = 5),
+            RandomTableQuestion(index = 4, tableNumber = 6, multiplier = 6),
+            RandomTableQuestion(index = 5, tableNumber = 7, multiplier = 7),
+        )
+
+        val vm = RandomTableQuizViewModel(
+            minTable = 2,
+            maxTable = 7,
+            questionCount = 6,
+            waitOnMistake = false,
+            profileId = 1L,
+            modelDirPath = "/tmp/en",
+            asrEngine = asr,
+            ttsEngine = tts,
+            dataRepository = store,
+            initialQuestions = questions,
+            correctFeedbackDelayMs = 50L,
+            wrongFeedbackDelayMs = 50L,
+            postTtsCooldownMs = 0L,
+            postSpeechSilenceMs = 500L,
+            noSpeechTimeoutMs = 3_000L,
+        )
+
+        vm.startOrResumeQuiz()
+        runCurrent()
+
+        listOf("4", "9", "16").forEach { answer ->
+            assertEquals(OralQuizTurnPhase.LISTENING, vm.uiState.value.turnPhase)
+            asr.emit(AsrEvent.FinalText(answer))
+            runCurrent()
+            advanceTimeBy(60L)
+            runCurrent()
+        }
+
+        // Turn 4: simulate transient AudioRecord error mid-session and ensure mic restarts automatically
+        assertEquals("5 × 5 = ?", vm.uiState.value.displayedQuestion?.displayPrompt)
+        assertEquals(OralQuizTurnPhase.LISTENING, vm.uiState.value.turnPhase)
+        asr.emit(AsrEvent.Error("transient AudioRecord error"))
+        runCurrent()
+        advanceTimeBy(250L)
+        runCurrent()
+        assertEquals(OralQuizTurnPhase.LISTENING, vm.uiState.value.turnPhase)
+        assertTrue(asr.isListening)
+        assertEquals(null, vm.uiState.value.asrError)
+
+        listOf("25", "36", "49").forEach { answer ->
+            assertEquals(OralQuizTurnPhase.LISTENING, vm.uiState.value.turnPhase)
+            asr.emit(AsrEvent.FinalText(answer))
+            runCurrent()
+            advanceTimeBy(60L)
+            runCurrent()
+        }
+
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.session.isFinished)
+        assertEquals(6, vm.uiState.value.session.correctCount)
+        assertEquals(0, vm.uiState.value.session.redFlashCount)
+        assertEquals(100, vm.uiState.value.session.summary?.accuracyPercent)
+    }
+
     private class FakeQuizAsrEngine : AsrEngine {
         private val flow = MutableSharedFlow<AsrEvent>(extraBufferCapacity = 32)
         override val events: Flow<AsrEvent> = flow

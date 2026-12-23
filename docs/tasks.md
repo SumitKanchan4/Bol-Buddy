@@ -44,12 +44,19 @@ Task tracker following [implementation.md](implementation.md), [decisions.md](de
 
 ## Phase 3: Spoken Quiz Prompts, Random Tables & Bilingual Q&A (`feat/phase3-tts-qa` → `feat/phase3-qa`)
 * [x] **Slice 3A:** Implement pluggable `AndroidOfflineTtsEngine` (`en-IN` / `hi-IN`, preferring local `QUALITY_HIGH` voices) behind `TtsEngine`, build Random Table Questions (`2–20` single shuffled or range, hands-free TTS→ASR turn-taking, Wait-on-Mistake, `Retry Missed Only`) + unit/device tests, verify on Pixel 7a, and squash-merge to `master`
-* [ ] **Slice 3B:** Add Room `MIGRATION_2_3` (`SubjectEntity.languageTag`, `StudyQuestionEntity` under `Profile → Subject → Chapter → Type`, and `PracticeSessionEntity` accuracy/subject metrics) + multi-page OCR/text parsers & editors for Q&A, Fill-in-the-Blanks, and Word Meanings + word-by-word `%` live 3-color grading (`>=80%` Green, `50–79%` Amber, `<50%` Red)
-* [ ] Complete Slice 3B test suite, verify on Pixel 7a, confirm & squash-merge `feat/phase3-qa` to `master`
+* [x] **Slice 3B:** Add Room `MIGRATION_2_3` (`SubjectEntity.languageTag`, `StudyQuestionEntity` under `Profile → Subject → Chapter → Type`, and `PracticeSessionEntity` accuracy/subject metrics) + multi-page OCR/text parsers & editors for Q&A, Fill-in-the-Blanks, and Word Meanings + word-by-word `%` live 3-color grading (`>=80%` Green, `50–79%` Amber, `<50%` Red)
+* [x] Squash-merge Slice 3B to `master` together with Phase 4 (live Pixel 7a check tracked under Phase 4)
 
 ---
 
 ## Phase 4: UX Rebuild, Progress Reports & Spoken Mistake Review (`feat/phase4-ux-reports`)
-* [ ] Rebuild child/parent UX flows based on live testing feedback and add voice comparison / optional commercial-safe neural TTS spike (`Supertone Supertonic` `OpenRAIL-M` evaluation)
-* [ ] Implement Daily / 7-day / Subject / Chapter Progress Reports powered by `PracticeSessionEntity` metrics
-* [ ] Add Finish-screen Spoken Mistake Feedback (`TtsEngine` readout) + Play Store Families compliance & release ProGuard verification
+* [x] Rebuild child/parent UX across 4 tabs (`Home`, `Subjects`, `Reports`, `Settings`), privacy-safe multi-kid profiles (`Avatar Style`, `Active/Highest Class`, no `Sex`), dedicated `Tables` screen (`2–5`..`16–20` bands + stepper), `Room` `MIGRATION_3_4`, `Parent Lock`, Collectible Stickers, and offline Voice Dictate (`Q -> A`)
+* [x] Implement `7D` / `30D` / `All` Current vs Historical Change Progress Reports (`ProgressReportEngine` + Compose `Canvas` trend chart) powered by `PracticeSessionEntity`
+* [x] Add Finish-screen Spoken Mistake Review (`MistakeSpeechFormatter` + `TtsEngine` playback & `Auto-Read` toggle) + Play Store Families compliance & release R8/ProGuard verification (`:app:assembleRelease`)
+* [x] Pass `BolBuddyDatabaseTest` (`v3 → v4`) and the UI tests on an emulator, confirm & squash-merge to `master`
+* [ ] Live check by parent and child on the Pixel 7a
+
+---
+
+## Backlog (Future Enhancements)
+* [ ] **Parent-Scheduled Practice Quests:** Allow parents to schedule recurring or dated practice assignments per child/class (e.g., specific Tables, Poems, or Study Chapters), surface pending items on the child's Practice Home, and show completion status (`Completed` / `Pending` / `Missed`) in parent Progress Reports.

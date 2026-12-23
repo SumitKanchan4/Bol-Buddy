@@ -62,7 +62,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.bolbuddy.core.domain.FeedbackSignal
 import com.bolbuddy.core.domain.StepStatus
+import com.bolbuddy.core.domain.StickerProgress
 import com.bolbuddy.core.domain.TableStep
+import com.bolbuddy.core.speech.TtsEngine
 import com.bolbuddy.ui.theme.BolBuddyColors
 import com.bolbuddy.ui.theme.resolveFeedbackPalette
 import kotlinx.coroutines.delay
@@ -81,6 +83,9 @@ fun TablePracticeRouteScreen(
     onFinish: () -> Unit,
     onPracticeAgain: () -> Unit,
     onBackHome: () -> Unit,
+    ttsEngine: TtsEngine? = null,
+    autoReadMistakes: Boolean = false,
+    stickerProgress: StickerProgress? = null,
     autoRequestPermission: Boolean = true,
     initialPermissionGrantedOverride: Boolean? = null,
 ) {
@@ -90,6 +95,9 @@ fun TablePracticeRouteScreen(
             summary = summary,
             onPracticeAgain = onPracticeAgain,
             onBackHome = onBackHome,
+            ttsEngine = ttsEngine,
+            autoReadMistakes = autoReadMistakes,
+            stickerProgress = stickerProgress,
         )
         return
     }

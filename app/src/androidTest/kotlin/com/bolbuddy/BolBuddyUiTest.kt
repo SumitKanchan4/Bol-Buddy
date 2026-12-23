@@ -19,10 +19,20 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.bolbuddy.core.data.KidProfileEntity
 import com.bolbuddy.core.data.PoemItemEntity
+import com.bolbuddy.core.data.PracticeDataRepository
+import com.bolbuddy.core.data.PracticeSessionEntity
+import com.bolbuddy.core.data.StudyQuestionEntity
+import com.bolbuddy.core.data.SubjectEntity
+import com.bolbuddy.core.data.TopicEntity
+import com.bolbuddy.core.data.UserPreferences
 import com.bolbuddy.core.domain.ModelPackInfo
 import com.bolbuddy.core.domain.PoemMatcher
 import com.bolbuddy.core.domain.RandomTableQuestion
 import com.bolbuddy.core.domain.RandomTableQuizEngine
+import com.bolbuddy.core.domain.ReportPeriod
+import com.bolbuddy.core.domain.StudyQuestionType
+import com.bolbuddy.core.domain.StudyQuizEngine
+import com.bolbuddy.core.domain.StudyQuizItem
 import com.bolbuddy.core.domain.TableSessionEngine
 import com.bolbuddy.core.models.ModelPackStatus
 import com.bolbuddy.ocr.NormalizedBoundingBox
@@ -30,6 +40,8 @@ import com.bolbuddy.ocr.OcrLineCandidate
 import com.bolbuddy.ui.home.HomeScreen
 import com.bolbuddy.ui.home.HomeTab
 import com.bolbuddy.ui.home.HomeUiState
+import com.bolbuddy.ui.home.SubjectsDrillLevel
+import com.bolbuddy.ui.home.TablesSelectScreen
 import com.bolbuddy.ui.licenses.LicensesScreen
 import com.bolbuddy.ui.ocr.ActivePagePreviewState
 import com.bolbuddy.ui.ocr.CropOcrScreen
@@ -47,6 +59,8 @@ import com.bolbuddy.ui.practice.TablePracticeRouteScreen
 import com.bolbuddy.ui.practice.TablePracticeUiState
 import com.bolbuddy.ui.setup.ModelSetupScreen
 import com.bolbuddy.ui.setup.ModelSetupUiState
+import com.bolbuddy.ui.study.StudyQuizRouteScreen
+import com.bolbuddy.ui.study.StudyQuizUiState
 import com.bolbuddy.ui.theme.BolBuddyTheme
 import com.bolbuddy.voice.VoicePackState
 import org.junit.Assert.assertEquals
@@ -97,33 +111,37 @@ class BolBuddyUiTest {
     }
 
     @Test
-    fun homeScreenDisplaysProfileRewardsAndTables() {
-        var selectedTable = -1
-        var toggledNoisyRoom = false
+    fun homeScreenDisplaysProfileDropdownClassSelectorAndLaunchpad() {
+        var openedTablesQuest = false
+        var openedClassPicker = false
         composeRule.setContent {
             BolBuddyTheme {
                 HomeScreen(
                     uiState = HomeUiState(
-                        profile = KidProfileEntity(id = 1, name = "Kiaan", streakCount = 4, totalStars = 12),
+                        selectedTab = HomeTab.HOME,
+                        profile = KidProfileEntity(
+                            id = 1,
+                            name = "Aarav",
+                            streakCount = 4,
+                            totalStars = 12,
+                            activeClass = "Class 3",
+                            highestClass = "Class 3",
+                        ),
                     ),
-                    onSelectTable = { selectedTable = it },
-                    onRenameProfile = {},
-                    onToggleWaitOnMistake = {},
-                    onToggleHaptics = {},
-                    onToggleDebugTranscript = {},
-                    onOpenLicenses = {},
-                    onToggleNoisyRoomFilter = { toggledNoisyRoom = it },
+                    onOpenTablesFromHome = { openedTablesQuest = true },
+                    onSwitchActiveClass = { openedClassPicker = true },
                 )
             }
         }
 
-        composeRule.onNodeWithText("Hi, Kiaan!").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_dropdown_button").assertIsDisplayed()
+        composeRule.onNodeWithText("Aarav").assertIsDisplayed()
         composeRule.onNodeWithTag("stars_value").assertIsDisplayed()
-        composeRule.onNodeWithTag("streak_value").assertIsDisplayed()
-        composeRule.onNodeWithTag("noisy_room_filter_switch").performClick()
-        assertTrue(toggledNoisyRoom)
-        composeRule.onNodeWithTag("table_btn_2").performClick()
-        assertEquals(2, selectedTable)
+        composeRule.onNodeWithTag("home_welcome_title").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_class_picker_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_trophy_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_tile_tables_quest").performClick()
+        assertTrue(openedTablesQuest)
     }
 
     @Test
@@ -217,67 +235,35 @@ class BolBuddyUiTest {
     }
 
     @Test
-    fun homeScreenPoemsTabShowsSavedPoemsAndHindiDownload() {
-        var practicedPoemId = -1L
+    fun settingsTabDisplaysNoisyRoomFilterParentLockAndHindiDownload() {
         var clickedHindiDownload = false
-        val samplePoems = listOf(
-            PoemItemEntity(
-                id = 11L,
-                profileId = 1L,
-                topicId = 1L,
-                title = "Twinkle Star",
-                bodyText = "Twinkle twinkle little star\nHow I wonder what you are",
-                languageTag = "en",
-                sourceType = "MANUAL",
-                updatedAtEpochMs = 100L,
-            ),
-            PoemItemEntity(
-                id = 12L,
-                profileId = 1L,
-                topicId = 2L,
-                title = "मछली जल की रानी",
-                bodyText = "मछली जल की रानी है\nजीवन उसका पानी है",
-                languageTag = "hi",
-                sourceType = "CAMERA",
-                updatedAtEpochMs = 200L,
-            ),
-        )
+        var toggledNoisyRoom = false
+        var toggledParentLock = false
 
         composeRule.setContent {
             BolBuddyTheme {
                 HomeScreen(
                     uiState = HomeUiState(
-                        selectedTab = HomeTab.POEMS,
+                        selectedTab = HomeTab.SETTINGS,
                         profile = KidProfileEntity(id = 1L, name = "Aanya"),
-                        poems = samplePoems,
-                        topicTitlesById = mapOf(1L to "Rhymes", 2L to "Poems"),
                         voicePackState = VoicePackState(
                             isLoading = false,
                             hindiStatus = ModelPackStatus.NotInstalled,
                         ),
                     ),
-                    onSelectTable = {},
-                    onRenameProfile = {},
-                    onToggleWaitOnMistake = {},
-                    onToggleHaptics = {},
-                    onToggleDebugTranscript = {},
-                    onOpenLicenses = {},
-                    onSelectPoem = { practicedPoemId = it.id },
+                    onToggleNoisyRoomFilter = { toggledNoisyRoom = it },
+                    onToggleParentLock = { toggledParentLock = it },
                     onDownloadHindiPack = { clickedHindiDownload = true },
                 )
             }
         }
 
-        composeRule.onNodeWithTag("add_poem_camera_btn").assertIsDisplayed()
-        composeRule.onNodeWithTag("add_poem_gallery_btn").assertIsDisplayed()
-        composeRule.onNodeWithTag("add_poem_manual_btn").assertIsDisplayed()
-        composeRule.onNodeWithTag("download_hindi_btn").performClick()
+        composeRule.onNodeWithTag("parent_lock_switch").performClick()
+        assertTrue(toggledParentLock)
+        composeRule.onNodeWithTag("noisy_room_filter_switch").performClick()
+        assertTrue(toggledNoisyRoom)
+        composeRule.onNodeWithTag("download_hindi_btn").performScrollTo().performClick()
         assertTrue(clickedHindiDownload)
-
-        composeRule.onNodeWithText("Twinkle Star").assertIsDisplayed()
-        composeRule.onNodeWithText("मछली जल की रानी").assertIsDisplayed()
-        composeRule.onNodeWithTag("practice_poem_12").performScrollTo().performClick()
-        assertEquals(12L, practicedPoemId)
     }
 
     @Test
@@ -519,31 +505,38 @@ class BolBuddyUiTest {
     }
 
     @Test
-    fun homeRandomQuizCardAndQuizSummaryRenderRetryMissedOnly() {
-        var startedArgs: Triple<Int, Int, Int>? = null
+    fun tablesSelectScreenSupportsCompactBandsStepperAndDodgingQuiz() {
+        var selectedOrder = -1
+        var startedDodge: Triple<Int, Int, Int>? = null
         composeRule.setContent {
             BolBuddyTheme {
-                HomeScreen(
-                    uiState = HomeUiState(profile = KidProfileEntity(id = 1L, name = "Kiaan")),
-                    onSelectTable = {},
-                    onRenameProfile = {},
-                    onToggleWaitOnMistake = {},
-                    onToggleHaptics = {},
-                    onToggleDebugTranscript = {},
-                    onOpenLicenses = {},
-                    onStartRandomTableQuiz = { min, max, count -> startedArgs = Triple(min, max, count) },
+                TablesSelectScreen(
+                    backLabel = "Home",
+                    masteredTables = setOf(2, 3, 7),
+                    bestAccuracyPercent = 92,
+                    onSelectOrderTable = { selectedOrder = it },
+                    onStartDodgingQuiz = { min, max, count -> startedDodge = Triple(min, max, count) },
+                    onBack = {},
                 )
             }
         }
-        composeRule.onNodeWithTag("quiz_range_up_to_12").performScrollTo().performClick()
-        composeRule.onNodeWithTag("quiz_count_15").performClick()
-        composeRule.onNodeWithTag("start_random_quiz_btn").performClick()
-        assertEquals(Triple(2, 12, 15), startedArgs)
+
+        composeRule.onNodeWithTag("table_band_11-15").performClick()
+        composeRule.onNodeWithTag("table_step_plus").performClick()
+        composeRule.onNodeWithText("Table of 12").assertIsDisplayed()
+        composeRule.onNodeWithTag("start_order_table_btn").performClick()
+        assertEquals(12, selectedOrder)
+
+        composeRule.onNodeWithTag("tables_mode_dodge").performClick()
+        composeRule.onNodeWithTag("dodge_preset_2-10").performClick()
+        composeRule.onNodeWithTag("start_dodge_quiz_btn").performClick()
+        assertEquals(Triple(2, 10, 10), startedDodge)
     }
 
     @Test
-    fun randomTableQuizScreenShowsPromptAccuracyAndRetryMissedOnFinish() {
+    fun randomTableQuizScreenShowsPromptAccuracyAndHearMistakesOnFinish() {
         var retriedMissed = false
+        var heardMistakes = false
         composeRule.setContent {
             BolBuddyTheme {
                 val engine = remember {
@@ -568,19 +561,133 @@ class BolBuddyUiTest {
                     )
                 }
 
-                RandomTableQuizRouteScreen(
+                val summary = uiState.session.summary
+                if (uiState.session.isFinished && summary != null) {
+                    com.bolbuddy.ui.practice.RandomTableSummaryScreen(
+                        summary = summary,
+                        onRetryMissedOnly = { retriedMissed = true },
+                        onPracticeAgain = {},
+                        onBackHome = {},
+                        onHearMistakesOverride = { heardMistakes = true },
+                    )
+                } else {
+                    RandomTableQuizRouteScreen(
+                        uiState = uiState,
+                        hapticsEnabled = false,
+                        showDebugTranscript = false,
+                        onStartOrResume = {},
+                        onPauseAudio = {},
+                        onRepeatPrompt = {},
+                        onDoneSpeaking = {},
+                        onSkipQuestion = {},
+                        onFinish = {
+                            uiState = uiState.copy(session = engine.finish(), turnPhase = OralQuizTurnPhase.FINISHED)
+                        },
+                        onRetryMissedOnly = { retriedMissed = true },
+                        onPracticeAgain = {},
+                        onBackHome = {},
+                        autoRequestPermission = false,
+                        initialPermissionGrantedOverride = true,
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("quiz_accuracy_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("50%").assertIsDisplayed()
+        composeRule.onNodeWithTag("quiz_finish_button").performClick()
+
+        composeRule.onNodeWithTag("hear_mistakes_button").assertIsDisplayed().performClick()
+        assertTrue(heardMistakes)
+        composeRule.onNodeWithTag("retry_missed_button").assertIsDisplayed().performClick()
+        assertTrue(retriedMissed)
+    }
+
+    @Test
+    fun subjectsMathsTopCardAndReportsTrendsWorkCleanly() {
+        var openedTablesFromMaths = false
+        var selectedPeriod: ReportPeriod? = null
+        val now = System.currentTimeMillis() // the report only shows sessions from the last 7 days
+        val subjects = listOf(
+            SubjectEntity(1L, 1L, "Maths", "en", "Class 3"),
+            SubjectEntity(2L, 1L, "English", "en", "Class 3"),
+        )
+        composeRule.setContent {
+            BolBuddyTheme {
+                var currentTab by remember { mutableStateOf(HomeTab.SUBJECTS) }
+                HomeScreen(
+                    uiState = HomeUiState(
+                        selectedTab = currentTab,
+                        subjectsDrillLevel = SubjectsDrillLevel.SUBJECT_CHAPTERS,
+                        selectedSubjectId = 1L,
+                        profile = KidProfileEntity(id = 1L, name = "Aarav", activeClass = "Class 3", highestClass = "Class 3"),
+                        allSubjects = subjects,
+                        chapters = listOf(TopicEntity(5L, 2L, "Unit 1: Wake Up")),
+                        recentSessions = listOf(
+                            PracticeSessionEntity(1L, 1L, 5L, PracticeDataRepository.MODE_POEMS, "Wake Up", 1, 2, false, now - 86_400_000L, 2L, 70, 10, 7),
+                            PracticeSessionEntity(2L, 1L, 5L, PracticeDataRepository.MODE_POEMS, "Wake Up", 0, 3, true, now, 2L, 90, 10, 9),
+                        ),
+                    ),
+                    onSelectTab = { currentTab = it },
+                    onOpenTablesFromMaths = { openedTablesFromMaths = true },
+                    onSelectReportPeriod = { selectedPeriod = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("maths_tables_top_card").assertIsDisplayed().performClick()
+        assertTrue(openedTablesFromMaths)
+
+        composeRule.onNodeWithTag("nav_tab_reports").performClick()
+        composeRule.onNodeWithTag("reports_summary_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("report_period_thirty_days").performClick()
+        assertEquals(ReportPeriod.THIRTY_DAYS, selectedPeriod)
+    }
+
+    @Test
+    fun studyQuizRouteScreenDisplaysWordAccuracyAndRetryMissedOnFinish() {
+        var retried = false
+        composeRule.setContent {
+            BolBuddyTheme {
+                val engine = remember {
+                    StudyQuizEngine(
+                        subjectName = "Science",
+                        chapterTitle = "Plants",
+                        items = listOf(
+                            StudyQuizItem(1L, 0, StudyQuestionType.QA, "Why leaves green?", "Chlorophyll makes green", "en"),
+                            StudyQuizItem(2L, 1, StudyQuestionType.WORD_MEANING, "Enormous", "very big", "en"),
+                        ),
+                    )
+                }
+                var uiState by remember {
+                    val s = engine.onTranscript("wrong guess", isFinal = true)
+                    mutableStateOf(
+                        StudyQuizUiState(
+                            isLoading = false,
+                            quiz = s,
+                            displayedItem = s.activeItem,
+                            displayedWordStates = s.activeAnswerWords,
+                            turnPhase = OralQuizTurnPhase.LISTENING,
+                            isListening = true,
+                        ),
+                    )
+                }
+                StudyQuizRouteScreen(
                     uiState = uiState,
                     hapticsEnabled = false,
                     showDebugTranscript = false,
                     onStartOrResume = {},
                     onPauseAudio = {},
                     onRepeatPrompt = {},
-                    onDoneSpeaking = {},
+                    onSubmitManualDone = {},
                     onSkipQuestion = {},
+                    onToggleAnswerHint = {},
+                    onDownloadHindiPack = {},
+                    onCancelHindiDownload = {},
                     onFinish = {
-                        uiState = uiState.copy(session = engine.finish(), turnPhase = OralQuizTurnPhase.FINISHED)
+                        uiState = uiState.copy(quiz = engine.finish(), turnPhase = OralQuizTurnPhase.FINISHED)
                     },
-                    onRetryMissedOnly = { retriedMissed = true },
+                    onRetryMissedOnly = { retried = true },
                     onPracticeAgain = {},
                     onBackHome = {},
                     autoRequestPermission = false,
@@ -589,11 +696,10 @@ class BolBuddyUiTest {
             }
         }
 
-        composeRule.onNodeWithTag("quiz_accuracy_badge").assertIsDisplayed()
-        composeRule.onNodeWithText("50%").assertIsDisplayed()
-        composeRule.onNodeWithTag("quiz_finish_button").performClick()
-
+        composeRule.onNodeWithTag("study_prompt_text").assertIsDisplayed()
+        composeRule.onNodeWithTag("study_running_accuracy").assertIsDisplayed()
+        composeRule.onNodeWithTag("study_finish_button").performClick()
         composeRule.onNodeWithTag("retry_missed_button").assertIsDisplayed().performClick()
-        assertTrue(retriedMissed)
+        assertTrue(retried)
     }
 }

@@ -61,6 +61,7 @@ fun PoemReviewScreen(
     onSave: () -> Unit,
     onSaveAndPractice: () -> Unit,
     onBack: () -> Unit,
+    onSwitchToStudyImport: (() -> Unit)? = null,
 ) {
     val clipboard = LocalClipboardManager.current
     var showNewTopicDialog by remember { mutableStateOf(false) }
@@ -74,6 +75,16 @@ fun PoemReviewScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    if (onSwitchToStudyImport != null && uiState.poemId == null) {
+                        TextButton(
+                            onClick = onSwitchToStudyImport,
+                            modifier = Modifier.testTag("switch_poem_to_study_btn"),
+                        ) {
+                            Text("Import as Q&A")
+                        }
                     }
                 },
             )

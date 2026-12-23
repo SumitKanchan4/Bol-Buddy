@@ -16,6 +16,10 @@ data class KidProfileEntity(
     val totalStars: Int = 0,
     val isDefault: Boolean = false,
     val createdAtEpochMs: Long = 0L,
+    val avatarKey: String = "ASTRONAUT",
+    val ageYears: Int? = null,
+    val activeClass: String = "Class 1",
+    val highestClass: String = "Class 1",
 )
 
 /**
@@ -37,6 +41,8 @@ data class SubjectEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val profileId: Long,
     val name: String,
+    val languageTag: String = "en",
+    val classLabel: String = "Class 1",
 )
 
 /**
@@ -91,6 +97,11 @@ data class PracticeSessionEntity(
     val starsEarned: Int,
     val isCleanRun: Boolean,
     val completedAtEpochMs: Long,
+    val subjectId: Long? = null,
+    val accuracyPercent: Int = 0,
+    val totalQuestions: Int = 0,
+    val correctCount: Int = 0,
+    val classLabel: String? = null,
 )
 
 /**
@@ -143,6 +154,39 @@ data class PoemItemEntity(
     val topicId: Long? = null,
     val title: String,
     val bodyText: String,
+    val languageTag: String,
+    val sourceType: String,
+    val updatedAtEpochMs: Long,
+)
+
+/**
+ * Saved Q&A, Fill in the Blank, or Word Meaning study question scoped under a chapter ([TopicEntity]).
+ */
+@Entity(
+    tableName = "study_questions",
+    foreignKeys = [
+        ForeignKey(
+            entity = KidProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["profileId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = TopicEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["topicId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("profileId"), Index("topicId")],
+)
+data class StudyQuestionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val profileId: Long,
+    val topicId: Long,
+    val questionType: String,
+    val promptText: String,
+    val answerText: String,
     val languageTag: String,
     val sourceType: String,
     val updatedAtEpochMs: Long,

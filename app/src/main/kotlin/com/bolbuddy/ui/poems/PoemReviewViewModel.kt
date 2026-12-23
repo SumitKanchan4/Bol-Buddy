@@ -43,6 +43,7 @@ class PoemReviewViewModel(
     initialLanguageTag: String?,
     sourceType: String,
     private val poemStore: PoemStore,
+    private val initialTopicId: Long? = null,
 ) : ViewModel() {
 
     private val initialCleanBody = PoemOcrTextCleaner.normalizeOcrLines(initialBody)
@@ -80,9 +81,10 @@ class PoemReviewViewModel(
                 )
             } else {
                 val lang = _uiState.value.languageTag
+                val preselected = initialTopicId?.takeIf { id -> allTopics.any { it.id == id } }
                 _uiState.value = _uiState.value.copy(
                     topics = allTopics,
-                    selectedTopicId = pickDefaultTopicId(allTopics, lang),
+                    selectedTopicId = preselected ?: pickDefaultTopicId(allTopics, lang),
                     isLoading = false,
                 )
             }
@@ -198,6 +200,7 @@ class PoemReviewViewModel(
         private val initialLanguageTag: String?,
         private val sourceType: String,
         private val poemStore: PoemStore,
+        private val initialTopicId: Long? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = PoemReviewViewModel(
@@ -208,6 +211,7 @@ class PoemReviewViewModel(
             initialLanguageTag = initialLanguageTag,
             sourceType = sourceType,
             poemStore = poemStore,
+            initialTopicId = initialTopicId,
         ) as T
     }
 }

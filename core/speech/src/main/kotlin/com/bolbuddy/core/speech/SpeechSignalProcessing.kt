@@ -1,6 +1,7 @@
 package com.bolbuddy.core.speech
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -142,11 +143,11 @@ class AdaptiveVadGate {
         if (historyCount < HISTORY_CAPACITY) historyCount++
         frameCounter++
 
-        // Update 20th-percentile background floor every 4 frames (~128ms) or early warmup;
-        // 20th percentile reads brief breath/syllable pauses even when speech is active.
-        if (historyCount <= 8 || frameCounter % 4 == 0) {
+        // Wait until at least 10 frames (~320ms) accumulate before updating p20 noise floor so
+        // 1-4 frames of speaker TTS reverb tail never spike estimatedNoiseRms during early turn startup.
+        if (historyCount >= 10 && (historyCount <= 16 || frameCounter % 4 == 0)) {
             val p20 = computeLowerPercentile(historyCount)
-            val alpha = if (historyCount <= 8) 0.35f else 0.14f
+            val alpha = if (historyCount <= 16) 0.35f else 0.14f
             estimatedNoiseRms = ((1f - alpha) * estimatedNoiseRms + alpha * p20)
                 .coerceIn(MIN_TRACKED_NOISE_RMS, MAX_TRACKED_NOISE_RMS)
         }
@@ -184,14 +185,44 @@ class AdaptiveVadGate {
 }
 
 /**
+ * Scales ultra-quiet microphone frames (`~0.004..0.015` RMS) into Silero VAD's optimal
+ * sensitivity range without hard-clipping loud close-talk speech.
+ */
+object SpeechVadPreprocessor {
+    private const val PRE_VAD_GAIN = 4.0f
+    private const val PEAK_SAFE_CEILING = 0.85f
+    private const val MIN_ACTIVE_PEAK = 1e-5f
+
+    fun prepareForVad(
+        samples: FloatArray,
+        out: FloatArray = FloatArray(samples.size),
+    ): FloatArray {
+        var maxAbs = 0f
+        for (i in samples.indices) {
+            val magnitude = abs(samples[i])
+            if (magnitude > maxAbs) maxAbs = magnitude
+        }
+        val gain = if (maxAbs > MIN_ACTIVE_PEAK) {
+            minOf(PRE_VAD_GAIN, PEAK_SAFE_CEILING / maxAbs)
+        } else {
+            1.0f
+        }
+        for (i in samples.indices) {
+            out[i] = samples[i] * gain
+        }
+        return out
+    }
+}
+
+/**
  * Transient-resistant windowed Automatic Gain Control (AGC) normalizing soft child voices
- * (~`0.01..0.04` RMS) toward `0.08` RMS per `~128 ms` sub-window so a single sudden horn
+ * (~`0.005..0.04` RMS) toward `0.08` RMS per `~128 ms` sub-window so a single sudden horn
  * or utensil clang never crushes gain for softer words in the same utterance.
  */
 object SpeechAgcNormalizer {
     private const val DEFAULT_TARGET_RMS = 0.08f
-    private const val DEFAULT_MIN_VOICE_RMS = 0.004f
-    private const val DEFAULT_MAX_GAIN = 8.0f
+    private const val DEFAULT_MIN_VOICE_RMS = 0.0018f
+    private const val DEFAULT_MAX_GAIN = 14.0f
     private const val WINDOW_SAMPLES = 2048 // 128 ms at 16 kHz
     private const val AMBIENT_FLOOR_MULTIPLIER = 1.12f
     private const val PEAK_CLAMP = 0.95f

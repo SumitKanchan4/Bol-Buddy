@@ -74,7 +74,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.bolbuddy.core.domain.FeedbackSignal
 import com.bolbuddy.core.domain.PoemLineStatus
 import com.bolbuddy.core.domain.PoemLineStep
+import com.bolbuddy.core.domain.StickerProgress
 import com.bolbuddy.core.models.ModelPackStatus
+import com.bolbuddy.core.speech.TtsEngine
 import com.bolbuddy.ui.practice.PoemSummaryScreen
 import com.bolbuddy.ui.practice.resolveVisualFeedback
 import com.bolbuddy.ui.theme.BolBuddyColors
@@ -104,6 +106,9 @@ fun PoemPracticeRouteScreen(
     onFinish: () -> Unit,
     onPracticeAgain: () -> Unit,
     onBackHome: () -> Unit,
+    ttsEngine: TtsEngine? = null,
+    autoReadMistakes: Boolean = false,
+    stickerProgress: StickerProgress? = null,
     autoRequestPermission: Boolean = true,
     initialPermissionGrantedOverride: Boolean? = null,
 ) {
@@ -113,6 +118,9 @@ fun PoemPracticeRouteScreen(
             summary = summary,
             onPracticeAgain = onPracticeAgain,
             onBackHome = onBackHome,
+            ttsEngine = ttsEngine,
+            autoReadMistakes = autoReadMistakes,
+            stickerProgress = stickerProgress,
         )
         return
     }

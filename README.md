@@ -3,11 +3,11 @@
 Offline-first Android voice practice companion for kids to recite Maths tables, poems, and Q&As with instant Red/Green visual feedback.
 
 ## Architecture
-- `:app` — Jetpack Compose UI (Material 3), CameraX + multi-page Compose crop/line-select scanner, ML Kit offline OCR (`Latin` + `Devanagari`), and `ACTION_SEND`/`ACTION_SEND_MULTIPLE` share receiver
-- `:core:domain` — Pure Kotlin/JVM parsers (`IndianCadenceNormalizer`, `PoemTextNormalizer`), session state machines (`TableSessionEngine`, `RandomTableQuizEngine`, `PoemMatcher`), and manifest contracts
+- `:app` — Jetpack Compose UI (Material 3) organized across 4 tabs (`Home`, `Subjects`, `Reports`, `Settings`), dedicated `Tables` screen, CameraX + multi-page Compose crop/line-select scanner, ML Kit offline OCR (`Latin` + `Devanagari`), offline Voice Dictate, Finish-screen spoken mistake review, and `ACTION_SEND`/`ACTION_SEND_MULTIPLE` share receiver
+- `:core:domain` — Pure Kotlin/JVM parsers (`IndianCadenceNormalizer`, `PoemTextNormalizer`, `StudyTextParser`), session state machines (`TableSessionEngine`, `RandomTableQuizEngine`, `PoemMatcher`, `StudyQuizEngine`), `ProgressReportEngine`, `StickerProgressCalculator`, `ClassCatalog`, `MistakeSpeechFormatter`, and manifest contracts
 - `:core:models` — GitHub Releases downloader, SHA-256 verification, and atomic model unpacking (`en` + on-demand `hi` voice packs)
 - `:core:speech` — Offline streaming audio capture (`Silero VAD` + AGC), `AsrEngine` (`Sherpa-ONNX` + English `Parakeet TDT-CTC 110M` / Hindi `IndicConformer` INT8), and `AndroidOfflineTtsEngine` (`TtsEngine`)
-- `:core:data` — Room database (`version = 2` with `MIGRATION_1_2` adding `poem_items`) and DataStore preferences
+- `:core:data` — Room database (`version = 4` with `MIGRATION_1_2`, `MIGRATION_2_3`, and `MIGRATION_3_4` adding privacy-safe kid profiles/classes, class-scoped `subjects`, `study_questions`, and session accuracy metrics) and DataStore preferences
 
 ## Documentation & Guardrails
 - Product Blueprint: [docs/reefined-idea.md](docs/reefined-idea.md)

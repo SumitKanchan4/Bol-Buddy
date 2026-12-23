@@ -1,0 +1,41 @@
+package com.bolbuddy.core.domain
+
+/**
+ * Supported study item types in Slice 3B alongside Tables and Poems.
+ */
+enum class StudyQuestionType(
+    val label: String,
+    val shortLabel: String,
+) {
+    QA(label = "Question & Answer", shortLabel = "Q&A"),
+    FILL_BLANK(label = "Fill in the Blanks", shortLabel = "Blanks"),
+    WORD_MEANING(label = "Word Meanings", shortLabel = "Meanings"),
+    ;
+
+    companion object {
+        fun fromStorage(raw: String): StudyQuestionType =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: QA
+    }
+}
+
+/**
+ * Editable draft pair parsed from OCR, shared text, or manual input before persisting to Room.
+ */
+data class StudyQuestionDraft(
+    val promptText: String,
+    val answerText: String,
+    val type: StudyQuestionType,
+    val languageOverrideTag: String? = null,
+)
+
+/**
+ * Shared 3-tier accuracy badge color rule (`>=80%` Green, `50–79%` Amber, `<50%` Red).
+ */
+fun resolveAccuracySignal(percent: Int): FeedbackSignal = when {
+    percent >= ACCURACY_GREEN_THRESHOLD -> FeedbackSignal.GREEN
+    percent >= ACCURACY_AMBER_THRESHOLD -> FeedbackSignal.AMBER
+    else -> FeedbackSignal.RED
+}
+
+private const val ACCURACY_GREEN_THRESHOLD = 80
+private const val ACCURACY_AMBER_THRESHOLD = 50

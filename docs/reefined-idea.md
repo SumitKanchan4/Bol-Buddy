@@ -4,7 +4,7 @@
 
 * **What it is:** An offline-first Android voice practice companion for kids that listens to them recite Maths tables, poems, and (in a future phase) question-answers, giving instant **Green (correct)** or **Red (missed / try again)** visual feedback.
 * **Why it works:** Turns solo memorization into active, self-correcting study—kids can practice out loud independently while parents still get a clear summary of mistakes.
-* **Personalization & Growth:** Built generally for kids with optional editable profiles (e.g., *Kiaan*), evolving into a structured local syllabus (**Profile → Subjects → Topics → Saved Content**) so families can build up practice material over time.
+* **Personalization & Growth:** Built generally for kids with optional editable profiles (e.g., *Aarav*), evolving into a structured local syllabus (**Profile → Subjects → Topics → Saved Content**) so families can build up practice material over time.
 * **Language Scope (Current):** Strictly **Indian English (`en-IN`)** and **Hindi (`hi-IN`)** only. No other languages are targeted right now.
 
 ---

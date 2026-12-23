@@ -88,17 +88,7 @@ data class RandomTableQuizState(
 
     /** 3-tier overall accuracy signal (`>=80%` Green, `50–79%` Amber, `<50%` Red). */
     val overallAccuracySignal: FeedbackSignal
-        get() = when {
-            attemptedCount == 0 -> FeedbackSignal.NEUTRAL
-            runningAccuracyPercent >= PASS_PERCENT_THRESHOLD -> FeedbackSignal.GREEN
-            runningAccuracyPercent >= AMBER_PERCENT_THRESHOLD -> FeedbackSignal.AMBER
-            else -> FeedbackSignal.RED
-        }
-
-    private companion object {
-        const val PASS_PERCENT_THRESHOLD = 80
-        const val AMBER_PERCENT_THRESHOLD = 50
-    }
+        get() = if (attemptedCount == 0) FeedbackSignal.NEUTRAL else resolveAccuracySignal(runningAccuracyPercent)
 }
 
 /**

@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Resolved local file paths inside an unpacked Sherpa-ONNX Parakeet TDT-CTC 110M + Silero VAD pack.
@@ -64,7 +65,7 @@ class SherpaModelCache(
 ) {
     internal data class LoadedEngines(
         val recognizer: OfflineRecognizer,
-        val vad: Vad,
+        val vadModelConfig: VadModelConfig,
     )
 
     private val mutex = Mutex()
@@ -125,22 +126,23 @@ class SherpaModelCache(
             }
 
             val recognizer = OfflineRecognizer(null, recognizerConfig)
-            val vad = Vad(null, vadConfig)
 
-            val loaded = LoadedEngines(recognizer = recognizer, vad = vad)
+            val loaded = LoadedEngines(recognizer = recognizer, vadModelConfig = vadConfig)
             cachedEngines = loaded
             cachedKey = modelDirPath
-            Log.d(TAG, "Loaded NeMo CTC ASR + Silero VAD in ${System.currentTimeMillis() - startedMs} ms")
+            Log.d(TAG, "Loaded NeMo CTC ASR + Silero VAD config in ${System.currentTimeMillis() - startedMs} ms")
             loaded
         }
     }
+
+    /** Creates an isolated Silero [Vad] instance so consecutive quiz turns never inherit stale native LSTM state. */
+    internal fun createFreshVad(loaded: LoadedEngines): Vad = Vad(null, loaded.vadModelConfig)
 
     fun release() {
         releaseLocked()
     }
 
     private fun releaseLocked() {
-        runCatching { cachedEngines?.vad?.release() }
         runCatching { cachedEngines?.recognizer?.release() }
         cachedEngines = null
         cachedKey = null
@@ -199,11 +201,12 @@ class SherpaParakeetAsrEngine(
         lifecycleMutex.withLock {
             stopActiveLocked()
 
-            val engines = try {
-                modelCache.getOrLoad(config.modelDirPath).also {
-                    it.vad.reset()
-                    it.vad.clear()
+            val (engines, turnVad) = try {
+                val loaded = modelCache.getOrLoad(config.modelDirPath)
+                val freshVad = withContext(ioDispatcher) {
+                    modelCache.createFreshVad(loaded)
                 }
+                loaded to freshVad
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
                 Log.e(TAG, "Failed to initialize NeMo CTC ASR (${config.languageCode})", t)
@@ -221,16 +224,34 @@ class SherpaParakeetAsrEngine(
                 runDecoderLoop(engines, config.sampleRateHz, finalChannel, partialChannel)
             }
 
+            val vadReleased = AtomicBoolean(false)
+            fun releaseTurnVadOnce() {
+                if (vadReleased.compareAndSet(false, true)) {
+                    runCatching { turnVad.release() }
+                }
+            }
+
+            val maxUtteranceFrames = ((config.maxUtteranceSec * config.sampleRateHz) / FRAME_SAMPLES)
+                .toInt()
+                .coerceAtLeast(MIN_UTTERANCE_FRAMES)
+
             captureJob = scope.launch {
                 val highPassFilter = SpeechHighPassFilter(sampleRateHz = config.sampleRateHz)
                 val vadGate = AdaptiveVadGate()
                 val preRoll = ArrayDeque<FloatArray>(MAX_PRE_ROLL_CARRY)
-                val utteranceFrames = ArrayList<FloatArray>(MAX_UTTERANCE_FRAMES)
+                val utteranceFrames = ArrayList<FloatArray>(maxUtteranceFrames.coerceAtLeast(16))
                 var inSpeech = false
                 var silentFrames = 0
                 var lastSpeechEndIdx = 0
                 var framesSincePartial = 0
+                var framesSinceActivityEmit = SPEECH_ACTIVITY_INTERVAL_FRAMES
                 var currentEpoch = 0L
+                var vadBuffer = FloatArray(FRAME_SAMPLES)
+                var hbFrames = 0
+                var hbSumRms = 0f
+                var hbMaxRms = 0f
+                var hbSileroHits = 0
+                var hbGateHits = 0
 
                 try {
                     audioPipeline.capture(
@@ -242,16 +263,50 @@ class SherpaParakeetAsrEngine(
                         val floats = PcmFloatConverter.toNormalizedFloats(frame.samples, frame.length)
                         highPassFilter.processInPlace(floats)
                         val postHpfRms = SpeechAgcNormalizer.computeRms(floats)
-                        engines.vad.acceptWaveform(floats)
-                        while (!engines.vad.empty()) {
-                            engines.vad.pop()
+                        if (vadBuffer.size != floats.size) {
+                            vadBuffer = FloatArray(floats.size)
                         }
-                        val sileroSpeech = engines.vad.isSpeechDetected()
+                        val vadInput = SpeechVadPreprocessor.prepareForVad(floats, vadBuffer)
+                        turnVad.acceptWaveform(vadInput)
+                        while (!turnVad.empty()) {
+                            turnVad.pop()
+                        }
+                        val sileroSpeech = turnVad.isSpeechDetected()
                         val speechNow = vadGate.evaluate(
                             sileroSpeechDetected = sileroSpeech,
                             frameRms = postHpfRms,
                             currentlyInSpeech = inSpeech,
                         )
+
+                        if (speechNow) {
+                            if (framesSinceActivityEmit >= SPEECH_ACTIVITY_INTERVAL_FRAMES) {
+                                framesSinceActivityEmit = 0
+                                _events.tryEmit(AsrEvent.SpeechActivity)
+                            } else {
+                                framesSinceActivityEmit++
+                            }
+                        } else {
+                            framesSinceActivityEmit = SPEECH_ACTIVITY_INTERVAL_FRAMES
+                        }
+
+                        hbFrames++
+                        hbSumRms += postHpfRms
+                        if (postHpfRms > hbMaxRms) hbMaxRms = postHpfRms
+                        if (sileroSpeech) hbSileroHits++
+                        if (speechNow) hbGateHits++
+                        if (hbFrames >= HEARTBEAT_INTERVAL_FRAMES) {
+                            Log.d(
+                                TAG,
+                                "Capture heartbeat: avgRms=${"%.4f".format(hbSumRms / hbFrames)}, " +
+                                    "maxRms=${"%.4f".format(hbMaxRms)}, noise=${"%.4f".format(vadGate.estimatedNoiseRms)}, " +
+                                    "silero=$hbSileroHits, gate=$hbGateHits, inSpeech=$inSpeech",
+                            )
+                            hbFrames = 0
+                            hbSumRms = 0f
+                            hbMaxRms = 0f
+                            hbSileroHits = 0
+                            hbGateHits = 0
+                        }
 
                         if (!inSpeech) {
                             preRoll.addLast(floats)
@@ -277,13 +332,13 @@ class SherpaParakeetAsrEngine(
                             val uttSeconds = (utteranceFrames.size * FRAME_SAMPLES) / config.sampleRateHz.toFloat()
                             val silSeconds = (silentFrames * FRAME_SAMPLES) / config.sampleRateHz.toFloat()
                             val commitThreshold = if (uttSeconds >= LONG_UTTERANCE_SEC) {
-                                SILENCE_COMMIT_LONG_SEC
+                                config.silenceCommitLongSec
                             } else {
-                                SILENCE_COMMIT_SHORT_SEC
+                                config.silenceCommitShortSec
                             }
 
                             val hitSilenceCommit = silSeconds >= commitThreshold && utteranceFrames.size >= MIN_UTTERANCE_FRAMES
-                            val hitForcedCut = utteranceFrames.size >= MAX_UTTERANCE_FRAMES
+                            val hitForcedCut = utteranceFrames.size >= maxUtteranceFrames
 
                             if (hitSilenceCommit || hitForcedCut) {
                                 snapshotTrimmedAudio(utteranceFrames, lastSpeechEndIdx)?.let { finalAudio ->
@@ -333,6 +388,7 @@ class SherpaParakeetAsrEngine(
                         _events.tryEmit(AsrEvent.Error("Microphone error: ${t.message}", t))
                     }
                 } finally {
+                    releaseTurnVadOnce()
                     if (utteranceFrames.isNotEmpty() && lastSpeechEndIdx > 0) {
                         snapshotTrimmedAudio(utteranceFrames, lastSpeechEndIdx)?.let { tail ->
                             finalChannel.trySend(
@@ -346,6 +402,12 @@ class SherpaParakeetAsrEngine(
                     }
                     finalChannel.close()
                     partialChannel.close()
+                }
+            }.also { job ->
+                job.invokeOnCompletion { cause ->
+                    if (cause != null) {
+                        releaseTurnVadOnce()
+                    }
                 }
             }
         }
@@ -507,10 +569,9 @@ class SherpaParakeetAsrEngine(
         const val TAIL_HANGOVER_FRAMES = 4 // 128 ms
         const val MIN_UTTERANCE_FRAMES = 14 // 448 ms
         const val PARTIAL_INTERVAL_FRAMES = 14 // ~448 ms
-        const val MAX_UTTERANCE_FRAMES = 187 // ~6.0 s anti-latch forced commit with overlap
+        const val SPEECH_ACTIVITY_INTERVAL_FRAMES = 12 // ~384 ms
+        const val HEARTBEAT_INTERVAL_FRAMES = 32 // ~1.02 s diagnostic telemetry
         const val LONG_UTTERANCE_SEC = 4.0f
-        const val SILENCE_COMMIT_SHORT_SEC = 0.75f
-        const val SILENCE_COMMIT_LONG_SEC = 0.25f
     }
 }
 

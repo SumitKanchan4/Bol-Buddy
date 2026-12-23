@@ -108,6 +108,8 @@ fun CropOcrScreen(
     onProceedToReview: () -> Unit,
     onManualEntryFallback: () -> Unit,
     onBack: () -> Unit,
+    isStudyScanMode: Boolean = false,
+    onSelectScanMode: ((Boolean) -> Unit)? = null,
 ) {
     val activePage = uiState.activePage
     val totalSelected = uiState.totalSelectedLines
@@ -126,7 +128,8 @@ fun CropOcrScreen(
             TopAppBar(
                 title = {
                     val suffix = if (uiState.pages.size > 1) " (${uiState.pages.size} pages)" else ""
-                    Text("Scan Poem$suffix")
+                    val prefix = if (isStudyScanMode) "Scan Study Page" else "Scan Poem"
+                    Text("$prefix$suffix")
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -165,6 +168,25 @@ fun CropOcrScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = BolBuddyColors.MutedText,
                         )
+                        if (onSelectScanMode != null) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                FilterChip(
+                                    selected = !isStudyScanMode,
+                                    onClick = { onSelectScanMode(false) },
+                                    label = { Text("Poem") },
+                                    modifier = Modifier.testTag("scan_mode_poem_chip"),
+                                )
+                                FilterChip(
+                                    selected = isStudyScanMode,
+                                    onClick = { onSelectScanMode(true) },
+                                    label = { Text("Q&A / Blanks / Meanings") },
+                                    modifier = Modifier.testTag("scan_mode_study_chip"),
+                                )
+                            }
+                        }
                         Button(
                             onClick = onProceedToReview,
                             enabled = totalSelected > 0 && !uiState.isAnyPageScanning,

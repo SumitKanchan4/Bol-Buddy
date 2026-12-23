@@ -8,6 +8,7 @@ import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
 import android.os.Process
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.channelFlow
@@ -68,7 +69,7 @@ class AudioCapturePipeline {
         val frameSamples = SILERO_WINDOW_SAMPLES // 512 samples = 32ms at 16kHz (1:1 Silero VAD window alignment)
         val recordBufferBytes = maxOf(minBufferBytes * 2, frameSamples * 16)
 
-        val audioRecord = createAudioRecord(sampleRateHz, recordBufferBytes, noisyRoomFilter)
+        val audioRecord = createAudioRecordWithRetry(sampleRateHz, recordBufferBytes, noisyRoomFilter)
         var aec: AcousticEchoCanceler? = null
         var noiseSuppressor: NoiseSuppressor? = null
 
@@ -113,6 +114,21 @@ class AudioCapturePipeline {
     }.buffer(capacity = CAPTURE_CHANNEL_CAPACITY).flowOn(Dispatchers.IO)
 
     @SuppressLint("MissingPermission")
+    private suspend fun createAudioRecordWithRetry(
+        sampleRateHz: Int,
+        bufferBytes: Int,
+        noisyRoomFilter: Boolean,
+    ): AudioRecord {
+        return try {
+            createAudioRecord(sampleRateHz, bufferBytes, noisyRoomFilter)
+        } catch (firstFailure: IllegalStateException) {
+            // AudioFlinger teardown on consecutive multi-turn quizzes can lag briefly on real devices.
+            delay(AUDIO_RECORD_RETRY_DELAY_MS)
+            createAudioRecord(sampleRateHz, bufferBytes, noisyRoomFilter)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
     private fun createAudioRecord(
         sampleRateHz: Int,
         bufferBytes: Int,
@@ -126,10 +142,10 @@ class AudioCapturePipeline {
                 MediaRecorder.AudioSource.MIC,
             )
         } else {
-            // Raw MIC by default so quiet rooms don't clip soft whispers ("za", "six").
+            // Android's VOICE_RECOGNITION calibration preserves wideband soft child speech better than raw MIC.
             intArrayOf(
-                MediaRecorder.AudioSource.MIC,
                 MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                MediaRecorder.AudioSource.MIC,
             )
         }
 
@@ -155,5 +171,6 @@ class AudioCapturePipeline {
     private companion object {
         const val SILERO_WINDOW_SAMPLES = 512
         const val CAPTURE_CHANNEL_CAPACITY = 256
+        const val AUDIO_RECORD_RETRY_DELAY_MS = 100L
     }
 }

@@ -37,12 +37,16 @@ class DataSmokeTest {
         assertTrue(initial.hapticsEnabled)
         assertFalse(initial.debugTranscriptEnabled)
         assertFalse(initial.noisyRoomFilterEnabled)
+        assertFalse(initial.parentLockEnabled)
+        assertFalse(initial.autoReadMistakesOnFinish)
         assertNull(initial.activeProfileId)
 
         prefs.setWaitOnMistakeDefault(true)
         prefs.setHapticsEnabled(false)
         prefs.setDebugTranscriptEnabled(true)
         prefs.setNoisyRoomFilterEnabled(true)
+        prefs.setParentLockEnabled(true)
+        prefs.setAutoReadMistakesOnFinish(true)
         prefs.setActiveProfileId(42L)
 
         val updated = prefs.preferences.first()
@@ -50,6 +54,8 @@ class DataSmokeTest {
         assertFalse(updated.hapticsEnabled)
         assertTrue(updated.debugTranscriptEnabled)
         assertTrue(updated.noisyRoomFilterEnabled)
+        assertTrue(updated.parentLockEnabled)
+        assertTrue(updated.autoReadMistakesOnFinish)
         assertEquals(42L, updated.activeProfileId)
     }
 }

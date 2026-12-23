@@ -96,23 +96,30 @@ class RandomTableQuizViewModel(
     private var listeningQuestionIndex: Int? = null
     private var availabilityChecked: Boolean = false
     private var emptySpeechRetries: Int = 0
+    private var asrErrorRetryUsedForTurn: Boolean = false
+    private var speechTimeoutExtensionsUsed: Int = 0
 
     init {
         viewModelScope.launch {
             asrEngine.events.collect { event ->
                 when (event) {
                     AsrEvent.Ready -> {
-                        _uiState.update { it.copy(isListening = true, asrError = null) }
+                        _uiState.update {
+                            it.copy(
+                                isListening = true,
+                                asrError = null,
+                                statusHint = if (it.statusHint == RECONNECTING_MIC_HINT) null else it.statusHint,
+                            )
+                        }
                     }
+                    AsrEvent.SpeechActivity -> handleSpeechActivity()
                     is AsrEvent.Amplitude -> {
                         _uiState.update { it.copy(micAmplitude = event.level) }
                     }
                     is AsrEvent.PartialText -> handlePartialTranscript(event.text)
                     is AsrEvent.FinalText -> handleFinalTranscript(event.text)
                     AsrEvent.UnrecognizedSpeech -> handleUnrecognizedSpeech()
-                    is AsrEvent.Error -> {
-                        _uiState.update { it.copy(isListening = false, asrError = event.message) }
-                    }
+                    is AsrEvent.Error -> handleAsrError(event.message)
                     AsrEvent.Stopped -> {
                         _uiState.update { it.copy(isListening = false, micAmplitude = 0f) }
                     }
@@ -301,6 +308,8 @@ class RandomTableQuizViewModel(
         if (!isRetrySameQuestion) {
             emptySpeechRetries = 0
         }
+        asrErrorRetryUsedForTurn = false
+        speechTimeoutExtensionsUsed = 0
         lastPartialText = ""
         _uiState.update {
             it.copy(
@@ -343,16 +352,42 @@ class RandomTableQuizViewModel(
                     statusHint = null,
                 )
             }
-            asrEngine.startListening(
-                AsrConfig(
-                    modelDirPath = modelDirPath,
-                    languageCode = "en",
-                    enableAec = false,
-                    noisyRoomFilter = noisyRoomFilter,
-                ),
-            )
+            asrEngine.startListening(buildAsrConfig())
             scheduleNoSpeechTimeout(active.index)
         }
+    }
+
+    private fun buildAsrConfig(): AsrConfig = AsrConfig(
+        modelDirPath = modelDirPath,
+        languageCode = "en",
+        enableAec = false,
+        noisyRoomFilter = noisyRoomFilter,
+    )
+
+    private fun handleAsrError(message: String) {
+        val current = _uiState.value
+        val active = current.session.activeQuestion
+        if (current.turnPhase == OralQuizTurnPhase.LISTENING &&
+            active != null &&
+            canAcceptSpeechFor(active) &&
+            !asrErrorRetryUsedForTurn
+        ) {
+            asrErrorRetryUsedForTurn = true
+            logQuiz("ASR error on Q${active.index + 1}, retrying mic once: $message")
+            _uiState.update { it.copy(isListening = false, statusHint = RECONNECTING_MIC_HINT) }
+            turnJob?.cancel()
+            turnJob = viewModelScope.launch {
+                asrEngine.stopListening()
+                delay(ASR_ERROR_RETRY_DELAY_MS)
+                val latestActive = engine.currentState().activeQuestion
+                if (latestActive?.index == active.index && canAcceptSpeechFor(latestActive)) {
+                    asrEngine.startListening(buildAsrConfig())
+                    scheduleNoSpeechTimeout(latestActive.index)
+                }
+            }
+            return
+        }
+        _uiState.update { it.copy(isListening = false, asrError = message) }
     }
 
     private fun canAcceptSpeechFor(question: RandomTableQuestion): Boolean {
@@ -442,14 +477,7 @@ class RandomTableQuizViewModel(
                         liveTranscript = "",
                     )
                 }
-                asrEngine.startListening(
-                    AsrConfig(
-                        modelDirPath = modelDirPath,
-                        languageCode = "en",
-                        enableAec = false,
-                        noisyRoomFilter = noisyRoomFilter,
-                    ),
-                )
+                asrEngine.startListening(buildAsrConfig())
                 scheduleNoSpeechTimeout(active.index)
             }
         } else {
@@ -526,6 +554,9 @@ class RandomTableQuizViewModel(
     }
 
     private suspend fun advanceOrFinish(updated: RandomTableQuizState) {
+        // Detach completed turnJob reference before starting next turn so launchTurnForActiveQuestion
+        // never cancels the coroutine executing this transition.
+        turnJob = null
         if (updated.activeQuestion == null) {
             finishSessionInternal()
         } else {
@@ -554,6 +585,18 @@ class RandomTableQuizViewModel(
         }
     }
 
+    private fun handleSpeechActivity() {
+        val active = engine.currentState().activeQuestion ?: return
+        if (!canAcceptSpeechFor(active)) return
+        val snapshot = lastPartialText.trim()
+        if (snapshot.isNotEmpty()) {
+            schedulePostSpeechSilenceCommit(active.index, snapshot)
+        } else if (speechTimeoutExtensionsUsed < MAX_SPEECH_TIMEOUT_EXTENSIONS) {
+            speechTimeoutExtensionsUsed++
+            scheduleNoSpeechTimeout(active.index)
+        }
+    }
+
     private fun scheduleNoSpeechTimeout(questionIndex: Int) {
         silenceTimerJob?.cancel()
         silenceTimerJob = viewModelScope.launch {
@@ -562,6 +605,7 @@ class RandomTableQuizViewModel(
                 val active = _uiState.value.session.activeQuestion ?: return@launch
                 if (active.index == questionIndex && canAcceptSpeechFor(active)) {
                     logQuiz("No-speech timeout on Q${active.index + 1} (${active.displayPrompt})")
+                    silenceTimerJob = null
                     listeningQuestionIndex = null
                     val updated = engine.skipCurrentQuestion("(no answer)")
                     _uiState.update {
@@ -575,10 +619,13 @@ class RandomTableQuizViewModel(
                             correctionBanner = active.formattedEquation,
                         )
                     }
-                    asrEngine.stopListening()
-                    ttsEngine.speak(active.spokenCorrection, "en")
-                    delay(wrongFeedbackDelayMs)
-                    advanceOrFinish(updated)
+                    turnJob?.cancel()
+                    turnJob = viewModelScope.launch {
+                        asrEngine.stopListening()
+                        ttsEngine.speak(active.spokenCorrection, "en")
+                        delay(wrongFeedbackDelayMs)
+                        advanceOrFinish(updated)
+                    }
                 }
             } catch (_: CancellationException) {
                 // Timer cancelled when speech arrived or turn ended.
@@ -592,9 +639,9 @@ class RandomTableQuizViewModel(
             try {
                 delay(postSpeechSilenceMs)
                 val current = _uiState.value
-                if (current.turnPhase == OralQuizTurnPhase.LISTENING &&
-                    current.session.activeQuestion?.index == questionIndex
-                ) {
+                val active = current.session.activeQuestion
+                if (active != null && active.index == questionIndex && canAcceptSpeechFor(active)) {
+                    silenceTimerJob = null
                     handleFinalTranscript(snapshotText)
                 }
             } catch (_: CancellationException) {
@@ -653,8 +700,11 @@ class RandomTableQuizViewModel(
         const val MAX_EMPTY_SPEECH_RETRIES = 2
         const val DEFAULT_CORRECT_DELAY_MS = 650L
         const val DEFAULT_WRONG_DELAY_MS = 450L
-        const val DEFAULT_POST_TTS_COOLDOWN_MS = 300L
+        const val DEFAULT_POST_TTS_COOLDOWN_MS = 550L
         const val DEFAULT_POST_SPEECH_SILENCE_MS = 2_000L
         const val DEFAULT_NO_SPEECH_TIMEOUT_MS = 9_000L
+        const val MAX_SPEECH_TIMEOUT_EXTENSIONS = 2
+        const val ASR_ERROR_RETRY_DELAY_MS = 200L
+        const val RECONNECTING_MIC_HINT = "Reconnecting microphone…"
     }
 }

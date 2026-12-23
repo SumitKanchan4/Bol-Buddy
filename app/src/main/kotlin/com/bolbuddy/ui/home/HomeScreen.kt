@@ -1,55 +1,32 @@
 package com.bolbuddy.ui.home
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,71 +39,214 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.bolbuddy.core.data.KidProfileEntity
 import com.bolbuddy.core.data.PoemItemEntity
-import com.bolbuddy.core.domain.PoemTextNormalizer
-import com.bolbuddy.core.models.ModelPackStatus
+import com.bolbuddy.core.data.SubjectEntity
+import com.bolbuddy.core.data.TopicEntity
+import com.bolbuddy.core.domain.ChapterShiftHighlight
+import com.bolbuddy.core.domain.KidAvatarStyle
+import com.bolbuddy.core.domain.ParentLockChallenge
+import com.bolbuddy.core.domain.ParentLockGenerator
+import com.bolbuddy.core.domain.ReportPeriod
+import com.bolbuddy.core.domain.StudyQuestionType
 import com.bolbuddy.ui.theme.BolBuddyColors
 
 /**
- * Kid-friendly home screen for practicing Maths tables (`2..20`), managing saved Poems (EN/HI),
- * configuring practice options, and viewing stars & streaks.
+ * Main 4-tab shell (`Home`, `Subjects`, `Reports`, `Settings`) featuring the top Kid Profile dropdown
+ * (Avatar + Name only), stars counter, optional `Parent Lock`, Class selector/promotion, and all primary flows.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     uiState: HomeUiState,
-    onSelectTable: (Int) -> Unit,
-    onRenameProfile: (String) -> Unit,
-    onToggleWaitOnMistake: (Boolean) -> Unit,
-    onToggleHaptics: (Boolean) -> Unit,
-    onToggleDebugTranscript: (Boolean) -> Unit,
-    onOpenLicenses: () -> Unit,
-    onToggleNoisyRoomFilter: (Boolean) -> Unit = {},
-    onStartRandomTableQuiz: (minTable: Int, maxTable: Int, count: Int) -> Unit = { _, _, _ -> },
     onSelectTab: (HomeTab) -> Unit = {},
+    onMarkParentUnlocked: () -> Unit = {},
+    onSelectProfile: (Long) -> Unit = {},
+    onCreateProfile: (name: String, avatarKey: String, ageYears: Int?, initialClass: String) -> Unit = { _, _, _, _ -> },
+    onUpdateProfile: (name: String, avatarKey: String, ageYears: Int?) -> Unit = { _, _, _ -> },
+    onSwitchActiveClass: (String) -> Unit = {},
+    onPromoteClass: (targetClass: String, deleteOldAssets: Boolean) -> Unit = { _, _ -> },
+    onOpenTablesFromHome: () -> Unit = {},
+    onOpenTablesFromMaths: () -> Unit = {},
+    onStartDailyMix: () -> Unit = {},
+    onContinueLesson: () -> Unit = {},
+    onFixMissed: () -> Unit = {},
+    onOpenSubject: (Long) -> Unit = {},
+    onOpenChapter: (Long) -> Unit = {},
+    onBackToSubjectsGrid: () -> Unit = {},
+    onBackToSubjectChapters: () -> Unit = {},
+    onToggleArchive: () -> Unit = {},
+    onCreateSubject: (name: String, languageTag: String) -> Unit = { _, _ -> },
+    onCreateChapter: (subjectId: Long, title: String) -> Unit = { _, _ -> },
+    onPracticeSubjectMix: (SubjectEntity) -> Unit = {},
+    onPracticeChapterMix: (TopicEntity) -> Unit = {},
     onSelectPoem: (PoemItemEntity) -> Unit = {},
     onEditPoem: (PoemItemEntity) -> Unit = {},
     onDeletePoem: (Long) -> Unit = {},
-    onCapturePoemPhoto: () -> Unit = {},
-    onPickPoemFromGallery: () -> Unit = {},
-    onAddManualPoem: () -> Unit = {},
+    onCaptureStudyPhoto: (subjectId: Long?, topicId: Long?) -> Unit = { _, _ -> },
+    onPickStudyFromGallery: (subjectId: Long?, topicId: Long?) -> Unit = { _, _ -> },
+    onAddManualStudy: (subjectId: Long?, topicId: Long?, openDictate: Boolean) -> Unit = { _, _, _ -> },
+    onStartStudyQuiz: (topicId: Long, filterType: StudyQuestionType?) -> Unit = { _, _ -> },
+    onEditStudyChapter: (Long) -> Unit = {},
+    onDeleteStudyChapter: (Long) -> Unit = {},
+    onSelectReportPeriod: (ReportPeriod) -> Unit = {},
+    onPracticeReportHighlight: (ChapterShiftHighlight) -> Unit = {},
+    onToggleParentLock: (Boolean) -> Unit = {},
+    onToggleAutoReadMistakes: (Boolean) -> Unit = {},
+    onToggleWaitOnMistake: (Boolean) -> Unit = {},
+    onToggleHaptics: (Boolean) -> Unit = {},
+    onToggleNoisyRoomFilter: (Boolean) -> Unit = {},
+    onToggleDebugTranscript: (Boolean) -> Unit = {},
     onDownloadHindiPack: () -> Unit = {},
     onCancelHindiPack: () -> Unit = {},
+    onOpenLicenses: () -> Unit = {},
 ) {
-    var showRenameDialog by remember { mutableStateOf(false) }
-    var poemToDelete by remember { mutableStateOf<PoemItemEntity?>(null) }
-    var activeTab by remember(uiState.selectedTab) { mutableStateOf(uiState.selectedTab) }
     val profile = uiState.profile
-    val tables = remember { (2..20).toList() }
+    val activeAvatar = KidAvatarStyle.fromKey(profile?.avatarKey)
+
+    var profileDropdownOpen by remember { mutableStateOf(false) }
+    var editingProfileTarget by remember { mutableStateOf<KidProfileEntity?>(null) }
+    var showProfileDialog by remember { mutableStateOf(false) }
+    var showClassPickerDialog by remember { mutableStateOf(false) }
+    var showCreateSubjectDialog by remember { mutableStateOf(false) }
+    var chapterDialogSubject by remember { mutableStateOf<SubjectEntity?>(null) }
+    var addMaterialContext by remember { mutableStateOf<Pair<Long?, Long?>?>(null) }
+    var showAddMaterialModal by remember { mutableStateOf(false) }
+
+    var pendingGateActionLabel by remember { mutableStateOf<String?>(null) }
+    var pendingGateChallenge by remember { mutableStateOf<ParentLockChallenge?>(null) }
+    var pendingGateCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    fun guardWithParentLock(actionLabel: String, action: () -> Unit) {
+        if (!uiState.preferences.parentLockEnabled || uiState.parentUnlockedUntilTabChange) {
+            action()
+        } else {
+            pendingGateActionLabel = actionLabel
+            pendingGateChallenge = ParentLockGenerator.generate()
+            pendingGateCallback = {
+                onMarkParentUnlocked()
+                action()
+            }
+        }
+    }
 
     Scaffold(
         containerColor = BolBuddyColors.PageBackground,
         topBar = {
             TopAppBar(
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "Hi, ${profile?.name ?: "Learner"}!",
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                        IconButton(
-                            onClick = { showRenameDialog = true },
-                            modifier = Modifier.testTag("edit_profile_button"),
+                    Box {
+                        Surface(
+                            onClick = { profileDropdownOpen = true },
+                            shape = RoundedCornerShape(999.dp),
+                            color = BolBuddyColors.PageBackground,
+                            border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                            modifier = Modifier.testTag("profile_dropdown_button"),
                         ) {
-                            Icon(Icons.Outlined.Edit, contentDescription = "Rename profile")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text(text = activeAvatar.emoji, style = MaterialTheme.typography.titleMedium)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = profile?.name ?: "Learner",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = "Switch kid profile",
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
+
+                        ProfileSwitcherDropdown(
+                            expanded = profileDropdownOpen,
+                            profiles = uiState.profiles,
+                            activeProfileId = profile?.id,
+                            onDismiss = { profileDropdownOpen = false },
+                            onSelectProfile = onSelectProfile,
+                            onAddNewProfile = {
+                                editingProfileTarget = null
+                                showProfileDialog = true
+                            },
+                        )
                     }
                 },
                 actions = {
-                    IconButton(
-                        onClick = onOpenLicenses,
-                        modifier = Modifier.testTag("open_licenses_button"),
+                    Surface(
+                        color = BolBuddyColors.SoftBlueBg,
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.padding(end = if (uiState.preferences.parentLockEnabled) 6.dp else 12.dp),
                     ) {
-                        Icon(Icons.Outlined.Info, contentDescription = "Open Source Licenses")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Star,
+                                contentDescription = null,
+                                tint = BolBuddyColors.StarGold,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "${profile?.totalStars ?: 0}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = BolBuddyColors.NeutralInk,
+                                modifier = Modifier.testTag("stars_value"),
+                            )
+                        }
+                    }
+                    if (uiState.preferences.parentLockEnabled) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = "Parent Lock enabled",
+                            tint = BolBuddyColors.AmberAccent,
+                            modifier = Modifier.padding(end = 12.dp).size(18.dp).testTag("top_parent_lock_badge"),
+                        )
                     }
                 },
             )
+        },
+        bottomBar = {
+            NavigationBar(containerColor = BolBuddyColors.CardSurface) {
+                NavigationBarItem(
+                    selected = uiState.selectedTab == HomeTab.HOME,
+                    onClick = { onSelectTab(HomeTab.HOME) },
+                    icon = { Icon(Icons.Rounded.Home, contentDescription = null) },
+                    label = { Text(HomeTab.HOME.label) },
+                    modifier = Modifier.testTag("nav_tab_home"),
+                )
+                NavigationBarItem(
+                    selected = uiState.selectedTab == HomeTab.SUBJECTS,
+                    onClick = { onSelectTab(HomeTab.SUBJECTS) },
+                    icon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null) },
+                    label = { Text(HomeTab.SUBJECTS.label) },
+                    modifier = Modifier.testTag("nav_tab_subjects"),
+                )
+                NavigationBarItem(
+                    selected = uiState.selectedTab == HomeTab.REPORTS,
+                    onClick = { onSelectTab(HomeTab.REPORTS) },
+                    icon = { Icon(Icons.Rounded.BarChart, contentDescription = null) },
+                    label = { Text(HomeTab.REPORTS.label) },
+                    modifier = Modifier.testTag("nav_tab_reports"),
+                )
+                NavigationBarItem(
+                    selected = uiState.selectedTab == HomeTab.SETTINGS,
+                    onClick = {
+                        guardWithParentLock("Open Settings") {
+                            onSelectTab(HomeTab.SETTINGS)
+                        }
+                    },
+                    icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                    label = { Text(HomeTab.SETTINGS.label) },
+                    modifier = Modifier.testTag("nav_tab_settings"),
+                )
+            }
         },
     ) { innerPadding ->
         Column(
@@ -134,611 +254,194 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            PrimaryTabRow(selectedTabIndex = activeTab.ordinal) {
-                Tab(
-                    selected = activeTab == HomeTab.TABLES,
-                    onClick = {
-                        activeTab = HomeTab.TABLES
-                        onSelectTab(HomeTab.TABLES)
-                    },
-                    text = { Text("Tables") },
-                    modifier = Modifier.testTag("tab_tables"),
-                )
-                Tab(
-                    selected = activeTab == HomeTab.POEMS,
-                    onClick = {
-                        activeTab = HomeTab.POEMS
-                        onSelectTab(HomeTab.POEMS)
-                    },
-                    text = { Text("Poems") },
-                    modifier = Modifier.testTag("tab_poems"),
-                )
-            }
+            when (uiState.selectedTab) {
+                HomeTab.HOME -> {
+                    HomeDashboardContent(
+                        uiState = uiState,
+                        onOpenClassPicker = { showClassPickerDialog = true },
+                        onBackToLatestClass = { onSwitchActiveClass(uiState.highestClass) },
+                        onStartDailyMix = onStartDailyMix,
+                        onOpenTablesQuest = onOpenTablesFromHome,
+                        onContinueLesson = onContinueLesson,
+                        onFixMissed = onFixMissed,
+                        onOpenSubjects = { onSelectTab(HomeTab.SUBJECTS) },
+                    )
+                }
 
-            if (activeTab == HomeTab.TABLES) {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 96.dp),
-                    contentPadding = PaddingValues(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    RewardBadge(
-                        modifier = Modifier.weight(1f),
-                        icon = {
-                            Icon(
-                                Icons.Rounded.Star,
-                                contentDescription = null,
-                                tint = BolBuddyColors.StarGold,
-                            )
+                HomeTab.SUBJECTS -> {
+                    SubjectsTabContent(
+                        uiState = uiState,
+                        onOpenSubject = onOpenSubject,
+                        onOpenChapter = onOpenChapter,
+                        onBackToSubjectsGrid = onBackToSubjectsGrid,
+                        onBackToSubjectChapters = onBackToSubjectChapters,
+                        onToggleArchive = onToggleArchive,
+                        onOpenCreateSubjectDialog = {
+                            guardWithParentLock("New Subject") { showCreateSubjectDialog = true }
                         },
-                        label = "Stars",
-                        value = "${profile?.totalStars ?: 0}",
-                        valueTag = "stars_value",
-                    )
-                    RewardBadge(
-                        modifier = Modifier.weight(1f),
-                        icon = {
-                            Icon(
-                                Icons.Rounded.LocalFireDepartment,
-                                contentDescription = null,
-                                tint = Color(0xFFEA580C),
-                            )
+                        onOpenCreateChapterDialog = { subject ->
+                            guardWithParentLock("New Chapter") { chapterDialogSubject = subject }
                         },
-                        label = "Clean Streak",
-                        value = "${profile?.streakCount ?: 0}",
-                        valueTag = "streak_value",
+                        onOpenTablesScreenFromMaths = onOpenTablesFromMaths,
+                        onOpenAddMaterial = { subjectId, topicId ->
+                            guardWithParentLock("Add Content") {
+                                addMaterialContext = subjectId to topicId
+                                showAddMaterialModal = true
+                            }
+                        },
+                        onPracticeChapterMix = onPracticeChapterMix,
+                        onPracticeSubjectMix = onPracticeSubjectMix,
+                        onPracticePoem = onSelectPoem,
+                        onEditPoem = { poem ->
+                            guardWithParentLock("Edit Poem") { onEditPoem(poem) }
+                        },
+                        onDeletePoem = { poem ->
+                            guardWithParentLock("Delete Poem") { onDeletePoem(poem.id) }
+                        },
+                        onPracticeStudyType = onStartStudyQuiz,
+                        onEditChapterQuestions = { topicId ->
+                            guardWithParentLock("Edit Chapter") { onEditStudyChapter(topicId) }
+                        },
+                        onDeleteChapter = { chapter ->
+                            guardWithParentLock("Delete Chapter") { onDeleteStudyChapter(chapter.id) }
+                        },
                     )
                 }
-            }
 
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = BolBuddyColors.CardSurface),
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "Practice Options",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OptionToggleRow(
-                            title = "Wait on Mistake",
-                            subtitle = if (uiState.preferences.waitOnMistakeDefault) {
-                                "Pauses on Red until corrected"
-                            } else {
-                                "Flow Mode: keeps pace, flashes Red on errors"
-                            },
-                            checked = uiState.preferences.waitOnMistakeDefault,
-                            onCheckedChange = onToggleWaitOnMistake,
-                            tag = "wait_on_mistake_switch",
-                        )
-                        OptionToggleRow(
-                            title = "Gentle Vibration",
-                            subtitle = "Haptic pulse when Red flashes",
-                            checked = uiState.preferences.hapticsEnabled,
-                            onCheckedChange = onToggleHaptics,
-                            tag = "haptics_switch",
-                        )
-                        OptionToggleRow(
-                            title = "Show Live Heard Words",
-                            subtitle = "Displays offline heard text for tuning",
-                            checked = uiState.preferences.debugTranscriptEnabled,
-                            onCheckedChange = onToggleDebugTranscript,
-                            tag = "debug_transcript_switch",
-                        )
-                        OptionToggleRow(
-                            title = "Noisy Room Filter",
-                            subtitle = if (uiState.preferences.noisyRoomFilterEnabled) {
-                                "Multi-mic hardware suppression for fans, traffic & chatter"
-                            } else {
-                                "Standard sensitive mic (best for quiet rooms & whispers)"
-                            },
-                            checked = uiState.preferences.noisyRoomFilterEnabled,
-                            onCheckedChange = onToggleNoisyRoomFilter,
-                            tag = "noisy_room_filter_switch",
-                        )
-                    }
-                }
-            }
-
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                RandomTableQuizCard(
-                    onStartQuiz = onStartRandomTableQuiz,
-                )
-            }
-
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    text = "Pick a Table (2 – 20)",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-
-            items(tables, key = { it }) { tableNumber ->
-                Button(
-                    onClick = { onSelectTable(tableNumber) },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = BolBuddyColors.PrimaryBlue,
-                        contentColor = Color.White,
-                    ),
-                    modifier = Modifier
-                        .height(68.dp)
-                        .testTag("table_btn_$tableNumber"),
-                ) {
-                    Text(
-                        text = "$tableNumber",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
+                HomeTab.REPORTS -> {
+                    ReportsTabContent(
+                        uiState = uiState,
+                        onSelectPeriod = onSelectReportPeriod,
+                        onPracticeHighlight = onPracticeReportHighlight,
                     )
                 }
-            }
 
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = BolBuddyColors.SoftBlueBg),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "Coming Next in Slice 3B",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = BolBuddyColors.NeutralInk,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "• Chapter Q&A, Fill-in-the-Blanks & Word Meanings (English & Hindi)",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = BolBuddyColors.NeutralInk,
-                        )
-                    }
+                HomeTab.SETTINGS -> {
+                    SettingsTabContent(
+                        uiState = uiState,
+                        onEditProfile = {
+                            editingProfileTarget = profile
+                            showProfileDialog = true
+                        },
+                        onAddProfile = {
+                            editingProfileTarget = null
+                            showProfileDialog = true
+                        },
+                        onOpenClassPicker = { showClassPickerDialog = true },
+                        onToggleParentLock = onToggleParentLock,
+                        onToggleAutoReadMistakes = onToggleAutoReadMistakes,
+                        onToggleWaitOnMistake = onToggleWaitOnMistake,
+                        onToggleHaptics = onToggleHaptics,
+                        onToggleNoisyRoomFilter = onToggleNoisyRoomFilter,
+                        onToggleDebugTranscript = onToggleDebugTranscript,
+                        onDownloadHindiPack = onDownloadHindiPack,
+                        onCancelHindiPack = onCancelHindiPack,
+                        onOpenLicenses = onOpenLicenses,
+                    )
                 }
-            }
-        }
-            } else {
-                PoemsLibraryTabContent(
-                    uiState = uiState,
-                    onCapturePoemPhoto = onCapturePoemPhoto,
-                    onPickPoemFromGallery = onPickPoemFromGallery,
-                    onAddManualPoem = onAddManualPoem,
-                    onSelectPoem = onSelectPoem,
-                    onEditPoem = onEditPoem,
-                    onRequestDeletePoem = { poemToDelete = it },
-                    onDownloadHindiPack = onDownloadHindiPack,
-                    onCancelHindiPack = onCancelHindiPack,
-                )
             }
         }
     }
 
-    poemToDelete?.let { target ->
-        AlertDialog(
-            onDismissRequest = { poemToDelete = null },
-            title = { Text("Delete Poem?") },
-            text = { Text("Remove \"${target.title}\" from your saved poems?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeletePoem(target.id)
-                        poemToDelete = null
-                    },
-                ) {
-                    Text("Delete")
+    if (showProfileDialog) {
+        KidProfileEditorDialog(
+            initialProfile = editingProfileTarget,
+            onDismiss = { showProfileDialog = false },
+            onSave = { name, avatarKey, ageYears, initialClass ->
+                val target = editingProfileTarget
+                if (target != null) {
+                    onUpdateProfile(name, avatarKey, ageYears)
+                } else {
+                    onCreateProfile(name, avatarKey, ageYears, initialClass)
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { poemToDelete = null }) {
-                    Text("Cancel")
-                }
+                showProfileDialog = false
             },
         )
     }
 
-    if (showRenameDialog) {
-        var draftName by remember(profile?.name) { mutableStateOf(profile?.name ?: "Learner") }
-        AlertDialog(
-            onDismissRequest = { showRenameDialog = false },
-            title = { Text("Child Name") },
-            text = {
-                OutlinedTextField(
-                    value = draftName,
-                    onValueChange = { draftName = it },
-                    singleLine = true,
-                    label = { Text("Name") },
-                    modifier = Modifier.testTag("profile_name_input"),
-                )
+    if (showClassPickerDialog) {
+        val existingClasses = uiState.allSubjects.map { it.classLabel }.distinct()
+        ClassPickerDialog(
+            profileName = profile?.name ?: "Learner",
+            activeClass = uiState.activeClass,
+            highestClass = uiState.highestClass,
+            existingClasses = existingClasses,
+            onDismiss = { showClassPickerDialog = false },
+            onSelectExistingClass = { cls ->
+                onSwitchActiveClass(cls)
+                showClassPickerDialog = false
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onRenameProfile(draftName)
-                        showRenameDialog = false
-                    },
-                    modifier = Modifier.testTag("save_profile_button"),
-                ) {
-                    Text("Save")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRenameDialog = false }) {
-                    Text("Cancel")
-                }
+            onPromoteWithConfirm = { targetClass, deleteOld ->
+                onPromoteClass(targetClass, deleteOld)
+                showClassPickerDialog = false
             },
         )
     }
-}
 
-private enum class RandomRangePreset(val label: String, val min: Int, val max: Int) {
-    UP_TO_10("2 – 10", 2, 10),
-    UP_TO_12("2 – 12", 2, 12),
-    UP_TO_20("2 – 20", 2, 20),
-    SINGLE("Single", 7, 7),
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun RandomTableQuizCard(
-    onStartQuiz: (minTable: Int, maxTable: Int, count: Int) -> Unit,
-) {
-    var selectedPreset by remember { mutableStateOf(RandomRangePreset.UP_TO_10) }
-    var singleTable by remember { mutableStateOf(7) }
-    var questionCount by remember { mutableStateOf(10) }
-
-    Card(
-        colors = CardDefaults.cardColors(containerColor = BolBuddyColors.CardSurface),
-        modifier = Modifier.fillMaxWidth().testTag("random_table_quiz_card"),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Rounded.Shuffle,
-                    contentDescription = null,
-                    tint = BolBuddyColors.PrimaryBlue,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text(
-                        text = "Random Table Quiz",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        text = "Spoken dodging-table questions with hands-free answer check",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = BolBuddyColors.MutedText,
-                    )
-                }
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                RandomRangePreset.entries.forEach { preset ->
-                    FilterChip(
-                        selected = selectedPreset == preset,
-                        onClick = { selectedPreset = preset },
-                        label = { Text(preset.label) },
-                        modifier = Modifier.testTag("quiz_range_${preset.name.lowercase()}"),
-                    )
-                }
-            }
-
-            if (selectedPreset == RandomRangePreset.SINGLE) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = { if (singleTable > 2) singleTable -= 1 },
-                        enabled = singleTable > 2,
-                    ) {
-                        Text("-")
-                    }
-                    Text(
-                        text = "Table of $singleTable",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    OutlinedButton(
-                        onClick = { if (singleTable < 20) singleTable += 1 },
-                        enabled = singleTable < 20,
-                    ) {
-                        Text("+")
-                    }
-                }
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("Questions:", style = MaterialTheme.typography.bodyMedium, color = BolBuddyColors.MutedText)
-                listOf(10, 15, 20).forEach { count ->
-                    FilterChip(
-                        selected = questionCount == count,
-                        onClick = { questionCount = count },
-                        label = { Text("$count") },
-                        modifier = Modifier.testTag("quiz_count_$count"),
-                    )
-                }
-            }
-
-            Button(
-                onClick = {
-                    val minT = if (selectedPreset == RandomRangePreset.SINGLE) singleTable else selectedPreset.min
-                    val maxT = if (selectedPreset == RandomRangePreset.SINGLE) singleTable else selectedPreset.max
-                    onStartQuiz(minT, maxT, questionCount)
-                },
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("start_random_quiz_btn"),
-            ) {
-                Text("Start Random Quiz")
-            }
-        }
-    }
-}
-
-@Composable
-private fun RewardBadge(
-    modifier: Modifier = Modifier,
-    icon: @Composable () -> Unit,
-    label: String,
-    value: String,
-    valueTag: String,
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = BolBuddyColors.CardSurface,
-        tonalElevation = 1.dp,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            icon()
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
-                Text(value, style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag(valueTag))
-                Text(label, style = MaterialTheme.typography.bodyMedium, color = BolBuddyColors.MutedText)
-            }
-        }
-    }
-}
-
-@Composable
-private fun OptionToggleRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    tag: String,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = BolBuddyColors.MutedText)
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.testTag(tag),
+    if (showCreateSubjectDialog) {
+        CreateSubjectDialog(
+            classLabel = uiState.activeClass,
+            onDismiss = { showCreateSubjectDialog = false },
+            onConfirm = { name, lang ->
+                onCreateSubject(name, lang)
+                showCreateSubjectDialog = false
+            },
         )
     }
-}
 
-@Composable
-private fun PoemsLibraryTabContent(
-    uiState: HomeUiState,
-    onCapturePoemPhoto: () -> Unit,
-    onPickPoemFromGallery: () -> Unit,
-    onAddManualPoem: () -> Unit,
-    onSelectPoem: (PoemItemEntity) -> Unit,
-    onEditPoem: (PoemItemEntity) -> Unit,
-    onRequestDeletePoem: (PoemItemEntity) -> Unit,
-    onDownloadHindiPack: () -> Unit,
-    onCancelHindiPack: () -> Unit,
-) {
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = BolBuddyColors.CardSurface),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Add a Poem or Rhyme", style = MaterialTheme.typography.titleMedium)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Button(
-                            onClick = onCapturePoemPhoto,
-                            modifier = Modifier.weight(1f).testTag("add_poem_camera_btn"),
-                        ) {
-                            Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Camera")
-                        }
-                        OutlinedButton(
-                            onClick = onPickPoemFromGallery,
-                            modifier = Modifier.weight(1f).testTag("add_poem_gallery_btn"),
-                        ) {
-                            Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Gallery")
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = onAddManualPoem,
-                        modifier = Modifier.fillMaxWidth().testTag("add_poem_manual_btn"),
-                    ) {
-                        Text("Type or Paste Text")
-                    }
-                    Text(
-                        text = "Tip: You can also Share poem text or photos directly from WhatsApp to BolBuddy.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = BolBuddyColors.MutedText,
-                    )
-                }
-            }
-        }
-
-        item {
-            HindiVoiceStatusCard(
-                status = uiState.voicePackState.hindiStatus,
-                error = uiState.voicePackState.hindiError,
-                onDownload = onDownloadHindiPack,
-                onCancel = onCancelHindiPack,
-            )
-        }
-
-        item {
-            Text(
-                text = "Saved Poems (${uiState.poems.size})",
-                style = MaterialTheme.typography.titleLarge,
-            )
-        }
-
-        if (uiState.poems.isEmpty()) {
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = BolBuddyColors.SoftBlueBg),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = "No poems saved yet. Snap a textbook page, choose a photo, or paste a rhyme to start!",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = BolBuddyColors.NeutralInk,
-                        modifier = Modifier.padding(16.dp),
-                    )
-                }
-            }
-        } else {
-            items(uiState.poems, key = { it.id }) { poem ->
-                val lineCount = PoemTextNormalizer.splitPoemLines(poem.bodyText).size
-                val topicLabel = poem.topicId?.let { uiState.topicTitlesById[it] } ?: "General"
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = BolBuddyColors.CardSurface),
-                    modifier = Modifier.fillMaxWidth().testTag("poem_card_${poem.id}"),
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(poem.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text(
-                                    text = "${poem.languageTag.uppercase()} · $topicLabel · $lineCount lines",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = BolBuddyColors.MutedText,
-                                )
-                            }
-                            IconButton(
-                                onClick = { onEditPoem(poem) },
-                                modifier = Modifier.testTag("edit_poem_${poem.id}"),
-                            ) {
-                                Icon(Icons.Outlined.Edit, contentDescription = "Edit Poem")
-                            }
-                            IconButton(
-                                onClick = { onRequestDeletePoem(poem) },
-                                modifier = Modifier.testTag("delete_poem_${poem.id}"),
-                            ) {
-                                Icon(Icons.Outlined.Delete, contentDescription = "Delete Poem")
-                            }
-                        }
-                        Button(
-                            onClick = { onSelectPoem(poem) },
-                            modifier = Modifier.fillMaxWidth().testTag("practice_poem_${poem.id}"),
-                        ) {
-                            Text("Practice Poem")
-                        }
-                    }
-                }
-            }
-        }
+    chapterDialogSubject?.let { subject ->
+        CreateChapterDialog(
+            subjectName = subject.name,
+            onDismiss = { chapterDialogSubject = null },
+            onConfirm = { title ->
+                onCreateChapter(subject.id, title)
+                chapterDialogSubject = null
+            },
+        )
     }
-}
 
-@Composable
-private fun HindiVoiceStatusCard(
-    status: ModelPackStatus,
-    error: String?,
-    onDownload: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (status is ModelPackStatus.Ready) BolBuddyColors.GreenBg else BolBuddyColors.CardSurface,
-        ),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            when (status) {
-                is ModelPackStatus.Ready -> {
-                    Text(
-                        text = "Hindi Voice Ready (Offline)",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = BolBuddyColors.GreenInk,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                is ModelPackStatus.Downloading -> {
-                    val progress = if (status.totalBytes > 0L) {
-                        (status.bytesDownloaded.toFloat() / status.totalBytes.toFloat()).coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    }
-                    Text("Downloading Hindi Voice (${(progress * 100).toInt()}%)...", style = MaterialTheme.typography.titleSmall)
-                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                    TextButton(onClick = onCancel) { Text("Cancel") }
-                }
-                is ModelPackStatus.Verifying -> {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp))
-                        Text("Verifying Hindi voice pack...", style = MaterialTheme.typography.titleSmall)
-                    }
-                }
-                else -> {
-                    val errText = error ?: (status as? ModelPackStatus.Failed)?.message
-                    Text(
-                        text = "Hindi Poems Voice Pack (~173 MB, optional)",
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    if (errText != null) {
-                        Text(errText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
-                    OutlinedButton(
-                        onClick = onDownload,
-                        modifier = Modifier.fillMaxWidth().testTag("download_hindi_btn"),
-                    ) {
-                        Text(if (errText != null) "Retry Hindi Voice Download" else "Download Hindi Voice")
-                    }
-                }
-            }
-        }
+    if (showAddMaterialModal) {
+        val (subjId, topicId) = addMaterialContext ?: (uiState.selectedSubjectId to uiState.selectedChapterId)
+        AddMaterialMethodDialog(
+            title = "Add Study Material",
+            onDismiss = { showAddMaterialModal = false },
+            onCameraScan = {
+                showAddMaterialModal = false
+                onCaptureStudyPhoto(subjId, topicId)
+            },
+            onPickImage = {
+                showAddMaterialModal = false
+                onPickStudyFromGallery(subjId, topicId)
+            },
+            onPasteOrType = {
+                showAddMaterialModal = false
+                onAddManualStudy(subjId, topicId, false)
+            },
+            onVoiceDictate = {
+                showAddMaterialModal = false
+                onAddManualStudy(subjId, topicId, true)
+            },
+        )
+    }
+
+    val gateLabel = pendingGateActionLabel
+    val gateChallenge = pendingGateChallenge
+    if (gateLabel != null && gateChallenge != null) {
+        ParentLockDialog(
+            actionLabel = gateLabel,
+            challenge = gateChallenge,
+            onUnlockSuccess = {
+                val callback = pendingGateCallback
+                pendingGateActionLabel = null
+                pendingGateChallenge = null
+                pendingGateCallback = null
+                callback?.invoke()
+            },
+            onDismiss = {
+                pendingGateActionLabel = null
+                pendingGateChallenge = null
+                pendingGateCallback = null
+            },
+        )
     }
 }

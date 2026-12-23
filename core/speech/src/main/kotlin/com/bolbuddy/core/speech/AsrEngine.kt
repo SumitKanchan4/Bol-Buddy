@@ -11,6 +11,9 @@ data class AsrConfig(
     val languageCode: String = "en",
     val enableAec: Boolean = false,
     val noisyRoomFilter: Boolean = false,
+    val silenceCommitShortSec: Float = 0.75f,
+    val silenceCommitLongSec: Float = 0.35f,
+    val maxUtteranceSec: Float = 6.0f,
 )
 
 /**
@@ -22,6 +25,8 @@ sealed interface AsrEvent {
     data class FinalText(val text: String) : AsrEvent
     /** End-pointed speech audio was captured by VAD but decoded to empty text. */
     data object UnrecognizedSpeech : AsrEvent
+    /** Throttled signal emitted (~380 ms) while VAD detects active speech audio. */
+    data object SpeechActivity : AsrEvent
     data class Amplitude(val level: Float) : AsrEvent
     data class Error(val message: String, val cause: Throwable? = null) : AsrEvent
     data object Stopped : AsrEvent

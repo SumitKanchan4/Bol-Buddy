@@ -8,6 +8,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.bolbuddy.core.domain.MistakeType
 import com.bolbuddy.core.domain.PoemMistake
 import com.bolbuddy.core.domain.PoemSessionSummary
+import com.bolbuddy.core.domain.StudyMistake
+import com.bolbuddy.core.domain.StudyQuestionDraft
+import com.bolbuddy.core.domain.StudyQuestionType
+import com.bolbuddy.core.domain.StudyQuizItem
+import com.bolbuddy.core.domain.StudyQuizSummary
 import com.bolbuddy.core.domain.TableMistake
 import com.bolbuddy.core.domain.TableSessionSummary
 import org.junit.Assert.assertFalse
@@ -43,8 +48,8 @@ class BolBuddyDatabaseTest {
 
     @Test
     fun seedsDefaultProfileAndRecordsSessionMistakesAndRewards() = runTest {
-        val profile = repository.ensureDefaultProfile(defaultName = "Kiaan")
-        assertEquals("Kiaan", profile.name)
+        val profile = repository.ensureDefaultProfile(defaultName = "Aarav")
+        assertEquals("Aarav", profile.name)
         assertTrue(profile.isDefault)
 
         val subjects = db.syllabusDao().observeSubjects(profile.id).first()
@@ -256,9 +261,9 @@ class BolBuddyDatabaseTest {
         v1.execSQL("INSERT INTO `subjects` (`id`, `profileId`, `name`) VALUES (1, 1, 'Maths'), (2, 1, 'English')")
         v1.close()
 
-        // Opening with Room v2 runs MIGRATION_1_2 and Room's full compile-time schema validation!
+        // Opening with Room v4 runs MIGRATION_1_2 + MIGRATION_2_3 + MIGRATION_3_4 and Room's compile-time schema validation!
         val migratedDb = Room.databaseBuilder(context, BolBuddyDatabase::class.java, dbName)
-            .addMigrations(BolBuddyDatabase.MIGRATION_1_2)
+            .addMigrations(BolBuddyDatabase.MIGRATION_1_2, BolBuddyDatabase.MIGRATION_2_3, BolBuddyDatabase.MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
         try {
@@ -278,6 +283,342 @@ class BolBuddyDatabaseTest {
                 topicId = null,
             )
             assertEquals("Jack and Jill", migratedRepo.getPoemById(poemId)?.title)
+        } finally {
+            migratedDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun migratesV2ToV3PreservingPoemsSettingHindiLanguageAndStoringStudyQuestionsAndAccuracy() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "bolbuddy_v2_to_v3_test.db"
+        context.deleteDatabase(dbName)
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+
+        val v2 = SQLiteDatabase.openOrCreateDatabase(dbFile, null)
+        v2.execSQL("PRAGMA user_version = 2")
+        v2.execSQL(
+            """
+            CREATE TABLE `kid_profiles` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `name` TEXT NOT NULL,
+                `streakCount` INTEGER NOT NULL,
+                `totalStars` INTEGER NOT NULL,
+                `isDefault` INTEGER NOT NULL,
+                `createdAtEpochMs` INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        v2.execSQL(
+            """
+            CREATE TABLE `subjects` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `name` TEXT NOT NULL,
+                FOREIGN KEY(`profileId`) REFERENCES `kid_profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        v2.execSQL("CREATE INDEX `index_subjects_profileId` ON `subjects` (`profileId`)")
+        v2.execSQL(
+            """
+            CREATE TABLE `topics` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `subjectId` INTEGER NOT NULL,
+                `title` TEXT NOT NULL,
+                FOREIGN KEY(`subjectId`) REFERENCES `subjects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        v2.execSQL("CREATE INDEX `index_topics_subjectId` ON `topics` (`subjectId`)")
+        v2.execSQL(
+            """
+            CREATE TABLE `practice_sessions` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `topicId` INTEGER,
+                `mode` TEXT NOT NULL,
+                `targetLabel` TEXT NOT NULL,
+                `redCount` INTEGER NOT NULL,
+                `starsEarned` INTEGER NOT NULL,
+                `isCleanRun` INTEGER NOT NULL,
+                `completedAtEpochMs` INTEGER NOT NULL,
+                FOREIGN KEY(`profileId`) REFERENCES `kid_profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                FOREIGN KEY(`topicId`) REFERENCES `topics`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+            )
+            """.trimIndent(),
+        )
+        v2.execSQL("CREATE INDEX `index_practice_sessions_profileId` ON `practice_sessions` (`profileId`)")
+        v2.execSQL("CREATE INDEX `index_practice_sessions_topicId` ON `practice_sessions` (`topicId`)")
+        v2.execSQL(
+            """
+            CREATE TABLE `mistake_records` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `sessionId` INTEGER NOT NULL,
+                `expectedText` TEXT NOT NULL,
+                `heardText` TEXT NOT NULL,
+                `mistakeType` TEXT NOT NULL,
+                FOREIGN KEY(`sessionId`) REFERENCES `practice_sessions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        v2.execSQL("CREATE INDEX `index_mistake_records_sessionId` ON `mistake_records` (`sessionId`)")
+        v2.execSQL(
+            """
+            CREATE TABLE `poem_items` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `topicId` INTEGER,
+                `title` TEXT NOT NULL,
+                `bodyText` TEXT NOT NULL,
+                `languageTag` TEXT NOT NULL,
+                `sourceType` TEXT NOT NULL,
+                `updatedAtEpochMs` INTEGER NOT NULL,
+                FOREIGN KEY(`profileId`) REFERENCES `kid_profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                FOREIGN KEY(`topicId`) REFERENCES `topics`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+            )
+            """.trimIndent(),
+        )
+        v2.execSQL("CREATE INDEX `index_poem_items_profileId` ON `poem_items` (`profileId`)")
+        v2.execSQL("CREATE INDEX `index_poem_items_topicId` ON `poem_items` (`topicId`)")
+        v2.execSQL(
+            "INSERT INTO `kid_profiles` (`id`, `name`, `streakCount`, `totalStars`, `isDefault`, `createdAtEpochMs`) VALUES (1, 'Aarav', 2, 10, 1, 1000)",
+        )
+        v2.execSQL("INSERT INTO `subjects` (`id`, `profileId`, `name`) VALUES (1, 1, 'English'), (2, 1, 'Hindi')")
+        v2.execSQL("INSERT INTO `poem_items` (`id`, `profileId`, `topicId`, `title`, `bodyText`, `languageTag`, `sourceType`, `updatedAtEpochMs`) VALUES (1, 1, NULL, 'Rain', 'Rain rain go away', 'en', 'MANUAL', 1200)")
+        v2.close()
+
+        val migratedDb = Room.databaseBuilder(context, BolBuddyDatabase::class.java, dbName)
+            .addMigrations(BolBuddyDatabase.MIGRATION_1_2, BolBuddyDatabase.MIGRATION_2_3, BolBuddyDatabase.MIGRATION_3_4)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repo = PracticeDataRepository(migratedDb, clockMs = { 50_000L })
+            val subjects = repo.getSubjectsForProfile(1L)
+            assertEquals("en", subjects.first { it.name == "English" }.languageTag)
+            assertEquals("hi", subjects.first { it.name == "Hindi" }.languageTag)
+            assertEquals("Rain", repo.getPoemById(1L)?.title)
+
+            val science = repo.ensureSubject(1L, "Science", "en")
+            val plants = repo.ensureChapter(science.id, "Chapter 1: Plants")
+            val savedCount = repo.saveStudyQuestions(
+                profileId = 1L,
+                topicId = plants.id,
+                drafts = listOf(
+                    StudyQuestionDraft("Why do leaves look green?", "Chlorophyll makes leaves green", StudyQuestionType.QA),
+                    StudyQuestionDraft("Plants breathe through ____.", "stomata", StudyQuestionType.FILL_BLANK, languageOverrideTag = "en"),
+                ),
+                defaultLanguageTag = science.languageTag,
+                sourceType = "OCR",
+            )
+            assertEquals(2, savedCount)
+
+            val loaded = repo.getStudyQuestionsForTopic(plants.id)
+            assertEquals(2, loaded.size)
+            assertEquals(StudyQuestionType.QA.name, loaded[0].questionType)
+
+            val summary = StudyQuizSummary(
+                subjectName = science.name,
+                chapterTitle = plants.title,
+                languageTag = "en",
+                totalQuestions = 2,
+                attemptedCount = 2,
+                correctCount = 1,
+                redCount = 1,
+                accuracyPercent = 50,
+                mistakes = listOf(
+                    StudyMistake(1, StudyQuestionType.FILL_BLANK, "Plants breathe through ____.", "stomata", "roots", 0, MistakeType.WRONG_ANSWER),
+                ),
+                missedItems = listOf(
+                    StudyQuizItem(loaded[1].id, 1, StudyQuestionType.FILL_BLANK, loaded[1].promptText, loaded[1].answerText, "en"),
+                ),
+                starsEarned = 1,
+            )
+            repo.saveStudySummary(1L, summary, topicId = plants.id)
+
+            val recent = repo.observeRecentSessions(1L).first().single()
+            assertEquals(PracticeDataRepository.MODE_STUDY_QA, recent.mode)
+            assertEquals(science.id, recent.subjectId)
+            assertEquals(50, recent.accuracyPercent)
+            assertEquals(2, recent.totalQuestions)
+            assertEquals(1, recent.correctCount)
+        } finally {
+            migratedDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun migratesV3ToV4PreservingDataAndHandlesMultiProfileAndClassPromotion() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "bolbuddy_v3_to_v4_test.db"
+        context.deleteDatabase(dbName)
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+
+        val v3 = SQLiteDatabase.openOrCreateDatabase(dbFile, null)
+        v3.execSQL("PRAGMA user_version = 3")
+        v3.execSQL(
+            """
+            CREATE TABLE `kid_profiles` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `name` TEXT NOT NULL,
+                `streakCount` INTEGER NOT NULL,
+                `totalStars` INTEGER NOT NULL,
+                `isDefault` INTEGER NOT NULL,
+                `createdAtEpochMs` INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        v3.execSQL(
+            """
+            CREATE TABLE `subjects` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `name` TEXT NOT NULL,
+                `languageTag` TEXT NOT NULL,
+                FOREIGN KEY(`profileId`) REFERENCES `kid_profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        v3.execSQL("CREATE INDEX `index_subjects_profileId` ON `subjects` (`profileId`)")
+        v3.execSQL(
+            """
+            CREATE TABLE `topics` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `subjectId` INTEGER NOT NULL,
+                `title` TEXT NOT NULL,
+                FOREIGN KEY(`subjectId`) REFERENCES `subjects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        v3.execSQL("CREATE INDEX `index_topics_subjectId` ON `topics` (`subjectId`)")
+        v3.execSQL(
+            """
+            CREATE TABLE `practice_sessions` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `topicId` INTEGER,
+                `mode` TEXT NOT NULL,
+                `targetLabel` TEXT NOT NULL,
+                `redCount` INTEGER NOT NULL,
+                `starsEarned` INTEGER NOT NULL,
+                `isCleanRun` INTEGER NOT NULL,
+                `completedAtEpochMs` INTEGER NOT NULL,
+                `subjectId` INTEGER,
+                `accuracyPercent` INTEGER NOT NULL,
+                `totalQuestions` INTEGER NOT NULL,
+                `correctCount` INTEGER NOT NULL,
+                FOREIGN KEY(`profileId`) REFERENCES `kid_profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                FOREIGN KEY(`topicId`) REFERENCES `topics`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+            )
+            """.trimIndent(),
+        )
+        v3.execSQL("CREATE INDEX `index_practice_sessions_profileId` ON `practice_sessions` (`profileId`)")
+        v3.execSQL("CREATE INDEX `index_practice_sessions_topicId` ON `practice_sessions` (`topicId`)")
+        v3.execSQL(
+            """
+            CREATE TABLE `mistake_records` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `sessionId` INTEGER NOT NULL,
+                `expectedText` TEXT NOT NULL,
+                `heardText` TEXT NOT NULL,
+                `mistakeType` TEXT NOT NULL,
+                FOREIGN KEY(`sessionId`) REFERENCES `practice_sessions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        v3.execSQL("CREATE INDEX `index_mistake_records_sessionId` ON `mistake_records` (`sessionId`)")
+        v3.execSQL(
+            """
+            CREATE TABLE `poem_items` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `topicId` INTEGER,
+                `title` TEXT NOT NULL,
+                `bodyText` TEXT NOT NULL,
+                `languageTag` TEXT NOT NULL,
+                `sourceType` TEXT NOT NULL,
+                `updatedAtEpochMs` INTEGER NOT NULL,
+                FOREIGN KEY(`profileId`) REFERENCES `kid_profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                FOREIGN KEY(`topicId`) REFERENCES `topics`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+            )
+            """.trimIndent(),
+        )
+        v3.execSQL("CREATE INDEX `index_poem_items_profileId` ON `poem_items` (`profileId`)")
+        v3.execSQL("CREATE INDEX `index_poem_items_topicId` ON `poem_items` (`topicId`)")
+        v3.execSQL(
+            """
+            CREATE TABLE `study_questions` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `topicId` INTEGER NOT NULL,
+                `questionType` TEXT NOT NULL,
+                `promptText` TEXT NOT NULL,
+                `answerText` TEXT NOT NULL,
+                `languageTag` TEXT NOT NULL,
+                `sourceType` TEXT NOT NULL,
+                `updatedAtEpochMs` INTEGER NOT NULL,
+                FOREIGN KEY(`profileId`) REFERENCES `kid_profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                FOREIGN KEY(`topicId`) REFERENCES `topics`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        v3.execSQL("CREATE INDEX `index_study_questions_profileId` ON `study_questions` (`profileId`)")
+        v3.execSQL("CREATE INDEX `index_study_questions_topicId` ON `study_questions` (`topicId`)")
+        v3.execSQL(
+            "INSERT INTO `kid_profiles` (`id`, `name`, `streakCount`, `totalStars`, `isDefault`, `createdAtEpochMs`) VALUES (1, 'Aarav', 3, 21, 1, 1000)",
+        )
+        v3.execSQL("INSERT INTO `subjects` (`id`, `profileId`, `name`, `languageTag`) VALUES (1, 1, 'English', 'en')")
+        v3.execSQL("INSERT INTO `topics` (`id`, `subjectId`, `title`) VALUES (1, 1, 'Unit 1: Wake Up')")
+        v3.execSQL("INSERT INTO `poem_items` (`id`, `profileId`, `topicId`, `title`, `bodyText`, `languageTag`, `sourceType`, `updatedAtEpochMs`) VALUES (1, 1, 1, 'Wake Up', 'Wake up it is a lovely day', 'en', 'MANUAL', 1500)")
+        v3.close()
+
+        val migratedDb = Room.databaseBuilder(context, BolBuddyDatabase::class.java, dbName)
+            .addMigrations(
+                BolBuddyDatabase.MIGRATION_1_2,
+                BolBuddyDatabase.MIGRATION_2_3,
+                BolBuddyDatabase.MIGRATION_3_4,
+            )
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repo = PracticeDataRepository(migratedDb, clockMs = { 90_000L })
+            val aarav = repo.ensureDefaultProfile()
+            assertEquals("Class 1", aarav.activeClass)
+            assertEquals("Class 1", aarav.highestClass)
+            assertEquals("ASTRONAUT", aarav.avatarKey)
+
+            // Promote keeping archive
+            val promotedKeep = repo.promoteProfileClass(aarav.id, "Class 2", deletePreviousClassAssets = false)!!
+            assertEquals("Class 2", promotedKeep.activeClass)
+            assertEquals("Class 2", promotedKeep.highestClass)
+            assertTrue("Expected archived poem to remain accessible", repo.getPoemById(1L) != null)
+
+            // Switch back to older Class 1: remembers activeClass=Class 1 while preserving highestClass=Class 2
+            val switchedBack = repo.switchActiveClass(aarav.id, "Class 1")!!
+            assertEquals("Class 1", switchedBack.activeClass)
+            assertEquals("Class 2", switchedBack.highestClass)
+
+            // Record universal table session, then promote deleting Class 1 assets
+            repo.saveTableSummary(
+                aarav.id,
+                TableSessionSummary(2, 10, 10, 0, emptyList(), 3),
+            )
+            val promotedDelete = repo.promoteProfileClass(aarav.id, "Class 3", deletePreviousClassAssets = true)!!
+            assertEquals("Class 3", promotedDelete.activeClass)
+            assertEquals("Class 3", promotedDelete.highestClass)
+            assertNull(repo.getPoemById(1L))
+            assertTrue(repo.observeRecentSessions(aarav.id).first().isNotEmpty())
+
+            // Create secondary profile with OWL avatar & Class 2
+            val aanya = repo.createProfile("Aanya", avatarKey = "OWL", ageYears = 6, initialClass = "Class 2")
+            assertEquals("OWL", aanya.avatarKey)
+            assertEquals(6, aanya.ageYears)
+            assertEquals("Class 2", aanya.activeClass)
+            assertEquals(listOf("Maths", "English", "Hindi"), repo.getSubjectsForProfile(aanya.id).map { it.name })
         } finally {
             migratedDb.close()
             context.deleteDatabase(dbName)

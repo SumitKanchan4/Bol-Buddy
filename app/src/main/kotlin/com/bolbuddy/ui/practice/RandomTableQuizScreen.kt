@@ -66,6 +66,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.bolbuddy.core.domain.FeedbackSignal
+import com.bolbuddy.core.domain.StickerProgress
+import com.bolbuddy.core.speech.TtsEngine
 import com.bolbuddy.core.speech.TtsVoiceAvailability
 import com.bolbuddy.ui.theme.BolBuddyColors
 import com.bolbuddy.ui.theme.resolveFeedbackPalette
@@ -88,6 +90,9 @@ fun RandomTableQuizRouteScreen(
     onRetryMissedOnly: () -> Unit,
     onPracticeAgain: () -> Unit,
     onBackHome: () -> Unit,
+    ttsEngine: TtsEngine? = null,
+    autoReadMistakes: Boolean = false,
+    stickerProgress: StickerProgress? = null,
     autoRequestPermission: Boolean = true,
     initialPermissionGrantedOverride: Boolean? = null,
 ) {
@@ -98,6 +103,9 @@ fun RandomTableQuizRouteScreen(
             onRetryMissedOnly = if (summary.missedQuestions.isNotEmpty()) onRetryMissedOnly else null,
             onPracticeAgain = onPracticeAgain,
             onBackHome = onBackHome,
+            ttsEngine = ttsEngine,
+            autoReadMistakes = autoReadMistakes,
+            stickerProgress = stickerProgress,
         )
         return
     }

@@ -28,6 +28,12 @@ interface KidProfileDao {
     @Query("UPDATE kid_profiles SET name = :newName WHERE id = :profileId")
     suspend fun renameProfile(profileId: Long, newName: String)
 
+    @Query("UPDATE kid_profiles SET name = :name, avatarKey = :avatarKey, ageYears = :ageYears WHERE id = :profileId")
+    suspend fun updateProfileDetails(profileId: Long, name: String, avatarKey: String, ageYears: Int?)
+
+    @Query("UPDATE kid_profiles SET activeClass = :activeClass, highestClass = :highestClass WHERE id = :profileId")
+    suspend fun updateProfileClasses(profileId: Long, activeClass: String, highestClass: String)
+
     @Query("UPDATE kid_profiles SET totalStars = :totalStars, streakCount = :streakCount WHERE id = :profileId")
     suspend fun updateRewards(profileId: Long, totalStars: Int, streakCount: Int)
 }
@@ -61,8 +67,56 @@ interface SyllabusDao {
     @Query("SELECT * FROM topics WHERE id = :topicId LIMIT 1")
     suspend fun getTopicById(topicId: Long): TopicEntity?
 
+    @Query("SELECT * FROM subjects WHERE id = :subjectId LIMIT 1")
+    suspend fun getSubjectById(subjectId: Long): SubjectEntity?
+
+    @Query("UPDATE subjects SET languageTag = :languageTag WHERE id = :subjectId")
+    suspend fun updateSubjectLanguage(subjectId: Long, languageTag: String)
+
     @Query("SELECT * FROM topics WHERE subjectId = :subjectId AND LOWER(title) = LOWER(:title) LIMIT 1")
     suspend fun findTopicByTitle(subjectId: Long, title: String): TopicEntity?
+
+    @Query("DELETE FROM topics WHERE id = :topicId")
+    suspend fun deleteTopicById(topicId: Long)
+
+    @Query("SELECT * FROM subjects WHERE profileId = :profileId AND classLabel = :classLabel ORDER BY id ASC")
+    suspend fun getSubjectsForProfileAndClass(profileId: Long, classLabel: String): List<SubjectEntity>
+
+    @Query("DELETE FROM subjects WHERE id = :subjectId")
+    suspend fun deleteSubjectById(subjectId: Long)
+
+    @Query("DELETE FROM topics WHERE subjectId = :subjectId")
+    suspend fun deleteTopicsBySubject(subjectId: Long)
+}
+
+/**
+ * Data access operations for saved study questions (Q&A, Blanks, Word Meanings).
+ */
+@Dao
+interface StudyQuestionDao {
+    @Query("SELECT * FROM study_questions WHERE profileId = :profileId ORDER BY topicId ASC, id ASC")
+    fun observeQuestions(profileId: Long): Flow<List<StudyQuestionEntity>>
+
+    @Query("SELECT * FROM study_questions WHERE topicId = :topicId ORDER BY id ASC")
+    suspend fun getQuestionsForTopic(topicId: Long): List<StudyQuestionEntity>
+
+    @Query("SELECT * FROM study_questions WHERE topicId = :topicId AND questionType = :questionType ORDER BY id ASC")
+    suspend fun getQuestionsForTopicAndType(topicId: Long, questionType: String): List<StudyQuestionEntity>
+
+    @Query("SELECT * FROM study_questions WHERE id = :questionId LIMIT 1")
+    suspend fun getQuestionById(questionId: Long): StudyQuestionEntity?
+
+    @Insert
+    suspend fun insertQuestions(questions: List<StudyQuestionEntity>): List<Long>
+
+    @Update
+    suspend fun updateQuestion(question: StudyQuestionEntity)
+
+    @Query("DELETE FROM study_questions WHERE id = :questionId")
+    suspend fun deleteQuestionById(questionId: Long)
+
+    @Query("DELETE FROM study_questions WHERE topicId = :topicId AND questionType = :questionType")
+    suspend fun deleteByTopicAndType(topicId: Long, questionType: String)
 }
 
 /**
@@ -84,6 +138,9 @@ interface PoemDao {
 
     @Query("DELETE FROM poem_items WHERE id = :poemId")
     suspend fun deletePoemById(poemId: Long)
+
+    @Query("DELETE FROM poem_items WHERE topicId = :topicId")
+    suspend fun deletePoemsByTopic(topicId: Long)
 }
 
 /**
@@ -98,7 +155,7 @@ interface PracticeSessionDao {
     suspend fun insertMistakes(mistakes: List<MistakeRecordEntity>)
 
     @Query("SELECT * FROM practice_sessions WHERE profileId = :profileId ORDER BY completedAtEpochMs DESC LIMIT :limit")
-    fun observeRecentSessions(profileId: Long, limit: Int = 20): Flow<List<PracticeSessionEntity>>
+    fun observeRecentSessions(profileId: Long, limit: Int = 200): Flow<List<PracticeSessionEntity>>
 
     @Query("SELECT * FROM mistake_records WHERE sessionId = :sessionId ORDER BY id ASC")
     suspend fun getMistakesForSession(sessionId: Long): List<MistakeRecordEntity>

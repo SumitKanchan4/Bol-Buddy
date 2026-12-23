@@ -60,6 +60,7 @@ class TablePracticeViewModel(
                             asrError = null,
                         )
                     }
+                    AsrEvent.SpeechActivity -> Unit
                     is AsrEvent.Amplitude -> {
                         _uiState.value = _uiState.value.copy(micAmplitude = event.level)
                     }

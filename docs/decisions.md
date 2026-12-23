@@ -18,6 +18,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ADR-012 | Hindi IndicConformer + ML Kit OCR | On-demand `AI4Bharat IndicConformer` Hindi INT8 (`models-v4`) + bundled ML Kit v2 (`Latin` + `Devanagari`) + multi-page CameraX/Crop/line-select scanner | Active |
 | ADR-013 | Noisy-Room Front-End Filtering | `95 Hz` HPF + percentile `AdaptiveVadGate` + windowed AGC + 6s overlap + optional hardware `Noisy Room Filter` toggle | Active |
 | ADR-014 | Phase 3 Quiz & Grading Model | Hands-free TTS→ASR turn-taking, 3-tier word-by-word `%` colors (`>=80%` Green, `50–79%` Amber, `<50%` Red), Subject language default + per-item override | Active |
+| ADR-015 | Phase 4 Student-First UX, Class Scoping & Trend Reports | 4 tabs (`Home`, `Subjects`, `Reports`, `Settings`), dedicated `Tables` screen (`2–5`..`16–20` bands), privacy-safe Kid Profiles (`Avatar Style`, `Active/Highest Class`, no `Sex`), `MIGRATION_3_4`, spoken mistake review, Voice Dictate & `Parent Lock` | Active |
 
 ---
 
@@ -76,3 +77,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 ### ADR-014: Phase 3 Oral Quiz Turn-Taking, Word-by-Word Grading & Subject Language Default
 * **Decision:** Build Phase 3 as Slice 3A (`AndroidOfflineTtsEngine` neural local voices + Random Table Quiz `2–20` + `Retry Missed Only`) and Slice 3B (`Profile → Subject → Chapter → Type` for EN/HI Q&A, Blanks, Word Meanings + `MIGRATION_2_3` session accuracy fields), using deterministic word-by-word matching with 3-tier live `%` colors (`>= 80%` Green, `50–79%` Amber, `< 50%` Red; strict `100%` pass for Tables/Blanks/Meanings, `>= 80%` for Q&A). Subjects set default `en`/`hi` language with per-item override; Finish-screen spoken mistake feedback & Progress Reports move to Phase 4.
 * **Reason:** Trains kids toward exact textbook recall without heavy SLM/embedding packs or `GPL`/`CC-BY-NC` TTS license conflicts (`espeak-ng`/`Piper`), avoids mid-item ASR language swaps, and preps Room metrics cleanly for Daily/7-day/Subject/Chapter reports.
+
+### ADR-015: Phase 4 4-Tab UX, Privacy-Safe Profiles, Universal Tables & Time-Trend Reports
+* **Decision:** Reorganize top-level navigation to `Home`, `Subjects`, `Reports`, and `Settings` (with Name+Avatar dropdown header, optional `Parent Lock` math check, and no `Sex` field). Scope subjects/chapters per active Class while keeping Multiplication Tables universal across all classes on a dedicated `Tables` screen (`2–5`..`16–20` bands + stepper), merge Poems + Study Q&A/Blanks/Meanings inside Chapters with offline Voice Dictate, compute `7D`/`30D`/`All` improved-vs-declined deltas in pure Kotlin, and read Finish-screen mistakes aloud via `TtsEngine`.
+* **Reason:** Matches kid/parent usability without redundant `(EN)`/`(HI)` clutter, complies strictly with Play Store Families privacy rules, avoids external chart/TTS license risks, and preserves Slice 2/3 data safely across Room `MIGRATION_3_4`.
