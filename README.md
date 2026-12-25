@@ -3,16 +3,17 @@
 Offline-first Android voice practice companion for kids to recite Maths tables, poems, and Q&As with instant Red/Green visual feedback.
 
 ## Architecture
-- `:app` — Jetpack Compose UI (Material 3) organized across 4 tabs (`Home`, `Books`, `Reports`, `Settings`), with the shared notebook look in `ui/components`, dedicated `Tables` screen, CameraX + multi-page Compose crop/line-select scanner, ML Kit offline OCR (`Latin` + `Devanagari`), offline Voice Dictate, Finish-screen spoken mistake review, and `ACTION_SEND`/`ACTION_SEND_MULTIPLE` share receiver
-- `:core:domain` — Pure Kotlin/JVM parsers (`IndianCadenceNormalizer`, `PoemTextNormalizer`, `StudyTextParser`), session state machines (`TableSessionEngine`, `RandomTableQuizEngine`, `PoemMatcher`, `StudyQuizEngine`), `ProgressReportEngine`, `StickerProgressCalculator`, `ClassCatalog`, `MistakeSpeechFormatter`, and manifest contracts
+- `:app` — Jetpack Compose UI (Material 3) organized across 4 tabs (`Home`, `Books`, `Plan`, `Reports`), with "Who is studying?" and "For parents" behind the child's name, with the shared notebook look in `ui/components`, dedicated `Tables` screen, adding a lesson by photo (CameraX, ML Kit offline OCR for `Latin` + `Devanagari`), gallery, voice or paste in `ui/add`, Finish-screen spoken mistake review, and `ACTION_SEND`/`ACTION_SEND_MULTIPLE` share receiver
+- `:core:domain` — Pure Kotlin/JVM parsers (`IndianCadenceNormalizer`, `PoemTextNormalizer`, `LessonSorter`, `SpokenLesson`, `StudyTextParser`), session state machines (`TableSessionEngine`, `PoemMatcher`, `StudyQuizEngine` with `TimesTableQuestions`), `Spelling`, `StudyReport`, `ClassCatalog`, `MistakeSpeechFormatter`, and manifest contracts
 - `:core:models` — GitHub Releases downloader, SHA-256 verification, and atomic model unpacking (`en` + on-demand `hi` voice packs)
 - `:core:speech` — Offline streaming audio capture (`Silero VAD` + AGC), `AsrEngine` (`Sherpa-ONNX` + English `Parakeet TDT-CTC 110M` / Hindi `IndicConformer` INT8), and `AndroidOfflineTtsEngine` (`TtsEngine`)
-- `:core:data` — Room database (`version = 4` with `MIGRATION_1_2`, `MIGRATION_2_3`, and `MIGRATION_3_4` adding privacy-safe kid profiles/classes, class-scoped `subjects`, `study_questions`, and session accuracy metrics) and DataStore preferences
+- `:core:data` — Room database (`version = 9`, a tested migration for every step) with kids, class-scoped `subjects`, books, chapters, `study_questions`, every single answer (`item_attempts`) and the weekly plan, and DataStore preferences
 
 ## Documentation & Guardrails
 - Product Blueprint: [docs/reefined-idea.md](docs/reefined-idea.md)
 - Implementation Spec: [docs/implementation.md](docs/implementation.md)
 - Delivery Tasks: [docs/tasks.md](docs/tasks.md)
+- Tests on a Real Phone: [docs/phone-tests.md](docs/phone-tests.md)
 - Decision Log: [docs/decisions.md](docs/decisions.md)
 - Workspace Guardrails: [GEMINI.md](GEMINI.md)
 

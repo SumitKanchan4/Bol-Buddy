@@ -33,6 +33,12 @@ data class TtsVoiceCandidate(
  * Pure voice-selection helper picking the highest-quality installed offline voice matching [targetLanguage].
  */
 object OfflineTtsVoiceSelector {
+    /**
+     * Google's Indian voices that sound like a woman, as Mithu should (ADR-016). Android does not say which they are,
+     * so their pitch was measured in Dec 2026: these are 233 to 273 Hz, the others 134 to 169 Hz.
+     */
+    private val FEMALE_VOICES = setOf("en-in-x-ahp", "en-in-x-ena", "en-in-x-enc", "hi-in-x-hia", "hi-in-x-hic")
+
     fun selectBestVoice(
         candidates: List<TtsVoiceCandidate>,
         targetLanguage: String,
@@ -49,6 +55,7 @@ object OfflineTtsVoiceSelector {
         return installedLocal.maxWithOrNull(
             compareBy<TtsVoiceCandidate>(
                 { it.country.equals(preferredCountry, ignoreCase = true) },
+                { voice -> FEMALE_VOICES.any { voice.name.startsWith(it, ignoreCase = true) } },
                 { it.quality },
                 { it.name },
             ),
@@ -152,7 +159,7 @@ class AndroidOfflineTtsEngine(
             val params = Bundle().apply {
                 putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, utteranceId)
             }
-            Log.d(TAG, "speak id=$utteranceId lang=$languageTag text='$cleanText'")
+            Log.d(TAG, "speak id=$utteranceId lang=$languageTag")
             val result = runCatching {
                 engine.speak(cleanText, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
             }.getOrDefault(TextToSpeech.ERROR)
@@ -199,7 +206,7 @@ class AndroidOfflineTtsEngine(
             initResult = deferred
             withContext(Dispatchers.Main.immediate) {
                 var instance: TextToSpeech? = null
-                instance = TextToSpeech(appContext) { status ->
+                val onInit = TextToSpeech.OnInitListener { status ->
                     val ok = status == TextToSpeech.SUCCESS
                     if (!ok) {
                         Log.w(TAG, "TextToSpeech initialization failed with status=$status")
@@ -208,6 +215,7 @@ class AndroidOfflineTtsEngine(
                         deferred.complete(ok)
                     }
                 }
+                instance = TextToSpeech(appContext, onInit, PREFERRED_ENGINE)
                 instance.setOnUtteranceProgressListener(
                     object : UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) = Unit
@@ -284,6 +292,10 @@ class AndroidOfflineTtsEngine(
 
     private companion object {
         const val TAG = "BolBuddyTTS"
-        const val SPEECH_RATE = 0.95f
+
+        /** The engine whose voices are known here. Android uses the phone's own engine where this one is missing. */
+        const val PREFERRED_ENGINE = "com.google.android.tts"
+        /** Slower than normal speech (1.0), so a child can follow every word. */
+        const val SPEECH_RATE = 0.8f
     }
 }

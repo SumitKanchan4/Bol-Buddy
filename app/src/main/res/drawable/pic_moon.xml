@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The moon with a star. Drawn for BolBuddy. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="100dp"
+    android:height="100dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path
+        android:pathData="M62 12a40 40 0 1 0 26 56A34 34 0 0 1 62 12z"
+        android:fillColor="#FFFFE08A" />
+    <path
+        android:pathData="M78 22l3 7 7 1-5 5 1 8-6-4-7 4 1-8-5-5 7-1z"
+        android:fillColor="#FFFFFFFF" />
+</vector>

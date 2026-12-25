@@ -1,9 +1,7 @@
 package com.bolbuddy.core.domain
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PoemMatcherTest {
@@ -51,7 +49,6 @@ class PoemMatcherTest {
         val summary = matcher.finish().summary!!
         assertEquals(0, summary.redCount)
         assertEquals(3, summary.starsEarned)
-        assertTrue(summary.isCleanRun)
     }
 
     @Test
@@ -149,7 +146,6 @@ class PoemMatcherTest {
 
         val finish = matcher.finish().summary
         assertNotNull(finish)
-        assertFalse(finish!!.isCleanRun)
     }
 
     @Test

@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -20,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.bolbuddy.ui.theme.BolBuddyColors
@@ -49,6 +51,16 @@ fun Modifier.notebookCover(color: Color, ruling: NotebookRuling): Modifier =
             drawRuling(ruling)
             drawRect(BolBuddyColors.CoverSpine, size = Size(SpineWidth.toPx(), size.height))
         }
+
+/**
+ * Paints the inside of an open notebook behind the top of a page: the same colour and ruling, without the spine.
+ * [heightAbove] in pixels is for a second part right under the first, so that the ruling goes on without a jump.
+ */
+fun Modifier.notebookHeader(color: Color, ruling: NotebookRuling, heightAbove: Int = 0): Modifier =
+    clipToBounds().drawBehind {
+        drawRect(color)
+        inset(left = 0f, top = -heightAbove.toFloat(), right = 0f, bottom = 0f) { drawRuling(ruling) }
+    }
 
 private fun DrawScope.drawRuling(ruling: NotebookRuling) {
     when (ruling) {

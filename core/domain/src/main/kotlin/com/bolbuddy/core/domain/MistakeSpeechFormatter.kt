@@ -9,8 +9,7 @@ data class SpokenMistakeCue(
 )
 
 /**
- * Converts table equations, poem lines, and study Q&A mistakes into clear, natural spoken sentences
- * without awkward symbols (`×`, `→`, `____`).
+ * Turns table equations and questions with their answers into sentences that sound natural.
  */
 object MistakeSpeechFormatter {
 
@@ -24,45 +23,14 @@ object MistakeSpeechFormatter {
         return SpokenMistakeCue(speechText = clean, languageTag = PoemTextNormalizer.LANG_ENGLISH)
     }
 
-    fun formatPoemMistake(expectedLine: String, languageTag: String): SpokenMistakeCue {
-        val normalizedLang = if (languageTag.equals(PoemTextNormalizer.LANG_HINDI, ignoreCase = true)) {
-            PoemTextNormalizer.LANG_HINDI
-        } else {
-            PoemTextNormalizer.LANG_ENGLISH
-        }
-        return SpokenMistakeCue(speechText = expectedLine.trim(), languageTag = normalizedLang)
+    /** A question followed by its answer. */
+    fun formatAnswer(question: String, answer: String, languageTag: String): SpokenMistakeCue {
+        val isHindi = languageTag == PoemTextNormalizer.LANG_HINDI
+        val cleanQuestion = question.replace(Regex("\\s+"), " ").trim()
+        val separator = if (cleanQuestion.takeLast(1) in SENTENCE_ENDS) " " else if (isHindi) "। " else ". "
+        val lead = if (isHindi) "सही उत्तर" else "Correct answer"
+        return SpokenMistakeCue(speechText = "$cleanQuestion$separator$lead: ${answer.trim()}", languageTag = languageTag)
     }
 
-    fun formatStudyMistake(
-        promptText: String,
-        expectedAnswer: String,
-        questionType: StudyQuestionType,
-        languageTag: String,
-    ): SpokenMistakeCue {
-        val isHindi = languageTag.equals(PoemTextNormalizer.LANG_HINDI, ignoreCase = true)
-        val normalizedLang = if (isHindi) PoemTextNormalizer.LANG_HINDI else PoemTextNormalizer.LANG_ENGLISH
-        val cleanPrompt = promptText
-            .replace(Regex("_{2,}"), if (isHindi) " खाली स्थान " else " blank ")
-            .replace("→", " ")
-            .replace("->", " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-        val cleanAnswer = expectedAnswer.trim()
-
-        val text = when {
-            cleanPrompt.isEmpty() -> cleanAnswer
-            questionType == StudyQuestionType.FILL_BLANK && promptText.contains(Regex("_{2,}")) -> {
-                promptText.replace(Regex("_{2,}"), cleanAnswer).replace(Regex("\\s+"), " ").trim()
-            }
-            isHindi -> {
-                val sep = if (cleanPrompt.endsWith("?") || cleanPrompt.endsWith("।") || cleanPrompt.endsWith(".")) " " else "। "
-                "${cleanPrompt}${sep}सही उत्तर: $cleanAnswer"
-            }
-            else -> {
-                val sep = if (cleanPrompt.endsWith("?") || cleanPrompt.endsWith("!") || cleanPrompt.endsWith(".")) " " else ". "
-                "${cleanPrompt}${sep}Correct answer: $cleanAnswer"
-            }
-        }
-        return SpokenMistakeCue(speechText = text, languageTag = normalizedLang)
-    }
+    private const val SENTENCE_ENDS = "?!.।"
 }

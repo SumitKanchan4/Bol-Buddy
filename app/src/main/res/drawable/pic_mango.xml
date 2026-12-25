@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A mango. The emoji is missing on Android 8 and 9. Drawn for BolBuddy. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="100dp"
+    android:height="100dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path
+        android:pathData="M52 20c26-4 42 18 34 42-7 22-32 34-54 24C10 76 10 52 26 38c10-8 14-16 26-18z"
+        android:fillColor="#FFFFB724" />
+    <path
+        android:pathData="M30 46c-8 10-8 22 0 30"
+        android:strokeColor="#FFFFE08A"
+        android:strokeWidth="6"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M52 21c-2-6-1-10 3-14"
+        android:strokeColor="#FF7A4A00"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M55 12c10-10 24-8 30-2-8 8-20 10-30 2z"
+        android:fillColor="#FF1E8A54" />
+</vector>

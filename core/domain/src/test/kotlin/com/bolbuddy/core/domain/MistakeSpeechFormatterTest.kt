@@ -13,25 +13,14 @@ class MistakeSpeechFormatterTest {
     }
 
     @Test
-    fun formatsPoemAndBilingualStudyMistakesCleanly() {
-        val hiPoem = MistakeSpeechFormatter.formatPoemMistake("मछली जल की रानी है", "hi")
-        assertEquals("hi", hiPoem.languageTag)
-        assertEquals("मछली जल की रानी है", hiPoem.speechText)
-
-        val blank = MistakeSpeechFormatter.formatStudyMistake(
-            promptText = "Plants make food in their ____.",
-            expectedAnswer = "leaves",
-            questionType = StudyQuestionType.FILL_BLANK,
-            languageTag = "en",
+    fun saysTheAnswerAfterTheQuestionInItsOwnLanguage() {
+        assertEquals(
+            SpokenMistakeCue("Why do leaves look green? Correct answer: Chlorophyll", "en"),
+            MistakeSpeechFormatter.formatAnswer("Why do  leaves look green?", "Chlorophyll ", "en"),
         )
-        assertEquals("Plants make food in their leaves.", blank.speechText)
-
-        val qaEn = MistakeSpeechFormatter.formatStudyMistake(
-            promptText = "Why do leaves look green?",
-            expectedAnswer = "Chlorophyll",
-            questionType = StudyQuestionType.QA,
-            languageTag = "en",
+        assertEquals(
+            SpokenMistakeCue("मछली कहाँ रहती है। सही उत्तर: जल में", "hi"),
+            MistakeSpeechFormatter.formatAnswer("मछली कहाँ रहती है", "जल में", "hi"),
         )
-        assertEquals("Why do leaves look green? Correct answer: Chlorophyll", qaEn.speechText)
     }
 }

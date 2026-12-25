@@ -187,7 +187,7 @@ class GitHubModelRepositoryTest {
         )
         val manifest = repo.loadManifest(preferRemote = true)
         assertEquals(1, manifest.schemaVersion)
-        assertEquals(listOf("asr-parakeet-110m-en-v1", "asr-indicconformer-hi-v1"), manifest.packs.map { it.id })
+        assertEquals(listOf("asr-parakeet-110m-en-v1", "asr-indicconformer-hi-v1", "tts-kokoro-v1"), manifest.packs.map { it.id })
     }
 
     @Test

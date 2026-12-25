@@ -4,19 +4,21 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.bolbuddy.core.data.StudyContentStore
+import com.bolbuddy.core.data.toQuizItem
 import com.bolbuddy.core.domain.FeedbackSignal
 import com.bolbuddy.core.domain.PoemTextNormalizer
+import com.bolbuddy.core.domain.QuizQuestionStatus
 import com.bolbuddy.core.domain.StudyAnswerWordState
 import com.bolbuddy.core.domain.StudyQuestionType
 import com.bolbuddy.core.domain.StudyQuizEngine
 import com.bolbuddy.core.domain.StudyQuizItem
 import com.bolbuddy.core.domain.StudyQuizState
+import com.bolbuddy.core.domain.TimesTableQuestions
 import com.bolbuddy.core.speech.AsrConfig
 import com.bolbuddy.core.speech.AsrEngine
 import com.bolbuddy.core.speech.AsrEvent
 import com.bolbuddy.core.speech.TtsEngine
 import com.bolbuddy.core.speech.TtsVoiceAvailability
-import com.bolbuddy.ui.practice.OralQuizTurnPhase
 import com.bolbuddy.voice.VoicePackState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -26,6 +28,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/** Whose turn it is while questions are asked and answered aloud. */
+enum class OralQuizTurnPhase {
+    IDLE,
+    SPEAKING_PROMPT,
+    LISTENING,
+    CORRECT_FEEDBACK,
+    WRONG_FEEDBACK,
+    FINISHED,
+}
+
+/** What the child should know while a question is open. */
+enum class QuizHint { KEEP_GOING, NOT_HEARD, RECONNECTING }
 
 /**
  * UI snapshot for hands-free oral Q&A, Fill in the Blanks, and Word Meanings sessions.
@@ -40,21 +55,24 @@ data class StudyQuizUiState(
     val isListening: Boolean = false,
     val micAmplitude: Float = 0f,
     val liveTranscript: String = "",
-    val statusHint: String? = null,
-    val correctionBanner: String? = null,
+    val hint: QuizHint? = null,
     val showAnswerHint: Boolean = false,
-    val asrError: String? = null,
-    val loadError: String? = null,
+    val hasMicProblem: Boolean = false,
+    val isEmpty: Boolean = false,
     val requiresHindiDownload: Boolean = false,
     val voicePackState: VoicePackState = VoicePackState(),
     val isSavedToHistory: Boolean = false,
     val isRetryMissedRun: Boolean = false,
-)
+) {
+    /** The answer to [displayedItem] is known and stays on the page. */
+    val hasResult: Boolean
+        get() = turnPhase == OralQuizTurnPhase.CORRECT_FEEDBACK || turnPhase == OralQuizTurnPhase.WRONG_FEEDBACK
+}
 
 /**
  * Coordinates [TtsEngine] spoken prompts (EN/HI), offline [AsrEngine] routing (`Parakeet` vs
  * `IndicConformer`), word-by-word `%` live grading, Wait-on-Mistake, `Retry Missed Only`,
- * and Room persistence for Study Q&A / Blanks / Word Meanings sessions.
+ * and Room persistence for Q&A, blanks, word meanings and tables in any order.
  */
 class StudyQuizViewModel(
     private val topicId: Long,
@@ -68,6 +86,17 @@ class StudyQuizViewModel(
     private val noisyRoomFilter: Boolean = false,
     private val onRequestHindiDownload: () -> Unit = {},
     private val onCancelHindiDownload: () -> Unit = {},
+    /** Asks only this question of the chapter. */
+    private val onlyQuestionId: Long? = null,
+    /** Asks questions from every chapter of this subject, in place of one chapter. */
+    private val mixSubjectId: Long? = null,
+    /** Only from this book of the subject. */
+    private val mixBookId: Long? = null,
+    private val mixTitle: String = "",
+    /** Asks sums from these tables in any order, in place of a chapter. */
+    private val tables: IntRange? = null,
+    /** Ends the practice when the planned time is over. Practising again after that has no end. */
+    private var lessonTime: LessonTime? = null,
     private val initialItems: List<StudyQuizItem>? = null,
     private val initialSubjectName: String = "Study",
     private val initialChapterTitle: String = "Chapter",
@@ -124,8 +153,8 @@ class StudyQuizViewModel(
                     AsrEvent.Ready -> _uiState.update {
                         it.copy(
                             isListening = true,
-                            asrError = null,
-                            statusHint = if (it.statusHint == RECONNECTING_MIC_HINT) null else it.statusHint,
+                            hasMicProblem = false,
+                            hint = it.hint.takeIf { hint -> hint != QuizHint.RECONNECTING },
                         )
                     }
                     AsrEvent.SpeechActivity -> handleSpeechActivity()
@@ -141,31 +170,27 @@ class StudyQuizViewModel(
     }
 
     private suspend fun loadSessionItems() {
-        val items = initialItems ?: run {
-            val topic = studyStore.getTopicById(topicId)
-            val subjects = studyStore.getSubjectsForProfile(profileId)
-            val subject = topic?.let { t -> subjects.firstOrNull { it.id == t.subjectId } }
-            subjectName = subject?.name ?: "Study"
-            chapterTitle = topic?.title ?: "Chapter"
-            studyStore.getStudyQuestionsForTopic(topicId, filterType).mapIndexed { idx, entity ->
-                StudyQuizItem(
-                    id = entity.id,
-                    index = idx,
-                    type = StudyQuestionType.fromStorage(entity.questionType),
-                    promptText = entity.promptText,
-                    expectedAnswer = entity.answerText,
-                    languageTag = entity.languageTag,
-                )
+        if (tables != null) chapterTitle = TimesTableQuestions.label(tables)
+        val items = initialItems ?: tables?.let { TimesTableQuestions.shuffled(it, MIXED_QUESTION_COUNT) } ?: run {
+            val topic = if (mixSubjectId == null) studyStore.getChapter(topicId) else null
+            val subjectId = mixSubjectId ?: topic?.subjectId
+            subjectName = studyStore.getSubjectsForProfile(profileId).firstOrNull { it.id == subjectId }?.name ?: "Study"
+            chapterTitle = topic?.title ?: mixTitle.ifEmpty { "Chapter" }
+            val questions = if (mixSubjectId == null) {
+                val inChapter = if (lessonTime == null) {
+                    studyStore.getStudyQuestionsForTopic(topicId, filterType)
+                } else {
+                    studyStore.getWeakestQuestionsFirst(topicId, filterType)
+                }
+                inChapter.filter { onlyQuestionId == null || it.id == onlyQuestionId }
+            } else {
+                studyStore.getMixedQuestions(mixSubjectId, mixBookId, MIXED_QUESTION_COUNT)
             }
+            questions.filter { it.questionType != StudyQuestionType.DICTATION.name }.mapIndexed { idx, entity -> entity.toQuizItem(idx) }
         }
 
         if (items.isEmpty()) {
-            _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    loadError = "No questions saved in this chapter yet.",
-                )
-            }
+            _uiState.update { it.copy(isLoading = false, isEmpty = true) }
             return
         }
 
@@ -189,7 +214,6 @@ class StudyQuizViewModel(
                 displayedWordStates = state.activeAnswerWords,
                 displayedWordAccuracyPercent = 0,
                 requiresHindiDownload = needsHindi,
-                loadError = null,
             )
         }
     }
@@ -197,7 +221,7 @@ class StudyQuizViewModel(
     /** Starts or resumes the quiz loop once microphone permission is granted. */
     fun startOrResumeQuiz() {
         val current = _uiState.value
-        if (current.isLoading || current.loadError != null) return
+        if (current.isLoading || current.isEmpty) return
         if (current.quiz?.isFinished == true) return
         if (current.turnPhase != OralQuizTurnPhase.IDLE) return
         if (startJob?.isActive == true) return
@@ -224,21 +248,56 @@ class StudyQuizViewModel(
         if (_uiState.value.quiz?.isFinished != true) {
             _uiState.update {
                 it.copy(
-                    turnPhase = OralQuizTurnPhase.IDLE,
+                    turnPhase = if (it.hasResult) it.turnPhase else OralQuizTurnPhase.IDLE,
                     isListening = false,
                     micAmplitude = 0f,
-                    statusHint = null,
+                    hint = null,
                 )
             }
         }
         viewModelScope.launch { asrEngine.stopListening() }
     }
 
+    /** Says the question once more, or the right answer when it is already on the page. */
     fun repeatPrompt() {
-        if (_uiState.value.quiz?.isFinished == true) return
-        cancelTimers()
-        listeningQuestionIndex = null
-        launchTurnForActiveItem()
+        val current = _uiState.value
+        if (current.quiz?.isFinished == true) return
+        val item = current.displayedItem
+        if (current.hasResult && item != null) {
+            turnJob?.cancel()
+            ttsEngine.stop()
+            turnJob = viewModelScope.launch { ttsEngine.speak(item.spokenCorrection, item.languageTag) }
+        } else {
+            launchTurnForActiveItem()
+        }
+    }
+
+    /** The big microphone: ends an answer that is going on, or starts listening at once. */
+    fun onMicTapped() {
+        when (_uiState.value.turnPhase) {
+            OralQuizTurnPhase.LISTENING -> submitManualDone()
+            OralQuizTurnPhase.SPEAKING_PROMPT, OralQuizTurnPhase.IDLE -> {
+                ttsEngine.stop()
+                launchTurnForActiveItem(speakPrompt = false)
+            }
+            else -> Unit
+        }
+    }
+
+    /** Lets the child answer the question on the page once more. */
+    fun sayAgain() {
+        val item = _uiState.value.displayedItem
+        if (!_uiState.value.hasResult || item == null) return
+        engine?.askAgain(item.index)
+        ttsEngine.stop()
+        launchTurnForActiveItem(speakPrompt = false)
+    }
+
+    fun nextQuestion() {
+        if (!_uiState.value.hasResult) return
+        turnJob?.cancel()
+        ttsEngine.stop()
+        viewModelScope.launch { advanceOrFinish() }
     }
 
     fun toggleAnswerHint() {
@@ -263,29 +322,13 @@ class StudyQuizViewModel(
         val active = activeEngine.currentState().activeItem ?: return
         if (_uiState.value.quiz?.isFinished == true) return
 
-        cancelTimers()
-        listeningQuestionIndex = null
-        turnJob?.cancel()
         ttsEngine.stop()
-        val updated = activeEngine.skipCurrentItem("(skipped)")
-        _uiState.update {
-            it.copy(
-                quiz = updated,
-                displayedItem = active,
-                displayedWordStates = it.displayedWordStates,
-                displayedWordAccuracyPercent = it.displayedWordAccuracyPercent,
-                turnPhase = OralQuizTurnPhase.WRONG_FEEDBACK,
-                isListening = false,
-                liveTranscript = "(skipped)",
-                statusHint = null,
-                correctionBanner = active.correctionDisplay,
-            )
-        }
-        turnJob = viewModelScope.launch {
-            asrEngine.stopListening()
-            ttsEngine.speak(active.spokenCorrection, active.languageTag)
-            delay(wrongFeedbackDelayMs)
-            advanceOrFinish(updated)
+        val updated = activeEngine.skipCurrentItem()
+        if (active.status == QuizQuestionStatus.PENDING) {
+            showResult(active.index, updated)
+        } else {
+            turnJob?.cancel()
+            viewModelScope.launch { advanceOrFinish() }
         }
     }
 
@@ -315,7 +358,8 @@ class StudyQuizViewModel(
 
     fun practiceAgain() {
         if (allChapterItems.isEmpty()) return
-        restartWithItems(items = allChapterItems, isRetryMissed = false)
+        val items = tables?.let { TimesTableQuestions.shuffled(it, MIXED_QUESTION_COUNT) } ?: allChapterItems
+        restartWithItems(items = items, isRetryMissed = false)
     }
 
     fun downloadHindiPack() = onRequestHindiDownload()
@@ -326,6 +370,7 @@ class StudyQuizViewModel(
     }
 
     private fun restartWithItems(items: List<StudyQuizItem>, isRetryMissed: Boolean) {
+        lessonTime = null
         cancelTimers()
         listeningQuestionIndex = null
         startJob?.cancel()
@@ -367,7 +412,7 @@ class StudyQuizViewModel(
         }
     }
 
-    private fun launchTurnForActiveItem(isRetrySameQuestion: Boolean = false) {
+    private fun launchTurnForActiveItem(isRetrySameQuestion: Boolean = false, speakPrompt: Boolean = true) {
         val activeEngine = engine ?: return
         cancelTimers()
         listeningQuestionIndex = null
@@ -387,7 +432,7 @@ class StudyQuizViewModel(
                     turnPhase = OralQuizTurnPhase.IDLE,
                     isListening = false,
                     requiresHindiDownload = isHindi,
-                    asrError = if (!isHindi) "Offline speech model missing. Please complete setup." else null,
+                    hasMicProblem = !isHindi,
                 )
             }
             return
@@ -406,33 +451,23 @@ class StudyQuizViewModel(
                 displayedItem = active,
                 displayedWordStates = currentState.activeAnswerWords,
                 displayedWordAccuracyPercent = 0,
-                turnPhase = OralQuizTurnPhase.SPEAKING_PROMPT,
+                turnPhase = if (speakPrompt) OralQuizTurnPhase.SPEAKING_PROMPT else OralQuizTurnPhase.IDLE,
                 isListening = false,
                 liveTranscript = "",
-                statusHint = null,
-                correctionBanner = if (isRetrySameQuestion) it.correctionBanner else null,
+                hint = null,
                 showAnswerHint = false,
-                asrError = null,
+                hasMicProblem = false,
                 requiresHindiDownload = false,
             )
         }
 
         turnJob = viewModelScope.launch {
-            ensureTtsAvailability(active.languageTag)
             asrEngine.stopListening()
-
-            val promptText = if (isRetrySameQuestion) {
-                if (active.languageTag == PoemTextNormalizer.LANG_HINDI) {
-                    "फिर से कोशिश करें। ${active.spokenPrompt}"
-                } else {
-                    "Not quite, try again. ${active.spokenPrompt}"
-                }
-            } else {
-                active.spokenPrompt
+            if (speakPrompt) {
+                ensureTtsAvailability(active.languageTag)
+                ttsEngine.speak(if (isRetrySameQuestion) active.spokenRetryPrompt else active.spokenPrompt, active.languageTag)
+                if (postTtsCooldownMs > 0L) delay(postTtsCooldownMs)
             }
-            ttsEngine.speak(promptText, active.languageTag)
-
-            if (postTtsCooldownMs > 0L) delay(postTtsCooldownMs)
 
             if (activeEngine.currentState().isFinished || activeEngine.currentState().activeItem?.index != active.index) {
                 return@launch
@@ -443,7 +478,7 @@ class StudyQuizViewModel(
                     displayedItem = active,
                     turnPhase = OralQuizTurnPhase.LISTENING,
                     liveTranscript = "",
-                    statusHint = null,
+                    hint = null,
                 )
             }
             logStudy("Listening Q${active.index + 1} (${active.type.name}): ${active.promptText}")
@@ -513,24 +548,17 @@ class StudyQuizViewModel(
         _uiState.update {
             it.copy(
                 quiz = updated,
-                displayedWordStates = if (updated.currentIndex > beforeState.currentIndex) {
-                    active.expectedAnswer.trim().split(Regex("""\s+""")).filter { w -> w.isNotEmpty() }
-                        .mapIndexed { idx, w -> StudyAnswerWordState(idx, w, matched = true) }
-                } else {
-                    updated.activeAnswerWords
-                },
+                displayedWordStates = updated.activeAnswerWords,
                 displayedWordAccuracyPercent = updated.currentWordAccuracyPercent,
                 liveTranscript = candidateText,
-                statusHint = if (active.type == StudyQuestionType.QA && accumulatedQaChunks.isNotEmpty() && text.isBlank()) {
-                    KEEP_GOING_HINT
-                } else {
-                    null
+                hint = QuizHint.KEEP_GOING.takeIf {
+                    active.type == StudyQuestionType.QA && accumulatedQaChunks.isNotEmpty() && text.isBlank()
                 },
             )
         }
 
         if (updated.currentIndex > beforeState.currentIndex && updated.feedbackSignal == FeedbackSignal.GREEN) {
-            onQuestionMatched(active, updated)
+            showResult(active.index, updated)
         } else if (candidateText.isNotBlank()) {
             schedulePostSpeechSilenceCommit(active, candidateText, fromPartial = true)
         }
@@ -565,20 +593,15 @@ class StudyQuizViewModel(
         _uiState.update {
             it.copy(
                 quiz = updated,
-                displayedWordStates = if (updated.currentIndex > beforeState.currentIndex) {
-                    active.expectedAnswer.trim().split(Regex("""\s+""")).filter { w -> w.isNotEmpty() }
-                        .mapIndexed { idx, w -> StudyAnswerWordState(idx, w, matched = true) }
-                } else {
-                    updated.activeAnswerWords
-                },
+                displayedWordStates = updated.activeAnswerWords,
                 displayedWordAccuracyPercent = updated.currentWordAccuracyPercent,
                 liveTranscript = combined,
-                statusHint = KEEP_GOING_HINT,
+                hint = QuizHint.KEEP_GOING,
             )
         }
 
         if (updated.currentIndex > beforeState.currentIndex && updated.feedbackSignal == FeedbackSignal.GREEN) {
-            onQuestionMatched(active, updated)
+            showResult(active.index, updated)
         } else {
             schedulePostSpeechSilenceCommit(active, combined, fromPartial = false)
         }
@@ -596,20 +619,14 @@ class StudyQuizViewModel(
             it.copy(
                 quiz = updated,
                 liveTranscript = text,
-                statusHint = null,
+                hint = null,
             )
         }
 
-        when {
-            updated.currentIndex > beforeState.currentIndex && updated.feedbackSignal == FeedbackSignal.GREEN -> {
-                onQuestionMatched(active, updated)
-            }
-            updated.redFlashCount > beforeState.redFlashCount -> {
-                onQuestionWrong(active, updated)
-            }
-            else -> {
-                scheduleNoSpeechTimeout(active.index)
-            }
+        if (updated.currentIndex > beforeState.currentIndex || updated.redFlashCount > beforeState.redFlashCount) {
+            showResult(active.index, updated)
+        } else {
+            scheduleNoSpeechTimeout(active.index)
         }
     }
 
@@ -624,7 +641,7 @@ class StudyQuizViewModel(
             !asrErrorRetryUsedForTurn
         ) {
             asrErrorRetryUsedForTurn = true
-            _uiState.update { it.copy(isListening = false, statusHint = RECONNECTING_MIC_HINT) }
+            _uiState.update { it.copy(isListening = false, hint = QuizHint.RECONNECTING) }
             turnJob?.cancel()
             turnJob = viewModelScope.launch {
                 asrEngine.stopListening()
@@ -637,7 +654,16 @@ class StudyQuizViewModel(
             }
             return
         }
-        _uiState.update { it.copy(isListening = false, asrError = message) }
+        logStudy("Microphone problem: $message")
+        cancelTimers()
+        listeningQuestionIndex = null
+        _uiState.update {
+            it.copy(
+                turnPhase = if (it.turnPhase == OralQuizTurnPhase.LISTENING) OralQuizTurnPhase.IDLE else it.turnPhase,
+                isListening = false,
+                hasMicProblem = true,
+            )
+        }
     }
 
     private fun handleUnrecognizedSpeech() {
@@ -652,7 +678,7 @@ class StudyQuizViewModel(
                 _uiState.update {
                     it.copy(
                         liveTranscript = combined,
-                        statusHint = KEEP_GOING_HINT,
+                        hint = QuizHint.KEEP_GOING,
                     )
                 }
                 schedulePostSpeechSilenceCommit(active, combined, fromPartial = false)
@@ -671,17 +697,12 @@ class StudyQuizViewModel(
                     displayedItem = active,
                     turnPhase = OralQuizTurnPhase.SPEAKING_PROMPT,
                     isListening = false,
-                    statusHint = "Didn't catch that — say your answer clearly",
+                    hint = QuizHint.NOT_HEARD,
                 )
             }
             turnJob = viewModelScope.launch {
                 asrEngine.stopListening()
-                val retrySpeak = if (active.languageTag == PoemTextNormalizer.LANG_HINDI) {
-                    "आवाज़ साफ नहीं आई। फिर से बोलें।"
-                } else {
-                    "Didn't catch that. Try again."
-                }
-                ttsEngine.speak(retrySpeak, active.languageTag)
+                ttsEngine.speak(active.spokenNotHeard, active.languageTag)
                 if (postTtsCooldownMs > 0L) delay(postTtsCooldownMs)
                 if (activeEngine.currentState().isFinished || activeEngine.currentState().activeItem?.index != active.index) {
                     return@launch
@@ -695,86 +716,69 @@ class StudyQuizViewModel(
                     )
                 }
                 logStudy("Listening Q${active.index + 1} (${active.type.name}): ${active.promptText}")
-            asrEngine.startListening(buildAsrConfig(active, modelDir))
+                asrEngine.startListening(buildAsrConfig(active, modelDir))
                 scheduleNoSpeechTimeout(active.index)
             }
         } else {
-            _uiState.update {
-                it.copy(statusHint = "Didn't catch that — speak a bit louder")
-            }
+            _uiState.update { it.copy(hint = QuizHint.NOT_HEARD) }
             scheduleNoSpeechTimeout(active.index)
         }
     }
 
-    private fun onQuestionMatched(matchedItem: StudyQuizItem, updated: StudyQuizState) {
+    /** Shows how question [index] went. A right answer goes on by itself; after a miss the child decides when. */
+    private fun showResult(index: Int, updated: StudyQuizState) {
         cancelTimers()
         listeningQuestionIndex = null
         turnJob?.cancel()
-        val fullWords = matchedItem.expectedAnswer.trim().split(Regex("""\s+""")).filter { it.isNotEmpty() }
-            .mapIndexed { idx, w -> StudyAnswerWordState(idx, w, matched = true) }
+        val item = updated.items[index]
+        val isRight = item.status == QuizQuestionStatus.CORRECT
         _uiState.update {
             it.copy(
                 quiz = updated,
-                displayedItem = matchedItem,
-                displayedWordStates = fullWords,
-                displayedWordAccuracyPercent = updated.currentWordAccuracyPercent,
-                turnPhase = OralQuizTurnPhase.CORRECT_FEEDBACK,
+                displayedItem = item,
+                displayedWordStates = item.answerWords,
+                displayedWordAccuracyPercent = item.lastAccuracyPercent,
+                turnPhase = if (isRight) OralQuizTurnPhase.CORRECT_FEEDBACK else OralQuizTurnPhase.WRONG_FEEDBACK,
                 isListening = false,
-                statusHint = null,
-                correctionBanner = null,
+                hint = null,
             )
         }
         turnJob = viewModelScope.launch {
             asrEngine.stopListening()
-            delay(correctFeedbackDelayMs)
-            advanceOrFinish(updated)
-        }
-    }
-
-    private fun onQuestionWrong(failedItem: StudyQuizItem, updated: StudyQuizState) {
-        cancelTimers()
-        listeningQuestionIndex = null
-        turnJob?.cancel()
-        val score = updated.items.getOrNull(failedItem.index)?.lastAccuracyPercent ?: updated.currentWordAccuracyPercent
-        val banner = if (waitOnMistake) {
-            "Score: $score% — Try again!"
-        } else {
-            failedItem.correctionDisplay
-        }
-        _uiState.update {
-            it.copy(
-                quiz = updated,
-                displayedItem = failedItem,
-                displayedWordAccuracyPercent = score,
-                turnPhase = OralQuizTurnPhase.WRONG_FEEDBACK,
-                isListening = false,
-                liveTranscript = updated.lastWrongHeardText ?: it.liveTranscript,
-                statusHint = null,
-                correctionBanner = banner,
-            )
-        }
-        turnJob = viewModelScope.launch {
-            asrEngine.stopListening()
-            if (waitOnMistake) {
-                delay(wrongFeedbackDelayMs)
-                launchTurnForActiveItem(isRetrySameQuestion = true)
-            } else {
-                ttsEngine.speak(failedItem.spokenCorrection, failedItem.languageTag)
-                delay(wrongFeedbackDelayMs)
-                advanceOrFinish(updated)
+            when {
+                isRight -> {
+                    val isLongAnswer = item.type == StudyQuestionType.QA && correctFeedbackDelayMs == DEFAULT_CORRECT_DELAY_MS
+                    delay(if (isLongAnswer) DEFAULT_QA_CORRECT_DELAY_MS else correctFeedbackDelayMs)
+                    advanceOrFinish()
+                }
+                waitOnMistake && item.status == QuizQuestionStatus.WRONG -> {
+                    delay(wrongFeedbackDelayMs)
+                    turnJob = null
+                    launchTurnForActiveItem(isRetrySameQuestion = true)
+                }
+                else -> ttsEngine.speak(item.spokenCorrection, item.languageTag)
             }
         }
     }
 
-    private suspend fun advanceOrFinish(updated: StudyQuizState) {
+    private suspend fun advanceOrFinish() {
         // Detach completed turnJob reference before starting next turn so launchTurnForActiveItem
         // never cancels the coroutine executing this transition.
         turnJob = null
-        if (updated.activeItem == null) {
+        if (engine?.currentState()?.activeItem == null || lessonTime?.isOver == true) {
             finishSessionInternal()
         } else {
             launchTurnForActiveItem()
         }
+    }
+
+    /** Silence is not a wrong answer: the microphone rests until the child taps it. */
+    private fun restMicrophone() {
+        listeningQuestionIndex = null
+        _uiState.update {
+            it.copy(turnPhase = OralQuizTurnPhase.IDLE, isListening = false, micAmplitude = 0f, hint = QuizHint.NOT_HEARD)
+        }
+        viewModelScope.launch { asrEngine.stopListening() }
     }
 
     private suspend fun finishSessionInternal() {
@@ -788,18 +792,22 @@ class StudyQuizViewModel(
                 turnPhase = OralQuizTurnPhase.FINISHED,
                 isListening = false,
                 micAmplitude = 0f,
-                statusHint = null,
-                correctionBanner = null,
+                hint = null,
             )
         }
         val summary = finished.summary
-        if (summary != null && !_uiState.value.isSavedToHistory) {
+        if (summary != null && summary.attemptedCount > 0 && !_uiState.value.isSavedToHistory) {
             runCatching {
-                studyStore.saveStudySummary(
-                    profileId = profileId,
-                    summary = summary,
-                    topicId = topicId.takeIf { it > 0L },
-                )
+                if (tables != null) {
+                    studyStore.saveTimesTableSummary(profileId, summary)
+                } else {
+                    studyStore.saveStudySummary(
+                        profileId = profileId,
+                        summary = summary,
+                        topicId = topicId.takeIf { it > 0L },
+                        subjectId = mixSubjectId,
+                    )
+                }
             }
             _uiState.update { it.copy(isSavedToHistory = true) }
         }
@@ -844,37 +852,16 @@ class StudyQuizViewModel(
                 if (active.index == questionIndex && canAcceptSpeechFor(active)) {
                     logStudy("No-speech timeout on Q${active.index + 1} (${active.promptText})")
                     silenceTimerJob = null
-                    listeningQuestionIndex = null
                     val candidate = mergeQaTranscript(lastPartialText)
                     if (active.type == StudyQuestionType.QA && candidate.isNotEmpty()) {
                         // Do not discard partial spoken words if overall turn timer expires; score them normally.
                         val scored = activeEngine.onTranscript(candidate, isFinal = true)
-                        if (scored.currentIndex > questionIndex && scored.feedbackSignal == FeedbackSignal.GREEN) {
-                            onQuestionMatched(active, scored)
-                        } else {
-                            onQuestionWrong(active, scored)
+                        if (scored.items[active.index].status != QuizQuestionStatus.PENDING) {
+                            showResult(active.index, scored)
+                            return@launch
                         }
-                        return@launch
                     }
-                    val updated = activeEngine.skipCurrentItem("(no answer)")
-                    _uiState.update {
-                        it.copy(
-                            quiz = updated,
-                            displayedItem = active,
-                            turnPhase = OralQuizTurnPhase.WRONG_FEEDBACK,
-                            isListening = false,
-                            liveTranscript = "(no answer)",
-                            statusHint = null,
-                            correctionBanner = active.correctionDisplay,
-                        )
-                    }
-                    turnJob?.cancel()
-                    turnJob = viewModelScope.launch {
-                        asrEngine.stopListening()
-                        ttsEngine.speak(active.spokenCorrection, active.languageTag)
-                        delay(wrongFeedbackDelayMs)
-                        advanceOrFinish(updated)
-                    }
+                    restMicrophone()
                 }
             } catch (_: CancellationException) {
                 // Cancelled when speech or transition occurred.
@@ -884,7 +871,8 @@ class StudyQuizViewModel(
 
     private fun resolvePostSpeechSilenceDelayMs(item: StudyQuizItem, fromPartial: Boolean): Long {
         if (item.type != StudyQuestionType.QA) return postSpeechSilenceMs
-        if (postSpeechSilenceMs != DEFAULT_POST_SPEECH_SILENCE_MS) return postSpeechSilenceMs
+        val isGoodEnough = _uiState.value.displayedWordAccuracyPercent >= StudyQuizEngine.requiredPassPercent(item.type)
+        if (isGoodEnough || postSpeechSilenceMs != DEFAULT_POST_SPEECH_SILENCE_MS) return postSpeechSilenceMs
         return if (fromPartial) DEFAULT_QA_PARTIAL_SILENCE_MS else DEFAULT_QA_CHUNK_PAUSE_MS
     }
 
@@ -939,6 +927,12 @@ class StudyQuizViewModel(
         private val noisyRoomFilter: Boolean = false,
         private val onRequestHindiDownload: () -> Unit = {},
         private val onCancelHindiDownload: () -> Unit = {},
+        private val onlyQuestionId: Long? = null,
+        private val mixSubjectId: Long? = null,
+        private val mixBookId: Long? = null,
+        private val mixTitle: String = "",
+        private val tables: IntRange? = null,
+        private val lessonTime: LessonTime? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = StudyQuizViewModel(
@@ -953,12 +947,22 @@ class StudyQuizViewModel(
             noisyRoomFilter = noisyRoomFilter,
             onRequestHindiDownload = onRequestHindiDownload,
             onCancelHindiDownload = onCancelHindiDownload,
+            onlyQuestionId = onlyQuestionId,
+            mixSubjectId = mixSubjectId,
+            mixBookId = mixBookId,
+            mixTitle = mixTitle,
+            tables = tables,
+            lessonTime = lessonTime,
         ) as T
     }
 
     private companion object {
         const val TAG = "BolBuddyStudy"
-        const val DEFAULT_CORRECT_DELAY_MS = 650L
+        const val MIXED_QUESTION_COUNT = 10
+        /** Long enough to see how the answer went, without having to tap after every right one. */
+        const val DEFAULT_CORRECT_DELAY_MS = 1_200L
+        /** A long answer also shows which words were left out. */
+        const val DEFAULT_QA_CORRECT_DELAY_MS = 2_500L
         const val DEFAULT_WRONG_DELAY_MS = 450L
         const val DEFAULT_POST_TTS_COOLDOWN_MS = 550L
         const val DEFAULT_POST_SPEECH_SILENCE_MS = 2_000L
@@ -971,7 +975,5 @@ class StudyQuizViewModel(
         const val QA_SILENCE_COMMIT_SHORT_SEC = 1.6f
         const val QA_SILENCE_COMMIT_LONG_SEC = 1.1f
         const val QA_MAX_UTTERANCE_SEC = 12.0f
-        const val KEEP_GOING_HINT = "Keep going… or tap Done"
-        const val RECONNECTING_MIC_HINT = "Reconnecting microphone…"
     }
 }

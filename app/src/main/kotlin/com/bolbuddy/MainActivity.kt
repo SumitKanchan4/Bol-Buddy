@@ -1,167 +1,205 @@
 package com.bolbuddy
 
 import android.content.Intent
-import android.os.Bundle
 import android.graphics.Color
-import androidx.activity.ComponentActivity
+import android.net.Uri
+import android.os.Bundle
+import android.os.LocaleList
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import androidx.core.os.LocaleListCompat
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.bolbuddy.R
+import com.bolbuddy.core.data.PlanChoice
 import com.bolbuddy.core.data.PracticeDataRepository
+import com.bolbuddy.core.data.UserPreferences
+import com.bolbuddy.core.domain.LessonSorter
+import com.bolbuddy.core.domain.LittleKind
+import com.bolbuddy.core.domain.PlanTarget
+import com.bolbuddy.core.domain.PoemTextNormalizer
+import com.bolbuddy.core.domain.SortedLesson
 import com.bolbuddy.core.domain.StudyQuestionType
+import com.bolbuddy.core.domain.TableSessionEngine
 import com.bolbuddy.di.AppContainer
 import com.bolbuddy.di.BolBuddyApplication
 import com.bolbuddy.ocr.IncomingSharePayload
 import com.bolbuddy.ocr.ShareIntentParser
+import com.bolbuddy.ui.add.AddWay
+import com.bolbuddy.ui.add.CameraScreen
+import com.bolbuddy.ui.add.LessonScreen
+import com.bolbuddy.ui.add.LessonSource
+import com.bolbuddy.ui.add.LessonViewModel
+import com.bolbuddy.ui.add.NotebookPhotos
+import com.bolbuddy.ui.add.PasteScreen
+import com.bolbuddy.ui.add.PhotoScreen
+import com.bolbuddy.ui.add.PhotoViewModel
+import com.bolbuddy.ui.add.SpeakScreen
+import com.bolbuddy.ui.add.SpeakViewModel
+import com.bolbuddy.ui.components.LocalReadPagesAloud
 import com.bolbuddy.ui.home.HomeScreen
 import com.bolbuddy.ui.home.HomeTab
 import com.bolbuddy.ui.home.HomeViewModel
-import com.bolbuddy.ui.home.TablesSelectScreen
+import com.bolbuddy.ui.kids.KidsScreen
+import com.bolbuddy.ui.kids.ParentsScreen
 import com.bolbuddy.ui.licenses.LicensesScreen
-import com.bolbuddy.ui.ocr.CameraCaptureScreen
-import com.bolbuddy.ui.ocr.CropOcrScreen
-import com.bolbuddy.ui.ocr.PoemScanViewModel
+import com.bolbuddy.ui.little.LittlePracticeScreen
+import com.bolbuddy.ui.little.LittlePracticeViewModel
+import com.bolbuddy.ui.plan.PlanAddScreen
 import com.bolbuddy.ui.poems.PoemPracticeRouteScreen
 import com.bolbuddy.ui.poems.PoemPracticeViewModel
-import com.bolbuddy.ui.poems.PoemReviewScreen
-import com.bolbuddy.ui.poems.PoemReviewViewModel
-import com.bolbuddy.ui.practice.RandomTableQuizRouteScreen
-import com.bolbuddy.ui.practice.RandomTableQuizViewModel
 import com.bolbuddy.ui.practice.TablePracticeRouteScreen
 import com.bolbuddy.ui.practice.TablePracticeViewModel
 import com.bolbuddy.ui.setup.ModelSetupScreen
 import com.bolbuddy.ui.setup.ModelSetupViewModel
+import com.bolbuddy.ui.study.DictationScreen
+import com.bolbuddy.ui.study.DictationViewModel
+import com.bolbuddy.ui.study.LessonTime
 import com.bolbuddy.ui.study.StudyQuizRouteScreen
 import com.bolbuddy.ui.study.StudyQuizViewModel
-import com.bolbuddy.ui.study.StudyReviewScreen
-import com.bolbuddy.ui.study.StudyReviewViewModel
 import com.bolbuddy.ui.theme.BolBuddyTheme
-import kotlinx.coroutines.flow.MutableStateFlow
 import java.net.URLDecoder
 import java.net.URLEncoder
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * Entry activity hosting the BolBuddy Compose navigation graph and Android `ACTION_SEND` share receiver.
  */
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
     private val incomingShareFlow = MutableStateFlow<IncomingSharePayload?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Android 12 and older translate only our own texts, not dates and lists such as "Yesterday".
+        LocaleList.setDefault(resources.configuration.locales)
         // Every page is light, so the system bar icons stay dark even when the phone is in dark mode.
         val lightBars = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = lightBars, navigationBarStyle = lightBars)
         if (savedInstanceState == null) {
-            incomingShareFlow.value = ShareIntentParser.extractIncomingShare(this, intent)
+            takeShare(intent)
         }
         val container = (application as BolBuddyApplication).container
         setContent {
             val pendingShare by incomingShareFlow.collectAsStateWithLifecycle()
+            val preferences by container.preferences.preferences.collectAsStateWithLifecycle(UserPreferences())
             BolBuddyTheme {
-                BolBuddyApp(
-                    container = container,
-                    pendingShare = pendingShare,
-                    onConsumeShare = { incomingShareFlow.value = null },
-                )
+                CompositionLocalProvider(LocalReadPagesAloud provides preferences.readPagesAloud) {
+                    BolBuddyApp(
+                        container = container,
+                        pendingShare = pendingShare,
+                        onConsumeShare = { incomingShareFlow.value = null },
+                    )
+                }
             }
         }
+    }
+
+    private fun takeShare(intent: Intent?) {
+        lifecycleScope.launch { ShareIntentParser.extractIncomingShare(this@MainActivity, intent)?.let { incomingShareFlow.value = it } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        incomingShareFlow.value = ShareIntentParser.extractIncomingShare(this, intent)
+        takeShare(intent)
     }
 }
 
-private enum class ScanDestination {
-    POEM,
-    STUDY,
+/** What is opened on [Routes.LESSON]. A page of text is too long for the address of a page. */
+class LessonHolder : ViewModel() {
+    var source: LessonSource? = null
 }
 
-private data class PoemReviewDraft(
-    val seq: Int = 0,
-    val poemId: Long = -1L,
-    val topicId: Long = -1L,
-    val title: String = "",
-    val bodyText: String = "",
-    val languageTag: String? = null,
-    val sourceType: String = "MANUAL",
-)
-
-private data class StudyReviewDraft(
-    val seq: Int = 0,
-    val topicId: Long = -1L,
-    val subjectId: Long = -1L,
-    val rawText: String = "",
-    val languageTag: String? = null,
-    val questionType: StudyQuestionType? = null,
-    val sourceType: String = "MANUAL",
-    val openDictate: Boolean = false,
-)
+private const val MAX_PHOTOS = 10
 
 private object Routes {
     const val SETUP = "setup"
     const val HOME = "home"
-    const val TABLES = "tables/{fromLabel}"
     const val LICENSES = "licenses"
     const val PRACTICE = "practice/{tableNumber}/{modelDir}"
-    const val RANDOM_TABLE_QUIZ = "random_table_quiz/{minTable}/{maxTable}/{count}/{modelDir}"
-    const val POEM_CAMERA = "poem_camera"
-    const val POEM_SCAN = "poem_scan"
-    const val POEM_REVIEW = "poem_review?poemId={poemId}&source={source}&draftSeq={draftSeq}"
-    const val POEM_PRACTICE = "poem_practice/{poemId}"
-    const val STUDY_REVIEW = "study_review?topicId={topicId}&subjectId={subjectId}&source={source}&draftSeq={draftSeq}"
-    const val STUDY_QUIZ = "study_quiz/{topicId}/{type}"
+    const val ADD_CAMERA = "add/camera"
+    const val ADD_PHOTOS = "add/photos"
+    const val ADD_SPEAK = "add/speak"
+    const val ADD_PASTE = "add/paste"
 
-    fun tables(fromLabel: String): String {
-        val encoded = URLEncoder.encode(fromLabel, Charsets.UTF_8.name())
-        return "tables/$encoded"
-    }
+    /** "Is this right?" */
+    const val LESSON = "lesson"
+    const val POEM_PRACTICE = "poem_practice/{poemId}"
+    const val LITTLE = "little/{kind}"
+    const val STUDY_QUIZ = "study_quiz/{topicId}/{type}?mixSubjectId={mixSubjectId}&mixBookId={mixBookId}&fromTable={fromTable}&toTable={toTable}&questionId={questionId}&minutes={minutes}"
 
     fun practice(tableNumber: Int, modelDir: String): String {
         val encoded = URLEncoder.encode(modelDir, Charsets.UTF_8.name())
         return "practice/$tableNumber/$encoded"
     }
 
-    fun randomTableQuiz(minTable: Int, maxTable: Int, count: Int, modelDir: String): String {
-        val encoded = URLEncoder.encode(modelDir, Charsets.UTF_8.name())
-        return "random_table_quiz/$minTable/$maxTable/$count/$encoded"
-    }
-
-    fun poemReview(poemId: Long, sourceType: String, draftSeq: Int): String {
-        val encodedSource = URLEncoder.encode(sourceType, Charsets.UTF_8.name())
-        return "poem_review?poemId=$poemId&source=$encodedSource&draftSeq=$draftSeq"
-    }
+    fun little(kind: LittleKind): String = "little/${kind.name}"
 
     fun poemPractice(poemId: Long): String = "poem_practice/$poemId"
 
-    fun studyReview(topicId: Long, subjectId: Long, sourceType: String, draftSeq: Int): String {
-        val encodedSource = URLEncoder.encode(sourceType, Charsets.UTF_8.name())
-        return "study_review?topicId=$topicId&subjectId=$subjectId&source=$encodedSource&draftSeq=$draftSeq"
-    }
+    const val KIDS = "kids"
+    const val PARENTS = "parents"
+    const val PLAN_ADD = "plan_add?topicId={topicId}&weekday={weekday}"
 
-    fun studyQuiz(topicId: Long, filterType: StudyQuestionType?): String =
+    fun planAdd(topicId: Long?, weekday: Int?): String = "plan_add?topicId=${topicId ?: NO_ID}&weekday=${weekday ?: 0}"
+
+    const val DICTATION = "dictation/{topicId}?minutes={minutes}"
+
+    /** The page to practise one kind of question of a chapter, or all that are asked aloud, for some [minutes] or to the end. */
+    fun practise(topicId: Long, type: StudyQuestionType?, minutes: Int? = null): String =
+        (if (type == StudyQuestionType.DICTATION) "dictation/$topicId" else studyQuiz(topicId, type)) + "?minutes=${minutes ?: 0}"
+
+    private fun studyQuiz(topicId: Long, filterType: StudyQuestionType?): String =
         "study_quiz/$topicId/${filterType?.name ?: "ALL"}"
+
+    /** Only one question of a chapter. */
+    fun oneQuestion(topicId: Long, questionId: Long): String = "${studyQuiz(topicId, filterType = null)}?questionId=$questionId"
+
+    /** Questions from every chapter of one subject, or of only one of its books. */
+    fun subjectMix(subjectId: Long, bookId: Long? = null): String = "study_quiz/$NO_ID/ALL?mixSubjectId=$subjectId&mixBookId=${bookId ?: NO_ID}"
+
+    /** Sums from these tables, in any order. */
+    fun tablesInAnyOrder(from: Int, to: Int): String = "study_quiz/$NO_ID/ALL?fromTable=$from&toTable=$to"
+
+    const val NO_ID = -1L
 }
+
+/** The time of a planned lesson. The view model keeps the first one it gets, so turning the phone does not start it again. */
+private fun NavBackStackEntry.lessonTime(): LessonTime? =
+    arguments?.getInt("minutes")?.takeIf { it > 0 }?.let { LessonTime(it) }
 
 @Composable
 fun BolBuddyApp(
@@ -170,6 +208,7 @@ fun BolBuddyApp(
     onConsumeShare: () -> Unit = {},
 ) {
     val navController = rememberNavController()
+    val scope = rememberCoroutineScope()
     val setupViewModel: ModelSetupViewModel = viewModel(
         factory = ModelSetupViewModel.Factory(container.modelRepository),
     )
@@ -180,118 +219,98 @@ fun BolBuddyApp(
             voicePackManager = container.voicePackManager,
         ),
     )
-    val scanViewModel: PoemScanViewModel = viewModel(
-        factory = PoemScanViewModel.Factory(container.pageImageProcessor),
-    )
     val setupState by setupViewModel.uiState.collectAsStateWithLifecycle()
     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
-    val scanState by scanViewModel.uiState.collectAsStateWithLifecycle()
-    val scanPreviewState by scanViewModel.previewState.collectAsStateWithLifecycle()
     val currentBackStackEntry by navController.currentBackStackEntryFlow.collectAsStateWithLifecycle(initialValue = null)
 
-    var draftSeq by remember { mutableIntStateOf(0) }
-    var activeDraft by remember { mutableStateOf(PoemReviewDraft()) }
-    var activeStudyDraft by remember { mutableStateOf(StudyReviewDraft()) }
-    var scanDestination by remember { mutableStateOf(ScanDestination.STUDY) }
-    var pendingScanSubjectId by remember { mutableLongStateOf(-1L) }
-    var pendingScanTopicId by remember { mutableLongStateOf(-1L) }
-    var appendToExistingScan by remember { mutableStateOf(false) }
+    val activity = LocalActivity.current
+    DisposableEffect(navController) {
+        val listener = NavController.OnDestinationChangedListener { _, _, _ ->
+            activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView).isAppearanceLightStatusBars = true }
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose { navController.removeOnDestinationChangedListener(listener) }
+    }
 
-    val galleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10),
-    ) { uris ->
-        if (uris.isNotEmpty()) {
-            val uriStrings = uris.map { it.toString() }
-            homeViewModel.selectTab(HomeTab.BOOKS)
-            if (appendToExistingScan && scanState.pages.isNotEmpty()) {
-                scanViewModel.appendPages(uriStrings, "GALLERY")
+    // What is being added. It outlives turning the phone, but not Android closing the app: then the pages below go back.
+    var addToTopic by rememberSaveable { mutableStateOf<Long?>(null) }
+    var photos by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var photoSource by rememberSaveable { mutableStateOf(LessonViewModel.SOURCE_CAMERA) }
+    // Reading a notebook aloud: the photos from this one on, how it was turned, and what was scanned on those before it.
+    var aloudFrom by rememberSaveable { mutableStateOf<Int?>(null) }
+    var aloudTurnedBy by rememberSaveable { mutableStateOf(0) }
+    var scannedBefore by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val lessonHolder: LessonHolder = viewModel()
+
+    fun openPhotos(uris: List<Uri>, sourceType: String) {
+        photos = uris.map { it.toString() }
+        photoSource = sourceType
+        navController.navigate(Routes.ADD_PHOTOS) {
+            if (sourceType != LessonViewModel.SOURCE_CAMERA) popUpTo(Routes.HOME) // back from a bad photo is the camera again
+        }
+    }
+
+    fun openLesson(source: LessonSource) {
+        lessonHolder.source = source
+        navController.navigate(Routes.LESSON)
+    }
+
+    fun openNewLesson(lesson: SortedLesson, sourceType: String) = openLesson(LessonSource.New(lesson, sourceType, addToTopic))
+
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)) { uris ->
+        if (uris.isNotEmpty()) openPhotos(uris, LessonViewModel.SOURCE_GALLERY)
+    }
+
+    fun addLesson(topicId: Long, way: AddWay) {
+        addToTopic = topicId
+        when (way) {
+            AddWay.CAMERA -> navController.navigate(Routes.ADD_CAMERA)
+            AddWay.GALLERY -> galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            AddWay.SPEAK -> {
+                aloudFrom = null
+                scannedBefore = emptyList()
+                navController.navigate(Routes.ADD_SPEAK)
+            }
+            AddWay.PASTE -> navController.navigate(Routes.ADD_PASTE)
+        }
+    }
+
+    /**
+     * Everything in the chapter that is asked aloud, else its dictation, else its poem; or only one [PlanTarget.kind].
+     * When that is gone or there are several poems, the chapter opens instead.
+     */
+    fun launchTopicPractice(topicId: Long, kind: String? = null, minutes: Int? = null) {
+        scope.launch {
+            val repository = container.dataRepository
+            val poemId = if (kind == PlanTarget.POEM) {
+                repository.observePoemsInChapter(topicId).first().singleOrNull()?.poem?.id
             } else {
-                scanViewModel.startSessionWithPages(uriStrings, "GALLERY")
-                navController.navigate(Routes.POEM_SCAN) {
-                    launchSingleTop = true
-                }
+                repository.findOnlyPoem(topicId).takeIf { kind == null }
+            }
+            val types = repository.getStudyQuestionsForTopic(topicId).map { it.questionType }.distinct()
+                .filter { kind == null || it == kind }
+            when {
+                poemId != null -> navController.navigate(Routes.poemPractice(poemId))
+                types.isEmpty() -> homeViewModel.openChapter(topicId)
+                else -> navController.navigate(Routes.practise(topicId, types.singleOrNull()?.let(StudyQuestionType::fromStorage), minutes))
             }
         }
-        appendToExistingScan = false
-    }
-
-    fun openNewPoemDraft(
-        title: String,
-        bodyText: String,
-        languageTag: String?,
-        sourceType: String,
-        poemId: Long = -1L,
-        topicId: Long = -1L,
-    ) {
-        draftSeq += 1
-        activeDraft = PoemReviewDraft(
-            seq = draftSeq,
-            poemId = poemId,
-            topicId = topicId,
-            title = title,
-            bodyText = bodyText,
-            languageTag = languageTag,
-            sourceType = sourceType,
-        )
-        navController.navigate(Routes.poemReview(poemId = poemId, sourceType = sourceType, draftSeq = draftSeq))
-    }
-
-    fun openStudyDraft(
-        rawText: String,
-        languageTag: String?,
-        sourceType: String,
-        topicId: Long = -1L,
-        subjectId: Long = -1L,
-        questionType: StudyQuestionType? = null,
-        openDictate: Boolean = false,
-    ) {
-        draftSeq += 1
-        activeStudyDraft = StudyReviewDraft(
-            seq = draftSeq,
-            topicId = topicId,
-            subjectId = subjectId,
-            rawText = rawText,
-            languageTag = languageTag,
-            questionType = questionType,
-            sourceType = sourceType,
-            openDictate = openDictate,
-        )
-        navController.navigate(
-            Routes.studyReview(
-                topicId = topicId,
-                subjectId = subjectId,
-                sourceType = sourceType,
-                draftSeq = draftSeq,
-            ),
-        )
-    }
-
-    fun launchTopicPractice(topicId: Long) {
-        val hasStudyQuestions = homeState.studyQuestions.any { it.topicId == topicId }
-        if (hasStudyQuestions) {
-            navController.navigate(Routes.studyQuiz(topicId, null))
-            return
-        }
-        val firstPoem = homeState.poems.firstOrNull { it.topicId == topicId }
-        if (firstPoem != null) {
-            navController.navigate(Routes.poemPractice(firstPoem.id))
-            return
-        }
-        homeViewModel.openChapter(topicId)
     }
 
     fun launchTableOrSetup(tableNumber: Int) {
         navController.navigate(setupState.modelDirPath?.let { Routes.practice(tableNumber, it) } ?: Routes.SETUP)
     }
 
-    fun launchRandomTablesOrSetup(minTable: Int, maxTable: Int, count: Int) {
-        val modelDir = setupState.modelDirPath
-        if (modelDir != null) {
-            navController.navigate(Routes.randomTableQuiz(minTable, maxTable, count, modelDir))
-        } else {
-            navController.navigate(Routes.SETUP)
-        }
+    fun launchPlanned(target: PlanTarget, minutes: Int?) {
+        target.tableNumber?.let(::launchTableOrSetup)
+        target.topicId?.let { launchTopicPractice(it, target.kind, minutes) }
     }
+
+    fun launchTablesInAnyOrder(from: Int, to: Int) {
+        navController.navigate(if (setupState.modelDirPath != null) Routes.tablesInAnyOrder(from, to) else Routes.SETUP)
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { homeViewModel.refreshToday() }
 
     LaunchedEffect(setupState.modelDirPath) {
         setupState.modelDirPath?.let { dir ->
@@ -305,29 +324,10 @@ fun BolBuddyApp(
         val share = pendingShare ?: return@LaunchedEffect
         if (!setupState.isReady || currentRoute == null || currentRoute == Routes.SETUP) return@LaunchedEffect
 
-        homeViewModel.selectTab(HomeTab.BOOKS)
+        addToTopic = null
         when (share) {
-            is IncomingSharePayload.Text -> {
-                openNewPoemDraft(
-                    title = share.suggestedTitle,
-                    bodyText = share.bodyText,
-                    languageTag = share.languageTag,
-                    sourceType = "SHARE",
-                )
-            }
-            is IncomingSharePayload.Images -> {
-                appendToExistingScan = false
-                scanDestination = ScanDestination.STUDY
-                pendingScanSubjectId = -1L
-                pendingScanTopicId = -1L
-                scanViewModel.startSessionWithPages(
-                    uriStrings = share.localImageUris.map { it.toString() },
-                    sourceType = "SHARE",
-                )
-                navController.navigate(Routes.POEM_SCAN) {
-                    launchSingleTop = true
-                }
-            }
+            is IncomingSharePayload.Text -> openNewLesson(LessonSorter.sort(listOf(share.text)), LessonViewModel.SOURCE_SHARED)
+            is IncomingSharePayload.Images -> openPhotos(share.localImageUris, LessonViewModel.SOURCE_SHARED)
         }
         onConsumeShare()
     }
@@ -355,126 +355,53 @@ fun BolBuddyApp(
                 uiState = homeState,
                 onSelectTab = homeViewModel::selectTab,
                 onMarkParentUnlocked = homeViewModel::markParentUnlockedForSession,
-                onSelectProfile = homeViewModel::selectProfile,
-                onCreateProfile = homeViewModel::createProfile,
-                onUpdateProfile = homeViewModel::updateProfileDetails,
-                onSwitchActiveClass = homeViewModel::switchActiveClass,
-                onPromoteClass = homeViewModel::promoteProfileClass,
-                onOpenTables = { fromLabel -> navController.navigate(Routes.tables(fromLabel)) },
-                onStartLesson = ::launchTopicPractice,
+                onChangeKid = { navController.navigate(Routes.KIDS) },
+                onOpenParents = { navController.navigate(Routes.PARENTS) },
+                onOpenTables = homeViewModel::openTables,
+                onStartLesson = { topicId -> launchTopicPractice(topicId) },
                 onStartTable = ::launchTableOrSetup,
+                onStartPlanned = ::launchPlanned,
+                onAddToPlan = { topicId, weekday -> navController.navigate(Routes.planAdd(topicId, weekday)) },
+                onRemoveFromPlan = homeViewModel::removeFromPlan,
+                onAddExam = homeViewModel::addExam,
+                onRemoveExam = homeViewModel::removeExam,
+                onStartTableQuiz = ::launchTablesInAnyOrder,
                 onViewClass = homeViewModel::viewClass,
                 onFixMissed = {
                     val missed = homeState.sessionToFix
                     when {
                         missed?.topicId != null -> launchTopicPractice(missed.topicId!!)
                         missed?.mode == PracticeDataRepository.MODE_TABLES ||
-                            missed?.mode == PracticeDataRepository.MODE_RANDOM_TABLES -> {
-                            navController.navigate(Routes.tables("Home"))
-                        }
+                            missed?.mode == PracticeDataRepository.MODE_RANDOM_TABLES -> homeViewModel.openTables()
+                        missed?.subjectId != null -> navController.navigate(Routes.subjectMix(missed.subjectId!!))
                         else -> homeViewModel.selectTab(HomeTab.REPORTS)
                     }
                 },
                 onOpenSubject = homeViewModel::openSubject,
+                onOpenBook = homeViewModel::openBook,
+                onAddBook = homeViewModel::addBook,
+                onRenameBook = homeViewModel::renameBook,
+                onDeleteBook = homeViewModel::deleteBook,
                 onOpenChapter = homeViewModel::openChapter,
                 onBackToSubjectsGrid = homeViewModel::backToSubjectsGrid,
                 onBackToSubjectChapters = homeViewModel::backToSubjectChapters,
                 onCreateSubject = homeViewModel::createSubject,
                 onCreateChapter = homeViewModel::createChapter,
-                onPracticeSubjectMix = { subject ->
-                    val subjChapter = homeState.chapters.firstOrNull { ch ->
-                        ch.subjectId == subject.id &&
-                            (homeState.studyQuestions.any { it.topicId == ch.id } || homeState.poems.any { it.topicId == ch.id })
-                    }
-                    if (subjChapter != null) {
-                        launchTopicPractice(subjChapter.id)
-                    }
-                },
-                onPracticeChapterMix = { chapter -> launchTopicPractice(chapter.id) },
+                onPracticeSubjectMix = { subject -> navController.navigate(Routes.subjectMix(subject.id, homeState.openBook?.id)) },
                 onSelectPoem = { poem -> navController.navigate(Routes.poemPractice(poem.id)) },
-                onEditPoem = { poem ->
-                    openNewPoemDraft(
-                        poemId = poem.id,
-                        topicId = poem.topicId ?: -1L,
-                        title = poem.title,
-                        bodyText = poem.bodyText,
-                        languageTag = poem.languageTag,
-                        sourceType = poem.sourceType,
-                    )
-                },
+                onStartLittle = { kind -> navController.navigate(Routes.little(kind)) },
+                onEditPoem = { poem -> openLesson(LessonSource.SavedPoem(poem.id)) },
                 onDeletePoem = homeViewModel::deletePoem,
-                onCaptureStudyPhoto = { subjId, topicId ->
-                    scanDestination = ScanDestination.STUDY
-                    pendingScanSubjectId = subjId ?: -1L
-                    pendingScanTopicId = topicId ?: -1L
-                    appendToExistingScan = false
-                    navController.navigate(Routes.POEM_CAMERA)
-                },
-                onPickStudyFromGallery = { subjId, topicId ->
-                    scanDestination = ScanDestination.STUDY
-                    pendingScanSubjectId = subjId ?: -1L
-                    pendingScanTopicId = topicId ?: -1L
-                    appendToExistingScan = false
-                    galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                },
-                onAddManualStudy = { subjId, topicId, openDictate ->
-                    openStudyDraft(
-                        rawText = "",
-                        languageTag = null,
-                        sourceType = if (openDictate) "VOICE_DICTATE" else "MANUAL",
-                        topicId = topicId ?: -1L,
-                        subjectId = subjId ?: -1L,
-                        openDictate = openDictate,
-                    )
-                },
+                onAddLesson = ::addLesson,
                 onStartStudyQuiz = { topicId, filterType ->
-                    navController.navigate(Routes.studyQuiz(topicId, filterType))
+                    navController.navigate(Routes.practise(topicId, filterType))
                 },
-                onEditStudyChapter = { topicId ->
-                    openStudyDraft(
-                        rawText = "",
-                        languageTag = null,
-                        sourceType = "MANUAL",
-                        topicId = topicId,
-                    )
-                },
+                onEditStudyChapter = { topicId -> openLesson(LessonSource.SavedQuestions(topicId)) },
                 onDeleteStudyChapter = homeViewModel::deleteStudyChapter,
                 onSelectReportPeriod = homeViewModel::setReportPeriod,
-                onPracticeReportHighlight = { highlight ->
-                    when {
-                        highlight.isTablesTarget -> navController.navigate(Routes.tables("Reports"))
-                        highlight.topicId != null -> launchTopicPractice(highlight.topicId!!)
-                        else -> homeViewModel.selectTab(HomeTab.BOOKS)
-                    }
-                },
-                onToggleParentLock = homeViewModel::setParentLockEnabled,
-                onToggleCloudBackup = homeViewModel::setCloudBackupEnabled,
-                onToggleAutoReadMistakes = homeViewModel::setAutoReadMistakesOnFinish,
-                onToggleWaitOnMistake = homeViewModel::setWaitOnMistake,
-                onToggleHaptics = homeViewModel::setHapticsEnabled,
-                onToggleNoisyRoomFilter = homeViewModel::setNoisyRoomFilterEnabled,
-                onToggleDebugTranscript = homeViewModel::setDebugTranscriptEnabled,
-                onDownloadHindiPack = homeViewModel::downloadHindiVoicePack,
-                onCancelHindiPack = homeViewModel::cancelHindiVoiceDownload,
-                onOpenLicenses = { navController.navigate(Routes.LICENSES) },
+                onOpenReport = homeViewModel::openReport,
+                onSayQuestion = { topicId, questionId -> navController.navigate(Routes.oneQuestion(topicId, questionId)) },
                 ttsEngine = container.ttsEngine,
-            )
-        }
-
-        composable(
-            route = Routes.TABLES,
-            arguments = listOf(navArgument("fromLabel") { type = NavType.StringType; defaultValue = "Home" }),
-        ) { backStackEntry ->
-            val fromLabel = URLDecoder.decode(backStackEntry.arguments?.getString("fromLabel") ?: "Home", Charsets.UTF_8.name())
-            TablesSelectScreen(
-                backLabel = fromLabel,
-                masteredTables = homeState.masteredTableNumbers,
-                bestAccuracyPercent = homeState.tablesBestAccuracyPercent,
-                onSelectOrderTable = ::launchTableOrSetup,
-                onStartDodgingQuiz = { minTable, maxTable, count ->
-                    launchRandomTablesOrSetup(minTable, maxTable, count)
-                },
-                onBack = { navController.popBackStack() },
             )
         }
 
@@ -510,313 +437,120 @@ fun BolBuddyApp(
                 onStartListening = practiceViewModel::startListening,
                 onStopListening = practiceViewModel::stopListening,
                 onFinish = practiceViewModel::finishSession,
-                onPracticeAgain = practiceViewModel::resetAndRestart,
-                onBackHome = { navController.popBackStack() },
+                onSayAgain = practiceViewModel::resetAndRestart,
+                onAnyOrder = { launchTablesInAnyOrder(tableNumber, tableNumber) },
+                onLeave = { navController.popBackStack(Routes.HOME, inclusive = false) },
                 ttsEngine = container.ttsEngine,
-                autoReadMistakes = homeState.preferences.autoReadMistakesOnFinish,
-                stickerProgress = homeState.stickerProgress,
             )
         }
 
-        composable(
-            route = Routes.RANDOM_TABLE_QUIZ,
-            arguments = listOf(
-                navArgument("minTable") { type = NavType.IntType },
-                navArgument("maxTable") { type = NavType.IntType },
-                navArgument("count") { type = NavType.IntType },
-                navArgument("modelDir") { type = NavType.StringType },
-            ),
-        ) { backStackEntry ->
-            val minTable = backStackEntry.arguments?.getInt("minTable") ?: 2
-            val maxTable = backStackEntry.arguments?.getInt("maxTable") ?: 10
-            val count = backStackEntry.arguments?.getInt("count") ?: 10
-            val encodedDir = backStackEntry.arguments?.getString("modelDir").orEmpty()
-            val modelDir = URLDecoder.decode(encodedDir, Charsets.UTF_8.name())
+        composable(Routes.ADD_CAMERA) {
+            CameraScreen(
+                onTaken = { uri -> openPhotos(listOf(uri), LessonViewModel.SOURCE_CAMERA) },
+                onBack = navController::popBackStack,
+                ttsEngine = container.ttsEngine,
+            )
+        }
 
-            val quizViewModel: RandomTableQuizViewModel = viewModel(
-                key = "random_quiz_${activeProfileId}_${minTable}_${maxTable}_${count}_${homeState.preferences.noisyRoomFilterEnabled}",
-                factory = RandomTableQuizViewModel.Factory(
-                    minTable = minTable,
-                    maxTable = maxTable,
-                    questionCount = count,
-                    waitOnMistake = homeState.preferences.waitOnMistakeDefault,
-                    profileId = activeProfileId,
-                    modelDirPath = modelDir,
+        composable(Routes.ADD_PHOTOS) {
+            val photoViewModel: PhotoViewModel = viewModel(factory = PhotoViewModel.Factory(photos, container.photoReader))
+            val photoState by photoViewModel.uiState.collectAsStateWithLifecycle()
+            val goBack = { if (!photoViewModel.goBack()) navController.popBackStack() }
+            BackHandler(onBack = goBack)
+            PhotoScreen(
+                uiState = photoState,
+                onChangeArea = photoViewModel::changeArea,
+                onTurn = photoViewModel::turn,
+                onRead = { photoViewModel.readArea { pages -> openNewLesson(LessonSorter.sort(pages), photoSource) } },
+                onReadAloud = {
+                    aloudFrom = photoState.number
+                    aloudTurnedBy = photoViewModel.turnedBy
+                    scannedBefore = photoViewModel.textBefore()
+                    navController.navigate(Routes.ADD_SPEAK)
+                },
+                onBack = goBack,
+                ttsEngine = container.ttsEngine,
+            )
+        }
+
+        composable(Routes.ADD_PASTE) {
+            PasteScreen(
+                onRead = { text -> openNewLesson(LessonSorter.sort(listOf(text)), LessonViewModel.SOURCE_TYPED) },
+                onBack = navController::popBackStack,
+                ttsEngine = container.ttsEngine,
+            )
+        }
+
+        composable(Routes.ADD_SPEAK) {
+            val subjectId = homeState.chapters.firstOrNull { it.id == addToTopic }?.subjectId
+            val languageTag = homeState.allSubjects.firstOrNull { it.id == subjectId }?.languageTag ?: PoemTextNormalizer.LANG_ENGLISH
+            val notebook = aloudFrom?.let { photos.drop(it) }.orEmpty()
+            val speakViewModel: SpeakViewModel = viewModel(
+                factory = SpeakViewModel.Factory(
+                    languageTag = languageTag,
+                    kind = if (notebook.isEmpty()) null else StudyQuestionType.QA.name,
                     asrEngine = container.createAsrEngine(),
-                    ttsEngine = container.ttsEngine,
-                    dataRepository = container.dataRepository,
+                    voicePacks = container.voicePackManager.state,
                     noisyRoomFilter = homeState.preferences.noisyRoomFilterEnabled,
                 ),
             )
-            val quizState by quizViewModel.uiState.collectAsStateWithLifecycle()
-
-            RandomTableQuizRouteScreen(
-                uiState = quizState,
-                hapticsEnabled = homeState.preferences.hapticsEnabled,
-                showDebugTranscript = homeState.preferences.debugTranscriptEnabled,
-                onStartOrResume = quizViewModel::startOrResumeQuiz,
-                onPauseAudio = quizViewModel::pauseAudio,
-                onRepeatPrompt = quizViewModel::repeatPrompt,
-                onDoneSpeaking = quizViewModel::submitManualDone,
-                onSkipQuestion = quizViewModel::skipQuestion,
-                onFinish = quizViewModel::finishSession,
-                onRetryMissedOnly = quizViewModel::retryMissedOnly,
-                onPracticeAgain = quizViewModel::startFreshQuiz,
-                onBackHome = { navController.popBackStack() },
+            val speakState by speakViewModel.uiState.collectAsStateWithLifecycle()
+            val voicePacks by container.voicePackManager.state.collectAsStateWithLifecycle()
+            SpeakScreen(
+                uiState = speakState,
+                voicePacks = voicePacks,
+                onChooseKind = speakViewModel::chooseKind,
+                onChooseLanguage = speakViewModel::chooseLanguage,
+                onMicTap = speakViewModel::onMicTapped,
+                onStopListening = speakViewModel::stopListening,
+                onNextTurn = speakViewModel::nextTurn,
+                onSayTurnAgain = speakViewModel::sayTurnAgain,
+                onStartAgain = speakViewModel::startAgain,
+                onDone = {
+                    speakViewModel.finish { spoken ->
+                        val scanned = LessonSorter.sort(scannedBefore)
+                        openNewLesson(SortedLesson(scanned.groups + spoken.groups, scanned.leftOut + spoken.leftOut), LessonViewModel.SOURCE_SPOKEN)
+                    }
+                },
+                onDownloadHindi = container.voicePackManager::downloadHindiPack,
+                onCancelHindi = container.voicePackManager::cancelHindiDownload,
+                onBack = navController::popBackStack,
                 ttsEngine = container.ttsEngine,
-                autoReadMistakes = homeState.preferences.autoReadMistakesOnFinish,
-                stickerProgress = homeState.stickerProgress,
+                photo = if (notebook.isEmpty()) null else ({ modifier -> NotebookPhotos(notebook, aloudTurnedBy, container.photoReader, modifier) }),
             )
         }
 
-        composable(Routes.POEM_CAMERA) {
-            val nextPageNumber = if (appendToExistingScan) scanState.pages.size + 1 else 1
-            CameraCaptureScreen(
-                title = if (appendToExistingScan && nextPageNumber > 1) {
-                    "Take Page $nextPageNumber Photo"
-                } else {
-                    "Scan Textbook Page"
-                },
-                onImageCaptured = { uri ->
-                    val uriStr = uri.toString()
-                    if (appendToExistingScan && scanState.pages.isNotEmpty()) {
-                        scanViewModel.appendPages(listOf(uriStr), "CAMERA")
-                        appendToExistingScan = false
-                        navController.popBackStack()
-                    } else {
-                        appendToExistingScan = false
-                        scanViewModel.startSessionWithPages(listOf(uriStr), "CAMERA")
-                        navController.navigate(Routes.POEM_SCAN) {
-                            popUpTo(Routes.POEM_CAMERA) { inclusive = true }
-                        }
-                    }
-                },
-                onBack = {
-                    appendToExistingScan = false
-                    navController.popBackStack()
-                },
-            )
-        }
-
-        composable(Routes.POEM_SCAN) {
-            CropOcrScreen(
-                uiState = scanState,
-                previewState = scanPreviewState,
-                onSelectPage = scanViewModel::selectPage,
-                onRemovePage = scanViewModel::removePage,
-                onMoveActivePage = scanViewModel::moveActivePage,
-                onAddFromCamera = {
-                    appendToExistingScan = true
-                    navController.navigate(Routes.POEM_CAMERA)
-                },
-                onAddFromGallery = {
-                    appendToExistingScan = true
-                    galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                },
-                onToggleCropMode = scanViewModel::toggleCropMode,
-                onUpdateCropRect = scanViewModel::updateActiveCropRect,
-                onRescanActivePage = scanViewModel::rescanActivePage,
-                onRotateActivePage = scanViewModel::rotateActivePage90,
-                onTapImagePoint = scanViewModel::toggleLineAtPoint,
-                onToggleLine = scanViewModel::toggleLineSelection,
-                onSelectAllLines = scanViewModel::setAllLinesSelectedOnActivePage,
-                onProceedToReview = {
-                    val merged = scanState.mergedSelection
-                    val primarySource = scanState.pages.firstOrNull()?.sourceType ?: "CAMERA"
-                    if (scanDestination == ScanDestination.STUDY) {
-                        openStudyDraft(
-                            rawText = merged.bodyText,
-                            languageTag = merged.detectedLanguageTag,
-                            sourceType = primarySource,
-                            topicId = pendingScanTopicId,
-                            subjectId = pendingScanSubjectId,
-                        )
-                    } else {
-                        openNewPoemDraft(
-                            title = merged.suggestedTitle,
-                            bodyText = merged.bodyText,
-                            languageTag = merged.detectedLanguageTag,
-                            sourceType = primarySource,
-                            topicId = pendingScanTopicId,
-                        )
-                    }
-                },
-                onManualEntryFallback = {
-                    val primarySource = scanState.pages.firstOrNull()?.sourceType ?: "MANUAL"
-                    if (scanDestination == ScanDestination.STUDY) {
-                        openStudyDraft(
-                            rawText = "",
-                            languageTag = null,
-                            sourceType = primarySource,
-                            topicId = pendingScanTopicId,
-                            subjectId = pendingScanSubjectId,
-                        )
-                    } else {
-                        openNewPoemDraft(
-                            title = "",
-                            bodyText = "",
-                            languageTag = null,
-                            sourceType = primarySource,
-                            topicId = pendingScanTopicId,
-                        )
-                    }
-                },
-                onBack = {
-                    scanViewModel.clearSession()
-                    navController.popBackStack()
-                },
-                isStudyScanMode = scanDestination == ScanDestination.STUDY,
-                onSelectScanMode = { isStudy ->
-                    scanDestination = if (isStudy) ScanDestination.STUDY else ScanDestination.POEM
-                },
-            )
-        }
-
-        composable(
-            route = Routes.POEM_REVIEW,
-            arguments = listOf(
-                navArgument("poemId") { type = NavType.LongType; defaultValue = -1L },
-                navArgument("source") { type = NavType.StringType; defaultValue = "MANUAL" },
-                navArgument("draftSeq") { type = NavType.IntType; defaultValue = 0 },
-            ),
-        ) { backStackEntry ->
-            val poemIdArg = backStackEntry.arguments?.getLong("poemId") ?: -1L
-            val seqArg = backStackEntry.arguments?.getInt("draftSeq") ?: 0
-            val sourceArg = URLDecoder.decode(backStackEntry.arguments?.getString("source") ?: "MANUAL", Charsets.UTF_8.name())
-            val matchingDraft = if (activeDraft.seq == seqArg) activeDraft else PoemReviewDraft(poemId = poemIdArg, sourceType = sourceArg)
-
-            val reviewViewModel: PoemReviewViewModel = viewModel(
-                key = "poem_review_${activeProfileId}_${poemIdArg}_$seqArg",
-                factory = PoemReviewViewModel.Factory(
-                    profileId = activeProfileId,
-                    poemId = poemIdArg.takeIf { it > 0L },
-                    initialTitle = matchingDraft.title,
-                    initialBody = matchingDraft.bodyText,
-                    initialLanguageTag = matchingDraft.languageTag,
-                    sourceType = matchingDraft.sourceType,
-                    poemStore = container.dataRepository,
-                    initialTopicId = matchingDraft.topicId.takeIf { it > 0L },
-                ),
-            )
-            val reviewState by reviewViewModel.uiState.collectAsStateWithLifecycle()
-
-            PoemReviewScreen(
-                uiState = reviewState,
-                onTitleChange = reviewViewModel::updateTitle,
-                onBodyChange = reviewViewModel::updateBodyText,
-                onSelectLanguage = reviewViewModel::selectLanguage,
-                onSelectTopic = reviewViewModel::selectTopic,
-                onCreateTopic = reviewViewModel::createTopic,
-                onSave = {
-                    reviewViewModel.savePoem {
-                        scanViewModel.clearSession()
-                        homeViewModel.selectTab(HomeTab.BOOKS)
-                        navController.popBackStack(Routes.HOME, inclusive = false)
-                    }
-                },
-                onSaveAndPractice = {
-                    reviewViewModel.savePoem { savedId ->
-                        scanViewModel.clearSession()
-                        homeViewModel.selectTab(HomeTab.BOOKS)
-                        navController.navigate(Routes.poemPractice(savedId)) {
-                            popUpTo(Routes.HOME) { inclusive = false }
-                        }
-                    }
-                },
-                onBack = { navController.popBackStack() },
-                onSwitchToStudyImport = {
-                    homeViewModel.selectTab(HomeTab.BOOKS)
-                    openStudyDraft(
-                        rawText = reviewState.bodyText,
-                        languageTag = reviewState.languageTag,
-                        sourceType = reviewState.sourceType,
-                        topicId = reviewState.selectedTopicId ?: -1L,
-                        subjectId = homeState.selectedSubjectId ?: -1L,
-                    )
-                },
-            )
-        }
-
-        composable(
-            route = Routes.STUDY_REVIEW,
-            arguments = listOf(
-                navArgument("topicId") { type = NavType.LongType; defaultValue = -1L },
-                navArgument("subjectId") { type = NavType.LongType; defaultValue = -1L },
-                navArgument("source") { type = NavType.StringType; defaultValue = "MANUAL" },
-                navArgument("draftSeq") { type = NavType.IntType; defaultValue = 0 },
-            ),
-        ) { backStackEntry ->
-            val topicIdArg = backStackEntry.arguments?.getLong("topicId") ?: -1L
-            val subjectIdArg = backStackEntry.arguments?.getLong("subjectId") ?: -1L
-            val seqArg = backStackEntry.arguments?.getInt("draftSeq") ?: 0
-            val sourceArg = URLDecoder.decode(backStackEntry.arguments?.getString("source") ?: "MANUAL", Charsets.UTF_8.name())
-            val matchingDraft = if (activeStudyDraft.seq == seqArg) {
-                activeStudyDraft
-            } else {
-                StudyReviewDraft(topicId = topicIdArg, subjectId = subjectIdArg, sourceType = sourceArg)
+        composable(Routes.LESSON) {
+            val source = lessonHolder.source
+            if (source == null) {
+                LaunchedEffect(Unit) { navController.popBackStack(Routes.HOME, inclusive = false) }
+                return@composable
             }
-
-            val studyReviewViewModel: StudyReviewViewModel = viewModel(
-                key = "study_review_${activeProfileId}_${topicIdArg}_${subjectIdArg}_$seqArg",
-                factory = StudyReviewViewModel.Factory(
+            val lessonViewModel: LessonViewModel = viewModel(
+                factory = LessonViewModel.Factory(
                     profileId = activeProfileId,
-                    initialTopicId = topicIdArg.takeIf { it > 0L },
-                    initialSubjectId = subjectIdArg.takeIf { it > 0L },
-                    initialRawText = matchingDraft.rawText,
-                    initialLanguageTag = matchingDraft.languageTag,
-                    initialQuestionType = matchingDraft.questionType,
-                    sourceType = matchingDraft.sourceType,
+                    classLabel = homeState.activeClass,
+                    source = source,
                     studyStore = container.dataRepository,
-                    activeClassLabel = homeState.activeClass,
-                    asrEngine = container.createAsrEngine(),
-                    voicePackStateFlow = container.voicePackManager.state,
-                    noisyRoomFilter = homeState.preferences.noisyRoomFilterEnabled,
-                    openDictateInitially = matchingDraft.openDictate,
+                    poemStore = container.dataRepository,
                 ),
             )
-            val studyReviewState by studyReviewViewModel.uiState.collectAsStateWithLifecycle()
-
-            StudyReviewScreen(
-                uiState = studyReviewState,
-                onSelectSubject = studyReviewViewModel::selectSubject,
-                onCreateSubject = studyReviewViewModel::createSubject,
-                onSetSubjectLanguage = studyReviewViewModel::setSubjectLanguage,
-                onSelectChapter = studyReviewViewModel::selectChapter,
-                onCreateChapter = studyReviewViewModel::createChapter,
-                onSelectType = studyReviewViewModel::selectType,
-                onRawTextChange = studyReviewViewModel::updateRawInputText,
-                onAutoSplit = { studyReviewViewModel.parseRawTextIntoCards(append = false) },
-                onAddCard = studyReviewViewModel::addEmptyCard,
-                onUpdateCardPrompt = studyReviewViewModel::updateCardPrompt,
-                onUpdateCardAnswer = studyReviewViewModel::updateCardAnswer,
-                onUpdateCardType = studyReviewViewModel::updateCardType,
-                onCycleCardLanguageOverride = studyReviewViewModel::cycleCardLanguageOverride,
-                onRemoveCard = studyReviewViewModel::removeCard,
+            val lessonState by lessonViewModel.uiState.collectAsStateWithLifecycle()
+            LessonScreen(
+                uiState = lessonState,
+                onChangeKind = lessonViewModel::changeKind,
+                onChange = lessonViewModel::change,
+                onRemove = lessonViewModel::remove,
+                onUseLeftOut = lessonViewModel::useLeftOut,
+                onChoosePlace = lessonViewModel::choosePlace,
                 onSave = {
-                    studyReviewViewModel.saveQuestions {
-                        scanViewModel.clearSession()
-                        homeViewModel.selectTab(HomeTab.BOOKS)
+                    lessonViewModel.save { topicId ->
+                        homeViewModel.openChapter(topicId)
                         navController.popBackStack(Routes.HOME, inclusive = false)
                     }
                 },
-                onSaveAndPractice = {
-                    studyReviewViewModel.saveQuestions { savedTopicId ->
-                        scanViewModel.clearSession()
-                        homeViewModel.selectTab(HomeTab.BOOKS)
-                        navController.navigate(Routes.studyQuiz(savedTopicId, null)) {
-                            popUpTo(Routes.HOME) { inclusive = false }
-                        }
-                    }
-                },
-                onBack = { navController.popBackStack() },
-                onOpenVoiceDictation = studyReviewViewModel::openVoiceDictation,
-                onCloseVoiceDictation = studyReviewViewModel::closeVoiceDictation,
-                onDictationPromptChange = studyReviewViewModel::updateDictationPromptDraft,
-                onDictationAnswerChange = studyReviewViewModel::updateDictationAnswerDraft,
-                onStartDictatingPrompt = { studyReviewViewModel.startDictatingField(isPrompt = true) },
-                onStartDictatingAnswer = { studyReviewViewModel.startDictatingField(isPrompt = false) },
-                onStopDictating = studyReviewViewModel::stopDictatingField,
-                onSaveDictatedCard = studyReviewViewModel::commitDictatedCard,
+                onBack = navController::popBackStack,
+                ttsEngine = container.ttsEngine,
             )
         }
 
@@ -825,14 +559,24 @@ fun BolBuddyApp(
             arguments = listOf(
                 navArgument("topicId") { type = NavType.LongType },
                 navArgument("type") { type = NavType.StringType; defaultValue = "ALL" },
+                navArgument("mixSubjectId") { type = NavType.LongType; defaultValue = Routes.NO_ID },
+                navArgument("mixBookId") { type = NavType.LongType; defaultValue = Routes.NO_ID },
+                navArgument("fromTable") { type = NavType.IntType; defaultValue = 0 },
+                navArgument("toTable") { type = NavType.IntType; defaultValue = 0 },
+                navArgument("questionId") { type = NavType.LongType; defaultValue = Routes.NO_ID },
+                navArgument("minutes") { type = NavType.IntType; defaultValue = 0 },
             ),
         ) { backStackEntry ->
-            val topicId = backStackEntry.arguments?.getLong("topicId") ?: -1L
+            val topicId = backStackEntry.arguments?.getLong("topicId") ?: Routes.NO_ID
+            val mixSubjectId = backStackEntry.arguments?.getLong("mixSubjectId")?.takeIf { it != Routes.NO_ID }
+            val mixBookId = backStackEntry.arguments?.getLong("mixBookId")?.takeIf { it != Routes.NO_ID }
+            val tables = backStackEntry.arguments?.run { getInt("fromTable")..getInt("toTable") }?.takeIf { it.first > 0 }
+            val onlyQuestionId = backStackEntry.arguments?.getLong("questionId")?.takeIf { it != Routes.NO_ID }
             val typeStr = backStackEntry.arguments?.getString("type") ?: "ALL"
             val filterType = if (typeStr == "ALL") null else StudyQuestionType.fromStorage(typeStr)
 
             val studyQuizViewModel: StudyQuizViewModel = viewModel(
-                key = "study_quiz_${activeProfileId}_${topicId}_${typeStr}_${homeState.preferences.noisyRoomFilterEnabled}",
+                key = "study_quiz_${activeProfileId}_${topicId}_${onlyQuestionId}_${mixSubjectId}_${mixBookId}_${tables}_${typeStr}_${homeState.preferences.noisyRoomFilterEnabled}",
                 factory = StudyQuizViewModel.Factory(
                     topicId = topicId,
                     filterType = filterType,
@@ -845,6 +589,12 @@ fun BolBuddyApp(
                     noisyRoomFilter = homeState.preferences.noisyRoomFilterEnabled,
                     onRequestHindiDownload = container.voicePackManager::downloadHindiPack,
                     onCancelHindiDownload = container.voicePackManager::cancelHindiDownload,
+                    onlyQuestionId = onlyQuestionId,
+                    mixSubjectId = mixSubjectId,
+                    mixBookId = mixBookId,
+                    mixTitle = stringResource(R.string.subject_mix_title),
+                    tables = tables,
+                    lessonTime = backStackEntry.lessonTime(),
                 ),
             )
             val studyQuizState by studyQuizViewModel.uiState.collectAsStateWithLifecycle()
@@ -856,21 +606,164 @@ fun BolBuddyApp(
                 onStartOrResume = studyQuizViewModel::startOrResumeQuiz,
                 onPauseAudio = studyQuizViewModel::pauseAudio,
                 onRepeatPrompt = studyQuizViewModel::repeatPrompt,
-                onSubmitManualDone = studyQuizViewModel::submitManualDone,
+                onMicTap = studyQuizViewModel::onMicTapped,
                 onSkipQuestion = studyQuizViewModel::skipQuestion,
+                onSayAgain = studyQuizViewModel::sayAgain,
+                onNextQuestion = studyQuizViewModel::nextQuestion,
                 onToggleAnswerHint = studyQuizViewModel::toggleAnswerHint,
                 onDownloadHindiPack = studyQuizViewModel::downloadHindiPack,
                 onCancelHindiDownload = studyQuizViewModel::cancelHindiDownload,
                 onFinish = studyQuizViewModel::finishSession,
                 onRetryMissedOnly = studyQuizViewModel::retryMissedOnly,
                 onPracticeAgain = studyQuizViewModel::practiceAgain,
-                onBackHome = {
-                    homeViewModel.selectTab(HomeTab.BOOKS)
+                onLeave = { navController.popBackStack(Routes.HOME, inclusive = false) },
+                ttsEngine = container.ttsEngine,
+            )
+        }
+
+        composable(Routes.KIDS) {
+            KidsScreen(
+                kids = homeState.profiles,
+                studyingKidId = homeState.profile?.id,
+                isLocked = homeState.preferences.parentLockEnabled,
+                onStudy = { kidId ->
+                    homeViewModel.selectProfile(kidId)
+                    homeViewModel.selectTab(HomeTab.HOME)
                     navController.popBackStack(Routes.HOME, inclusive = false)
                 },
+                onAddKid = homeViewModel::addKid,
+                onOpenParents = { navController.navigate(Routes.PARENTS) },
+                onBack = { navController.popBackStack() },
                 ttsEngine = container.ttsEngine,
-                autoReadMistakes = homeState.preferences.autoReadMistakesOnFinish,
-                stickerProgress = homeState.stickerProgress,
+            )
+        }
+
+        composable(Routes.PARENTS) {
+            ParentsScreen(
+                kids = homeState.profiles,
+                preferences = homeState.preferences,
+                packs = homeState.voicePackState,
+                onSelectLanguage = { tag -> AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag)) },
+                onChangePreferences = homeViewModel::changePreferences,
+                onUpdateKid = homeViewModel::updateKid,
+                onRemoveKid = homeViewModel::removeKid,
+                onDownloadHindi = homeViewModel::downloadHindiVoicePack,
+                onCancelHindi = homeViewModel::cancelHindiVoiceDownload,
+                onDownloadVoice = homeViewModel::downloadMithuVoice,
+                onCancelVoice = homeViewModel::cancelMithuDownload,
+                onOpenLicenses = { navController.navigate(Routes.LICENSES) },
+                onBack = { navController.popBackStack() },
+                ttsEngine = container.ttsEngine,
+            )
+        }
+
+        composable(
+            route = Routes.PLAN_ADD,
+            arguments = listOf(
+                navArgument("topicId") {
+                    type = NavType.LongType
+                    defaultValue = Routes.NO_ID
+                },
+                navArgument("weekday") {
+                    type = NavType.IntType
+                    defaultValue = 0
+                },
+            ),
+        ) { backStackEntry ->
+            val choices by produceState<List<PlanChoice>?>(null, activeProfileId, homeState.activeClass) {
+                value = container.dataRepository.getPlanChoices(activeProfileId, homeState.activeClass)
+            }
+            PlanAddScreen(
+                choices = choices,
+                planned = homeState.plan?.lessons.orEmpty(),
+                onSave = { target, weekdays, minuteOfDay, minutes ->
+                    homeViewModel.addToPlan(target, weekdays, minuteOfDay, minutes)
+                    homeViewModel.selectTab(HomeTab.PLAN)
+                    navController.popBackStack(Routes.HOME, inclusive = false)
+                },
+                onBack = { navController.popBackStack() },
+                startTopicId = backStackEntry.arguments?.getLong("topicId")?.takeIf { it > 0L },
+                startWeekday = backStackEntry.arguments?.getInt("weekday")?.takeIf { it > 0 },
+                startTable = homeState.nextTable ?: TableSessionEngine.MIN_TABLE,
+                ttsEngine = container.ttsEngine,
+            )
+        }
+
+        composable(
+            route = Routes.DICTATION,
+            arguments = listOf(
+                navArgument("topicId") { type = NavType.LongType },
+                navArgument("minutes") { type = NavType.IntType; defaultValue = 0 },
+            ),
+        ) { backStackEntry ->
+            val topicId = backStackEntry.arguments?.getLong("topicId") ?: Routes.NO_ID
+            val dictationViewModel: DictationViewModel = viewModel(
+                factory = DictationViewModel.Factory(
+                    topicId = topicId,
+                    profileId = activeProfileId,
+                    asrEngine = container.createAsrEngine(),
+                    ttsEngine = container.ttsEngine,
+                    studyStore = container.dataRepository,
+                    voicePackStateFlow = container.voicePackManager.state,
+                    noisyRoomFilter = homeState.preferences.noisyRoomFilterEnabled,
+                    lessonTime = backStackEntry.lessonTime(),
+                ),
+            )
+            val dictationState by dictationViewModel.uiState.collectAsStateWithLifecycle()
+            DictationScreen(
+                uiState = dictationState,
+                onSayWord = dictationViewModel::sayWord,
+                onMicTap = dictationViewModel::onMicTapped,
+                onPauseAudio = dictationViewModel::pauseAudio,
+                onToggleTapping = dictationViewModel::toggleTapping,
+                onTypeLetter = dictationViewModel::typeLetter,
+                onRubOut = dictationViewModel::rubOut,
+                onCheck = dictationViewModel::checkSpelling,
+                onSpellAgain = dictationViewModel::spellAgain,
+                onNextWord = dictationViewModel::nextWord,
+                onFinish = dictationViewModel::finishSession,
+                onRetryMissed = dictationViewModel::retryMissed,
+                onPractiseAgain = dictationViewModel::practiseAgain,
+                onLeave = { navController.popBackStack(Routes.HOME, inclusive = false) },
+                ttsEngine = container.ttsEngine,
+            )
+        }
+
+        composable(
+            route = Routes.LITTLE,
+            arguments = listOf(navArgument("kind") { type = NavType.StringType }),
+        ) { backStackEntry ->
+            val littleViewModel: LittlePracticeViewModel = viewModel(
+                factory = LittlePracticeViewModel.Factory(
+                    kind = LittleKind.valueOf(backStackEntry.arguments?.getString("kind").orEmpty()),
+                    profileId = activeProfileId,
+                    startLanguage = homeState.preferences.littleLanguageTag,
+                    asrEngine = container.createAsrEngine(),
+                    ttsEngine = container.ttsEngine,
+                    store = container.dataRepository,
+                    voicePackStateFlow = container.voicePackManager.state,
+                    noisyRoomFilter = homeState.preferences.noisyRoomFilterEnabled,
+                ),
+            )
+            val littleState by littleViewModel.uiState.collectAsStateWithLifecycle()
+            val packState by container.voicePackManager.state.collectAsStateWithLifecycle()
+            LittlePracticeScreen(
+                uiState = littleState,
+                packState = packState,
+                onHome = { navController.popBackStack(Routes.HOME, inclusive = false) },
+                onSayCard = littleViewModel::sayCard,
+                onMicTap = littleViewModel::onMicTapped,
+                onMicAllowed = littleViewModel::setMicAllowed,
+                onChangeLanguage = { languageTag ->
+                    homeViewModel.changePreferences { it.copy(littleLanguageTag = languageTag) }
+                    littleViewModel.changeLanguage(languageTag)
+                },
+                onNext = littleViewModel::next,
+                onNextRound = littleViewModel::nextRound,
+                onDownloadHindi = container.voicePackManager::downloadHindiPack,
+                onCancelDownload = container.voicePackManager::cancelHindiDownload,
+                onPause = littleViewModel::pauseAudio,
+                onResume = littleViewModel::resume,
             )
         }
 
@@ -901,19 +794,13 @@ fun BolBuddyApp(
                 showDebugTranscript = homeState.preferences.debugTranscriptEnabled,
                 onStartListening = poemViewModel::startListening,
                 onStopListening = poemViewModel::stopListening,
-                onToggleBlur = poemViewModel::toggleBlurMode,
-                onSetPeeking = poemViewModel::setPeeking,
+                onToggleLines = poemViewModel::toggleLines,
                 onDownloadHindiPack = poemViewModel::downloadHindiPack,
                 onCancelHindiDownload = poemViewModel::cancelHindiDownload,
                 onFinish = poemViewModel::finishSession,
-                onPracticeAgain = poemViewModel::resetAndRestart,
-                onBackHome = {
-                    homeViewModel.selectTab(HomeTab.BOOKS)
-                    navController.popBackStack(Routes.HOME, inclusive = false)
-                },
+                onSayAgain = poemViewModel::resetAndRestart,
+                onLeave = { navController.popBackStack(Routes.HOME, inclusive = false) },
                 ttsEngine = container.ttsEngine,
-                autoReadMistakes = homeState.preferences.autoReadMistakesOnFinish,
-                stickerProgress = homeState.stickerProgress,
             )
         }
 

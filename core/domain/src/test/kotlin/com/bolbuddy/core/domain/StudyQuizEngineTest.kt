@@ -31,16 +31,35 @@ class StudyQuizEngineTest {
         assertTrue(halfState.activeAnswerWords.take(3).all { it.matched })
         assertFalse(halfState.activeAnswerWords[3].matched)
 
-        // 5 of 6 words -> 83% >= 80% -> passes QA threshold with GREEN and advances
-        val passState = engine.onTranscript("plants make food using sunlight", isFinal = false)
+        // 5 of 6 words -> 83% >= 80% -> good enough, but open until the child stops talking
+        val openState = engine.onTranscript("plants make food using sunlight", isFinal = false)
+        assertEquals(FeedbackSignal.GREEN, openState.feedbackSignal)
+        assertEquals(0, openState.currentIndex)
+
+        val passState = engine.onTranscript("plants make food using sunlight", isFinal = true)
         assertEquals(FeedbackSignal.GREEN, passState.feedbackSignal)
         assertEquals(83, passState.currentWordAccuracyPercent)
         assertEquals(1, passState.currentIndex)
+        assertEquals(listOf("water"), passState.items.first().missedPhrases)
 
         val summary = engine.finish().summary!!
         assertEquals(100, summary.accuracyPercent)
-        assertTrue(summary.isCleanRun)
         assertTrue(summary.mistakes.isEmpty())
+    }
+
+    @Test
+    fun `an answer said in full closes at once, and left out words are told as phrases`() {
+        fun item(answer: String, heard: String = "", type: StudyQuestionType = StudyQuestionType.QA, prompt: String = "Why?") =
+            StudyQuizItem(id = 1L, type = type, promptText = prompt, expectedAnswer = answer, heardText = heard, languageTag = PoemTextNormalizer.LANG_ENGLISH)
+        val engine = StudyQuizEngine("Science", "Plants", waitOnMistake = false, items = listOf(item("Roots hold the plant")))
+        assertEquals(1, engine.onTranscript("roots hold the plant", isFinal = false).currentIndex)
+
+        val partly = item("The old man was kind, honest, and very poor.", heard = "the old man was honest")
+        assertEquals(listOf("kind", "and very poor"), partly.missedPhrases)
+        assertTrue(item("Roots hold the plant", heard = "roots hold the plant").missedPhrases.isEmpty())
+
+        assertEquals("Fish live in " to ".", item("water", type = StudyQuestionType.FILL_BLANK, prompt = "Fish live in ____.").textAroundGap)
+        assertEquals("Ancient means " to "", item("very old", type = StudyQuestionType.WORD_MEANING, prompt = "Ancient").textAroundGap)
     }
 
     @Test
@@ -128,5 +147,26 @@ class StudyQuizEngineTest {
         val summary = engine.finish().summary!!
         assertEquals(50, summary.accuracyPercent)
         assertEquals(listOf(q2.id), summary.missedItems.map { it.id })
+    }
+
+    @Test
+    fun `stopping early reports only the questions that were answered or skipped`() {
+        val engine = StudyQuizEngine(
+            subjectName = "English",
+            chapterTitle = "Words",
+            items = listOf("big", "small", "old", "new").mapIndexed { index, word ->
+                StudyQuizItem(id = 10L + index, index = index, type = StudyQuestionType.WORD_MEANING, promptText = "Word $index", expectedAnswer = word)
+            },
+        )
+        engine.onTranscript("big", isFinal = true)
+        engine.onTranscript("wrong", isFinal = true)
+        engine.skipCurrentItem()
+
+        val answered = engine.finish().summary!!.answeredItems
+        assertEquals(listOf(10L, 11L, 12L), answered.map { it.id })
+        assertEquals(
+            listOf(QuizQuestionStatus.CORRECT, QuizQuestionStatus.WRONG, QuizQuestionStatus.SKIPPED),
+            answered.map { it.status },
+        )
     }
 }

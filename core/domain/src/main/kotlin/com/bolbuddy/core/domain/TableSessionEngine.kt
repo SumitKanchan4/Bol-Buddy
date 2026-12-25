@@ -65,7 +65,6 @@ data class TableSessionSummary(
     val mistakes: List<TableMistake>,
     val starsEarned: Int,
 ) {
-    val isCleanRun: Boolean get() = redCount == 0 && stepsCompletedCount >= 9
 }
 
 /**

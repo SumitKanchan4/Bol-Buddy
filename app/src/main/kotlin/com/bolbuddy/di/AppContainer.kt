@@ -8,15 +8,21 @@ import com.bolbuddy.core.data.PracticeDataRepository
 import com.bolbuddy.core.models.GitHubModelRepository
 import com.bolbuddy.core.models.ModelRepository
 import com.bolbuddy.core.speech.AndroidOfflineTtsEngine
+import com.bolbuddy.core.speech.KokoroTtsEngine
 import com.bolbuddy.core.speech.AsrEngine
 import com.bolbuddy.core.speech.SherpaModelCache
 import com.bolbuddy.core.speech.SherpaParakeetAsrEngine
 import com.bolbuddy.core.speech.TtsEngine
+import com.bolbuddy.ocr.AndroidPhotoReader
 import com.bolbuddy.ocr.MlKitOcrTextExtractor
-import com.bolbuddy.ocr.OcrTextExtractor
-import com.bolbuddy.ui.ocr.AndroidPageImageProcessor
-import com.bolbuddy.ui.ocr.PageImageProcessor
+import com.bolbuddy.ocr.PhotoReader
 import com.bolbuddy.voice.VoicePackManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /**
  * Manual dependency container keeping builds lean without annotation-processor overhead.
@@ -26,8 +32,7 @@ interface AppContainer {
     val dataRepository: PracticeDataRepository
     val preferences: BolBuddyPreferences
     val ttsEngine: TtsEngine
-    val ocrExtractor: OcrTextExtractor
-    val pageImageProcessor: PageImageProcessor
+    val photoReader: PhotoReader
     val voicePackManager: VoicePackManager
     suspend fun preloadAsrModel(modelDirPath: String)
     fun createAsrEngine(): AsrEngine
@@ -37,6 +42,7 @@ class DefaultAppContainer(context: Context) : AppContainer {
     private val appContext = context.applicationContext
     private val database: BolBuddyDatabase by lazy { BolBuddyDatabase.create(appContext) }
     private val sherpaModelCache = SherpaModelCache()
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override val modelRepository: ModelRepository by lazy {
         GitHubModelRepository(filesDir = appContext.filesDir)
@@ -50,16 +56,22 @@ class DefaultAppContainer(context: Context) : AppContainer {
         BolBuddyPreferences(appContext)
     }
 
-    override val ttsEngine: TtsEngine by lazy { AndroidOfflineTtsEngine(appContext) }
-
-    override val ocrExtractor: OcrTextExtractor by lazy { MlKitOcrTextExtractor() }
-
-    override val pageImageProcessor: PageImageProcessor by lazy {
-        AndroidPageImageProcessor(context = appContext, ocrExtractor = ocrExtractor)
+    override val ttsEngine: TtsEngine by lazy {
+        KokoroTtsEngine(
+            context = appContext,
+            phoneVoice = AndroidOfflineTtsEngine(appContext),
+            onTooSlow = voicePackManager::reportMithuTooSlow,
+        ).also { engine ->
+            appScope.launch {
+                voicePackManager.state.map { it.mithuDirPath }.distinctUntilChanged().collect(engine::use)
+            }
+        }
     }
 
+    override val photoReader: PhotoReader by lazy { AndroidPhotoReader(appContext, MlKitOcrTextExtractor()) }
+
     override val voicePackManager: VoicePackManager by lazy {
-        VoicePackManager(modelRepository = modelRepository)
+        VoicePackManager(modelRepository = modelRepository, offerMithuVoice = KokoroTtsEngine.fitsOn(appContext))
     }
 
     override suspend fun preloadAsrModel(modelDirPath: String) {

@@ -1,40 +1,48 @@
 package com.bolbuddy.ui.components
 
+import android.icu.text.ListFormatter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.bolbuddy.R
+import com.bolbuddy.core.domain.SpokenMistakeCue
 import com.bolbuddy.core.speech.TtsEngine
 import com.bolbuddy.core.speech.TtsVoiceAvailability
 import com.bolbuddy.ui.theme.BolBuddyColors
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -53,20 +61,30 @@ class PageReader(
     var words by mutableStateOf<String?>(null)
         private set
 
-    fun toggle(text: String) {
+    fun toggle(text: String) = toggle(listOf(SpokenMistakeCue(text, languageTag)))
+
+    /** Says one thing after the other, each in its own language. */
+    fun toggle(cues: List<SpokenMistakeCue>) {
         if (words != null) {
             stop()
             return
         }
-        words = text
+        words = cues.firstOrNull()?.speechText
         job = scope.launch {
-            if (ttsEngine?.checkAvailability(languageTag) == TtsVoiceAvailability.READY) {
-                ttsEngine.speak(text, languageTag)
-                words = null
-            } else {
-                words = noVoiceMessage // stays on screen until the button is pressed again
+            for (cue in cues) {
+                if (ttsEngine?.checkAvailability(cue.languageTag) != TtsVoiceAvailability.READY) {
+                    words = noVoiceMessage // stays on screen until the button is pressed again
+                    return@launch
+                }
+                words = cue.speechText
+                ttsEngine.speak(cue.speechText, cue.languageTag)
             }
+            words = null
         }
+    }
+
+    suspend fun prepare(text: String) {
+        ttsEngine?.prepare(text, languageTag)
     }
 
     fun stop() {
@@ -85,28 +103,82 @@ fun rememberPageReader(ttsEngine: TtsEngine?): PageReader {
     return reader
 }
 
-/** The round speaker at the top of every page, for children and parents who cannot read it. */
+/** The parent's choice "Read every page aloud". */
+val LocalReadPagesAloud = staticCompositionLocalOf { false }
+
+/** Reads [cues] once when [isReady], if the parent wants every page read. Coming back to the page keeps quiet. */
 @Composable
-fun ReadAloudButton(reader: PageReader, pageText: String, modifier: Modifier = Modifier) {
-    Surface(
+fun ReadWhenOpened(reader: PageReader, cues: List<SpokenMistakeCue>, isReady: Boolean = true) {
+    var wasRead by rememberSaveable { mutableStateOf(false) }
+    if (!LocalReadPagesAloud.current) return
+    LaunchedEffect(reader, isReady) {
+        if (isReady && !wasRead) {
+            wasRead = true
+            reader.stop()
+            reader.toggle(cues)
+        }
+    }
+}
+
+/**
+ * The round speaker at the top of every page, for children and parents who cannot read it.
+ * It waits while [pageText] is `null`, so that a page still loading is never read out as empty.
+ */
+@Composable
+fun ReadAloudButton(reader: PageReader, pageText: String?, modifier: Modifier = Modifier) {
+    if (pageText == null) return
+    LaunchedEffect(reader, pageText) { reader.prepare(pageText) }
+    ReadWhenOpened(reader, listOf(SpokenMistakeCue(pageText, stringResource(R.string.speech_language))))
+    RoundButton(
+        icon = R.drawable.ic_speak,
+        description = stringResource(if (reader.words == null) R.string.read_aloud else R.string.read_aloud_stop),
         onClick = { reader.toggle(pageText) },
-        shape = CircleShape,
-        color = BolBuddyColors.CardSurface,
-        contentColor = BolBuddyColors.NeutralInk,
         modifier = modifier.testTag("read_aloud_button"),
+    )
+}
+
+/**
+ * The top of a page: back, the title, the speaker, and what Mithu says under them.
+ * [modifier] paints the background, which reaches up behind the clock and battery.
+ */
+@Composable
+fun PageHeader(
+    title: String,
+    subtitle: String?,
+    pageText: String?,
+    reader: PageReader,
+    /** `null` on a page of the bottom bar. */
+    onBack: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    color: Color = Color.White,
+    menu: @Composable () -> Unit = {},
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_speak),
-            contentDescription = stringResource(if (reader.words == null) R.string.read_aloud else R.string.read_aloud_stop),
-            modifier = Modifier.padding(12.dp),
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) RoundButton(R.drawable.ic_back, stringResource(R.string.page_back), onBack, Modifier.testTag("page_back"))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = color,
+                    modifier = Modifier.semantics { heading() }.testTag("page_title"),
+                )
+                if (subtitle != null) Text(text = subtitle, style = MaterialTheme.typography.bodyMedium, color = color)
+            }
+            menu()
+            ReadAloudButton(reader, pageText)
+        }
+        MithuSays(reader.words)
     }
 }
 
 /** Mithu's words, shown while he speaks them. */
 @Composable
-fun MithuSays(reader: PageReader, modifier: Modifier = Modifier) {
-    val words = reader.words ?: return
+fun MithuSays(words: String?, modifier: Modifier = Modifier) {
+    if (words == null) return
     Row(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -125,3 +197,10 @@ fun MithuSays(reader: PageReader, modifier: Modifier = Modifier) {
         )
     }
 }
+
+@Composable
+fun currentLocale(): Locale = LocalConfiguration.current.locales[0]
+
+/** "English, the table of 7 and Hindi", in the language of the app. */
+@Composable
+fun spokenList(items: List<String>): String = ListFormatter.getInstance(currentLocale()).format(items)

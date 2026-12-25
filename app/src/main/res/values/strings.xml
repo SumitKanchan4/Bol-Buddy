@@ -3,13 +3,13 @@
     <string name="app_name">BolBuddy</string>
 
     <!-- Language of these texts, so that the right voice reads them aloud. -->
-    <string name="speech_language" translatable="false">en</string>
+    <string name="speech_language">en</string>
 
     <!-- Bottom bar -->
     <string name="tab_home">Home</string>
     <string name="tab_books">Books</string>
+    <string name="tab_plan">Plan</string>
     <string name="tab_reports">Reports</string>
-    <string name="tab_settings">Settings</string>
 
     <!-- Reading a page aloud -->
     <string name="read_aloud">Read this page to me</string>
@@ -20,8 +20,18 @@
     <string name="kid_and_class">%1$s, %2$s</string>
     <string name="kid_default_name">Learner</string>
     <string name="kid_switch">Change child</string>
-    <string name="kid_active">Studying now</string>
     <string name="kid_add">Add a child</string>
+    <string name="kid_parents">For parents</string>
+    <string name="kid_name">Child\'s name</string>
+    <string name="kid_save">Save</string>
+    <string name="kid_incomplete">Write the name and tap the class first.</string>
+    <string name="kid_old_books">The %1$s books are kept. Find them on the Books page, in the class menu.</string>
+    <string name="kid_remove">Remove %1$s</string>
+    <string name="kid_remove_text">All books, answers and plans of %1$s are deleted from this phone. They cannot be brought back.</string>
+    <string name="kids_title">Who is studying?</string>
+    <string name="kids_read">Tap your own book. These are the books of %1$s.</string>
+    <string name="class_kg">KG</string>
+    <string name="class_number">Class %1$d</string>
 
     <!-- Home -->
     <string-array name="home_titles">
@@ -30,9 +40,64 @@
         <item>Two books to open today</item>
         <item>Three books to open today</item>
     </string-array>
+    <plurals name="home_titles_more">
+        <item quantity="one">%1$d book to open today</item>
+        <item quantity="other">%1$d books to open today</item>
+    </plurals>
+    <string name="home_all_done">All done for today!</string>
+    <string name="home_read_done">%1$s, everything planned for today is done. Well done!</string>
     <string name="home_mithu_ready">Mithu is ready to listen.</string>
     <string name="home_read_books">%1$s, today is %2$s. Tap a book to open it, then tap Start.</string>
     <string name="home_read_empty">%1$s, there is no book for today. Go to Books and add a lesson.</string>
+    <string name="home_read_books_plain">%1$s, today is %2$s.</string>
+    <string name="senior_today">Today</string>
+    <string name="senior_timetable">Full timetable</string>
+    <string name="senior_nothing">Nothing planned for today. Put a chapter in the plan, or open Books.</string>
+    <string name="senior_weakest">Weakest first</string>
+    <string name="senior_no_exam">When is the next exam?</string>
+    <string name="senior_no_exam_text">Tap here, open the month and tap the day.</string>
+    <string name="senior_exam_today">%1$s today</string>
+    <plurals name="senior_exam_days">
+        <item quantity="one">day to the %1$s</item>
+        <item quantity="other">days to the %1$s</item>
+    </plurals>
+    <string name="senior_exam_no_chapters">Add its chapters in Books. Then you see here how much is learnt.</string>
+    <plurals name="senior_exam_learnt">
+        <item quantity="one">%1$d of %2$d chapter learnt.</item>
+        <item quantity="other">%1$d of %2$d chapters learnt.</item>
+    </plurals>
+    <plurals name="senior_exam_per_day">
+        <item quantity="one">%1$d a day will finish it.</item>
+        <item quantity="other">%1$d a day will finish it.</item>
+    </plurals>
+    <plurals name="senior_read_exam">
+        <item quantity="one">The %1$s exam is in %2$d day.</item>
+        <item quantity="other">The %1$s exam is in %2$d days.</item>
+    </plurals>
+    <string name="senior_read_exam_today">The %1$s exam is today.</string>
+    <string name="senior_read_weakest">Your weakest chapter is %1$s.</string>
+
+    <!-- KG -->
+    <string name="little_hello">नमस्ते %1$s! What shall we say?</string>
+    <string name="little_read">Hello %1$s! Tap the mango for words. Tap the moon for poems. Or tap the letters, or the numbers.</string>
+    <string name="little_words">Words</string>
+    <string name="little_poems">Poems</string>
+    <string name="little_letters">Letters</string>
+    <string name="little_numbers">Numbers</string>
+    <string name="little_stars_today">%1$d of %2$d stars today</string>
+    <string name="little_grown_ups">For grown-ups:</string>
+    <string name="little_home">Go home</string>
+    <string name="little_hear">Hear it again</string>
+    <string name="little_next">Next picture</string>
+    <string name="little_say">Say it!</string>
+    <string name="little_mithu_speaks">Listen!</string>
+    <string name="little_well_done">Well done!</string>
+    <string name="little_round_done">You did it!</string>
+    <string name="little_more">More pictures</string>
+    <string name="little_change_language">Change the language to: %1$s</string>
+    <string name="little_picture">Picture: %1$s</string>
+    <string name="little_no_poems">No poem is saved yet. Ask a grown-up to add one in Books.</string>
+    <string name="little_which_poem">Which poem?</string>
     <string name="home_book_open">Open this book</string>
     <string name="home_book_close">Close this book</string>
     <string name="home_start">Start</string>
@@ -51,6 +116,10 @@
         <item quantity="one">%1$d blank to fill</item>
         <item quantity="other">%1$d blanks to fill</item>
     </plurals>
+    <plurals name="home_dictation">
+        <item quantity="one">%1$d word to spell</item>
+        <item quantity="other">%1$d words to spell</item>
+    </plurals>
     <plurals name="home_meanings">
         <item quantity="one">%1$d word meaning</item>
         <item quantity="other">%1$d word meanings</item>
@@ -65,6 +134,75 @@
         <item quantity="one">Fix %1$d mistake</item>
         <item quantity="other">Fix %1$d mistakes</item>
     </plurals>
+
+    <!-- Questions for a grown-up, and downloads -->
+    <string name="check_title">For a grown-up</string>
+    <string name="check_text">%1$s: solve this first.</string>
+    <string name="check_wrong">Not right. Here is a new one.</string>
+    <string name="cancel">Cancel</string>
+    <string name="download_start">Download</string>
+    <string name="download_running">Downloading, %1$d percent. Keep the app open.</string>
+    <string name="download_checking">Almost there. Getting it ready.</string>
+    <string name="download_stop">Stop the download</string>
+    <string name="download_failed">The download did not finish. Check the internet and free space, then try again.</string>
+
+    <!-- Plan -->
+    <string name="plan_title">Study plan</string>
+    <string name="plan_week">This week</string>
+    <string name="plan_today">%1$s, today</string>
+    <string name="plan_free">Nothing planned. A good day to play, or to say one table.</string>
+    <string name="plan_done">Done</string>
+    <string name="plan_block_done">%1$s done</string>
+    <plurals name="plan_day_spoken">
+        <item quantity="one">%2$s, %1$d lesson planned</item>
+        <item quantity="other">%2$s, %1$d lessons planned</item>
+    </plurals>
+    <string name="plan_day_exam_spoken">%1$s, exam: %2$s</string>
+    <string name="plan_month_before">Month before</string>
+    <string name="plan_month_next">Next month</string>
+    <string name="plan_exam">%1$s exam</string>
+    <string name="plan_exam_line">%1$s, %2$s</string>
+    <string name="plan_exam_today">today</string>
+    <string name="plan_exam_over">over</string>
+    <plurals name="plan_exam_days">
+        <item quantity="one">%1$d day left</item>
+        <item quantity="other">%1$d days left</item>
+    </plurals>
+    <string name="plan_exams">Other exams in %1$s</string>
+    <string name="plan_exam_add">Exam on %1$s</string>
+    <string name="plan_exam_which">Which exam is on %1$s?</string>
+    <string name="plan_remove">Take %1$s out of the plan</string>
+    <string name="plan_remove_title">Take out %1$s?</string>
+    <string name="plan_remove_text">It leaves the plan only on this day. Everything learnt stays saved.</string>
+    <string name="plan_remove_yes">Take out</string>
+    <string name="plan_read_lessons">Today is %1$s. The plan says %2$s.</string>
+    <string name="plan_read_free">Today is %1$s. Nothing is planned.</string>
+    <string name="plan_read_exam">%1$s The next exam is %2$s, on %3$s.</string>
+    <string name="plan_add">Add to the plan</string>
+    <string name="plan_add_read">Choose the subject, the chapter and what to do. Then the time, and tap the days.</string>
+    <string name="plan_what">What</string>
+    <string name="plan_everything">Everything</string>
+    <string name="plan_poem">Poem</string>
+    <string name="plan_subject">Subject</string>
+    <string name="plan_chapter">Chapter</string>
+    <string name="plan_table">Table</string>
+    <string name="plan_starts">Starts</string>
+    <string name="plan_length">Lasts</string>
+    <string name="plan_minutes">%1$d minutes</string>
+    <string name="plan_with_minutes">%1$s, %2$d minutes</string>
+    <string name="plan_shorter">5 minutes shorter</string>
+    <string name="plan_longer">5 minutes longer</string>
+    <string name="plan_clash">%1$s %2$s is at the same time.</string>
+    <plurals name="practised_times">
+        <item quantity="one">Done %1$d time, last: %2$s</item>
+        <item quantity="other">Done %1$d times, last: %2$s</item>
+    </plurals>
+    <string name="plan_which_days">Which days?</string>
+    <string name="plan_pick_day">Pick at least one day.</string>
+    <string name="plan_sum">%1$s at %2$s for %4$d minutes, every %3$s.</string>
+    <string name="plan_sum_daily">%1$s at %2$s for %3$d minutes, every day.</string>
+    <string name="plan_save">Put it in the plan</string>
+    <string name="plan_no_chapters">Add questions, words or a poem to a chapter first. Then you can plan it here.</string>
 
     <!-- Books -->
     <string name="books_title">%1$s\'s books</string>
@@ -89,13 +227,419 @@
         <item quantity="other">%1$d chapters left</item>
     </plurals>
 
-    <!-- Settings and privacy -->
+    <!-- Inside a book -->
+    <string name="page_back">Back</string>
+    <plurals name="subject_read">
+        <item quantity="one">%2$s has %1$d chapter.</item>
+        <item quantity="other">%2$s has %1$d chapters.</item>
+    </plurals>
+    <string name="subject_read_empty">%1$s has no chapters yet. Tap Add a chapter.</string>
+    <string name="subject_read_stopped">%1$s The yellow one is where you stopped.</string>
+    <string name="subject_mix">Mix all the chapters</string>
+    <string name="subject_mix_title">Mixed questions</string>
+    <string name="subject_column_number">No.</string>
+    <string name="subject_column_chapter">Chapter</string>
+    <string name="subject_column_learnt">Learnt</string>
+    <string name="subject_learnt_spoken">%1$d percent learnt</string>
+    <string name="subject_nothing_added">Nothing added yet</string>
+    <string name="subject_stopped_here">You stopped here</string>
+    <string name="subject_add_chapter">Add a chapter</string>
+    <string name="subject_menu">Change this subject</string>
+    <string name="subject_add_book">Add another book</string>
+    <plurals name="subject_books">
+        <item quantity="one">%1$s, %2$d book</item>
+        <item quantity="other">%1$s, %2$d books</item>
+    </plurals>
+    <string name="name_in_book">%1$s: %2$s</string>
+    <string name="add_book_title">Another book for %1$s</string>
+    <string name="add_book_first">Name of the book you have now</string>
+    <string name="add_book_name">Name of the new book</string>
+    <string name="book_rename">Change the name</string>
+    <string name="book_name">Name of the book</string>
+    <string name="delete_book_text">All its chapters will be gone for good, with what was learnt in them.</string>
+    <string name="chapter_subtitle">%1$s, chapter %2$d</string>
+    <string name="chapter_read">What shall we do? You can choose %1$s.</string>
+    <string name="chapter_empty">Nothing is saved here yet. Add questions, words or a poem from the book.</string>
+    <string name="chapter_questions">Questions and answers</string>
+    <string name="chapter_blanks">Fill in the blanks</string>
+    <string name="chapter_meanings">Word meanings</string>
+    <string name="chapter_dictation">Dictation</string>
+    <string name="chapter_poem">the poem</string>
+    <plurals name="chapter_to_say">
+        <item quantity="one">%1$d to say</item>
+        <item quantity="other">%1$d to say</item>
+    </plurals>
+    <plurals name="chapter_words">
+        <item quantity="one">%1$d word</item>
+        <item quantity="other">%1$d words</item>
+    </plurals>
+    <plurals name="chapter_poem_lines">
+        <item quantity="one">Poem, %1$d line by heart</item>
+        <item quantity="other">Poem, %1$d lines by heart</item>
+    </plurals>
+    <string name="chapter_match">%1$d%% match</string>
+    <string name="chapter_right">%1$d right</string>
+    <string name="chapter_add">Add more</string>
+    <string name="chapter_plan">Plan it</string>
+    <string name="chapter_add_first">Add to this chapter</string>
+    <string name="chapter_menu">Change this chapter</string>
+    <string name="chapter_edit_questions">Change the questions</string>
+    <string name="chapter_edit_poem">Change “%1$s”</string>
+    <string name="chapter_delete_poem">Delete “%1$s”</string>
+    <string name="chapter_delete">Delete this chapter</string>
+    <string name="delete_title">Delete “%1$s”?</string>
+    <string name="delete_chapter_text">Its questions and poems will be gone for good, with what was learnt in them.</string>
+    <string name="delete_poem_text">This poem will be gone for good.</string>
+    <string name="delete_yes">Delete</string>
+    <string name="delete_no">Keep it</string>
+
+    <!-- Tables -->
+    <string name="tables_subtitle">For every class</string>
+    <string name="tables_read">Pick a table. The gold ones you already know.</string>
+    <string name="tables_known">Known by heart</string>
+    <string name="tables_learning">Still learning</string>
+    <string name="tables_tile_known">Table of %1$d, known</string>
+    <string name="tables_say">Say the table of %1$d</string>
+    <string name="tables_in_order">In order, %1$d × 1 to %1$d × %2$d</string>
+    <string name="tables_any_order">Any order</string>
+    <string name="tables_mix">Mix %1$d to %2$d</string>
+
+    <!-- Practice -->
+    <string name="practice_stop">Stop</string>
+    <string name="practice_repeat">Say it again, Mithu</string>
+    <string name="practice_question_of">Question %1$d of %2$d</string>
+    <string name="practice_blank_of">Fill in the blanks, %1$d of %2$d</string>
+    <string name="practice_meaning_of">Word meanings, %1$d of %2$d</string>
+    <string name="practice_tip_listen">Listen first</string>
+    <string name="practice_tip_listening">I am listening</string>
+    <string name="practice_tip_keep_going">Keep going. Tap when you are done</string>
+    <string name="practice_tip_louder">Say it once more, a bit louder</string>
+    <string name="practice_tip_not_heard">I did not hear you. Tap and say it</string>
+    <string name="practice_tip_mic_problem">The microphone stopped. Tap to try again</string>
+    <string name="practice_tip_answer">Tap and say the answer</string>
+    <string name="practice_tip_word">Tap and say the missing word</string>
+    <string name="practice_tip_meaning">Tap and say the meaning</string>
+    <string name="practice_mic_start">Say the answer</string>
+    <string name="practice_mic_done">I am done</string>
+    <string name="practice_show_answer">Show me the answer</string>
+    <string name="practice_hide_answer">Hide the answer</string>
+    <string name="practice_hidden_answer">The answer is hidden</string>
+    <string name="practice_skip">Skip</string>
+    <string name="practice_match">match</string>
+    <string name="practice_every_word">Every word right!</string>
+    <string name="practice_close">Very close!</string>
+    <string name="practice_half">Half way there</string>
+    <string name="practice_learn_it">Let us learn this one</string>
+    <string name="practice_here_is">Here is the answer</string>
+    <string name="practice_left_out">You left out %1$s.</string>
+    <string name="practice_right">Right!</string>
+    <string name="practice_wrong">Not this time</string>
+    <string name="practice_heard">I heard “%1$s”</string>
+    <string name="practice_say_again">Say again</string>
+    <string name="practice_next">Next question</string>
+    <string name="practice_next_word">Next word</string>
+    <string name="practice_see_result">See result</string>
+    <string name="practice_any_order_of">Any order, %1$d of %2$d</string>
+    <string name="practice_tip_number">Tap and say the number</string>
+    <string name="table_title_of">Table of %1$d, %2$d of %3$d</string>
+    <string name="table_tip_start">Tap and say: %1$d ones are %1$d</string>
+    <string name="practice_tip_wait">One moment</string>
+    <string name="table_tip_listening">Keep going, I am listening</string>
+    <string name="table_heard">heard %1$s</string>
+    <string name="table_missed">left out</string>
+    <string name="table_remember">Remember, %1$s</string>
+    <string name="practice_finish">Finish</string>
+    <string name="poem_by_heart_title">Poem by heart</string>
+    <string name="poem_task">Say the poem %1$s from the start.</string>
+    <string name="poem_tip_start">Tap and say the poem</string>
+    <string name="poem_show_lines">Show me the lines</string>
+    <string name="poem_hide_lines">Hide the lines</string>
+    <string name="poem_hidden_line">Line %1$d is hidden</string>
+    <plurals name="poem_by_heart">
+        <item quantity="one">You know it by heart!</item>
+        <item quantity="other">All %1$d lines by heart!</item>
+    </plurals>
+    <plurals name="poem_all_right">
+        <item quantity="one">The line is right!</item>
+        <item quantity="other">All %1$d lines right!</item>
+    </plurals>
+    <string name="poem_never_looked">You did not look even once.</string>
+    <string name="poem_try_hidden">Next time, try it without looking.</string>
+    <string name="poem_read_marked">Read the lines with a cross, then say the poem again.</string>
+    <string name="poem_missing_title">This poem is not here any more</string>
+    <string name="poem_missing_text">Go back and choose something else to practise.</string>
+    <string name="dictation_word_of">Dictation, word %1$d of %2$d</string>
+    <string name="dictation_listen">I am saying the word now. Listen!</string>
+    <string name="dictation_task">Listen, then spell the word</string>
+    <string name="dictation_hear">Hear the word</string>
+    <string name="dictation_letters_here">Your letters come here</string>
+    <string name="dictation_letters_first">Say or tap the letters first</string>
+    <string name="dictation_tip_say">Tap and say each letter</string>
+    <string name="dictation_not_heard">I heard no letters. Tap and say them one by one</string>
+    <string name="dictation_tap_instead">Tap the letters instead</string>
+    <string name="dictation_say_instead">Say the letters instead</string>
+    <string name="dictation_fix">Wrong letter? Fix it by tapping</string>
+    <string name="dictation_rub_out">Rub out</string>
+    <string name="dictation_check">Check it</string>
+    <string name="dictation_spell_again">Spell again</string>
+    <string name="dictation_it_is">It is “%1$s”</string>
+    <string name="dictation_every_letter">Every letter is correct.</string>
+    <string name="dictation_swapped">You wrote “%1$s”. It should be “%2$s”.</string>
+    <string name="dictation_look">Look at it once, then spell it again.</string>
+    <string name="dictation_you_wrote">You wrote: %1$s</string>
+    <string name="practice_empty_title">Nothing to practise yet</string>
+    <string name="practice_empty_text">Go back and add questions to this chapter.</string>
+    <string name="mic_needed_title">Mithu needs the microphone</string>
+    <string name="mic_needed_text">Mithu listens to your answers on this phone. Your voice is not saved or sent to anyone. If nothing happens when you tap, a grown-up can allow it in the phone\'s settings.</string>
+    <string name="mic_needed_allow">Let Mithu listen</string>
+    <string name="hindi_needed_title">Mithu has to learn to hear Hindi</string>
+    <string name="hindi_needed_text">Hindi is a one-time download of about 173 MB. Use Wi-Fi if you can.</string>
+
+    <!-- Result -->
+    <string name="result_title">%1$d of %2$d right</string>
+    <string name="result_all_right">Every answer is right!</string>
+    <plurals name="result_try_again">
+        <item quantity="one">%1$d answer needs one more try.</item>
+        <item quantity="other">%1$d answers need one more try.</item>
+    </plurals>
+    <string name="result_stars">%1$d of 3 stars</string>
+    <string name="result_read">Read my result to me</string>
+    <string name="result_again">Say these again</string>
+    <string name="result_well">Done well</string>
+    <string name="result_answer">Answer: %1$s</string>
+    <string name="result_missed">Missed: %1$s</string>
+    <string name="result_every_word">Every word</string>
+    <string name="result_done">Done</string>
+    <plurals name="result_practise">
+        <item quantity="one">Practise this one</item>
+        <item quantity="other">Practise these %1$d</item>
+    </plurals>
+
+    <!-- Reports -->
+    <string name="report_title">%1$s\'s report</string>
+    <string name="report_today">Today</string>
+    <string name="report_days">%1$d days</string>
+    <string name="report_all">All</string>
+    <string name="report_last_days">Last %1$d days</string>
+    <string name="report_from_beginning">From the beginning</string>
+    <string name="report_up">Up %1$d</string>
+    <string name="report_down">Down %1$d</string>
+    <string name="report_same">No change</string>
+    <string name="report_than_yesterday">from yesterday</string>
+    <string name="report_than_last_time">from the last time</string>
+    <string name="report_than_days_before">from the %1$d days before</string>
+    <string name="report_than_first_month">from the first month</string>
+    <string name="report_than_first_day">from the first day</string>
+    <string name="report_first">A first score. Next time you can see the change.</string>
+    <string name="report_empty">Nothing was practised in this time. After a lesson the score is here.</string>
+    <plurals name="report_lessons">
+        <item quantity="one">%1$d lesson</item>
+        <item quantity="other">%1$d lessons</item>
+    </plurals>
+    <plurals name="report_on_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="report_did">%1$s on %2$s</string>
+    <string name="report_week_from">Week from %1$s</string>
+    <string name="report_bar">%1$s, %2$d percent</string>
+    <string name="report_bar_empty">%1$s, no practice</string>
+    <string name="report_books">Subjects</string>
+    <string name="report_was">where it was before</string>
+    <string name="report_needs_help">%1$s needs help</string>
+    <string name="report_help_what">Not right yet in %1$s: %2$s</string>
+    <string name="report_practise">Practise</string>
+    <string name="report_read">%1$s: %2$s is at %3$d percent.</string>
+    <string name="report_read_up">That is %1$d more than before.</string>
+    <string name="report_read_down">That is %1$d less than before.</string>
+    <string name="report_read_empty">%1$s: nothing was practised.</string>
+    <string name="report_read_sentence">%1$s.</string>
+    <string name="report_chapters">Chapters</string>
+    <string name="report_learnt">Learnt so far</string>
+    <string name="report_learnt_well">Learnt well</string>
+    <plurals name="report_left">
+        <item quantity="one">%1$d thing needs work</item>
+        <item quantity="other">%1$d things need work</item>
+    </plurals>
+    <plurals name="report_not_opened">
+        <item quantity="one">Not opened for %1$d day</item>
+        <item quantity="other">Not opened for %1$d days</item>
+    </plurals>
+    <string name="report_good_at">What %1$s is good at</string>
+    <string name="report_in_order">In order</string>
+    <string name="report_all_right">All right</string>
+    <string name="report_right_of">%1$d of %2$d</string>
+    <string name="report_read_book">%1$s. Learnt well: %2$d of %3$d.</string>
+    <string name="report_every_try">Every try, one thing at a time</string>
+    <string name="report_not_tried">Not tried yet.</string>
+    <string name="report_missed">Missed most often: %1$s</string>
+    <plurals name="report_missed_part">
+        <item quantity="one">%1$s (%2$d time)</item>
+        <item quantity="other">%1$s (%2$d times)</item>
+    </plurals>
+    <string name="report_say_now">Say it now</string>
+    <string name="report_open">Open</string>
+    <string name="report_closed">Closed</string>
+    <string name="report_last_tries">%1$s, last %2$d tries</string>
+    <string name="report_mark_right">right</string>
+    <string name="report_mark_wrong">wrong</string>
+    <string name="report_read_try">The first try was %1$d percent.</string>
+    <string name="report_read_tries">The open answer went from %1$d to %2$d percent.</string>
+    <string name="report_read_marks">For every word, a green tick is a right try, and a red cross is a wrong one.</string>
+
+    <!-- For parents, and privacy -->
+    <string name="parents_read">Here you can change the language of the app, the children\'s names and classes, and how Mithu listens and speaks.</string>
+    <string name="parents_children">Children</string>
+    <string name="parents_change">Change</string>
+    <string name="parents_listening">Listening without internet</string>
+    <string name="listening_english_ready">English is ready</string>
+    <string name="listening_hindi_ready">Hindi is ready</string>
+    <string name="parents_privacy">Privacy and licences</string>
+    <string name="parents_privacy_detail">No ads. Voices are never saved.</string>
+    <string name="switch_read">Read every page aloud</string>
+    <string name="switch_read_detail">For anyone who finds reading hard</string>
+    <string name="switch_lock">Parent lock</string>
+    <string name="switch_lock_detail">Ask a sum before books are changed. This page always asks.</string>
+    <string name="switch_wait">Wait on a mistake</string>
+    <string name="switch_wait_detail">Stay on the line until it is right</string>
+    <string name="switch_noisy">Noisy room</string>
+    <string name="switch_noisy_detail">Take fan and street noise out of the sound</string>
+    <string name="switch_vibrate">Vibrate on a mistake</string>
+    <string name="switch_vibrate_detail">A short shake when an answer is not right</string>
+    <string name="switch_heard">Show what Mithu hears</string>
+    <string name="switch_heard_detail">The words appear while the child speaks</string>
+    <string name="settings_language">App language</string>
+    <string name="language_english" translatable="false">English</string>
+    <string name="language_hindi" translatable="false">हिंदी</string>
+    <string name="settings_voice">Mithu\'s voice</string>
+    <string name="settings_voice_offer">Mithu can speak in a more natural voice, in Hindi and English. It is a free download of %1$d MB, so use Wi-Fi.</string>
+    <string name="settings_voice_ready">The natural voice is on this phone. It works without internet.</string>
+    <string name="settings_voice_too_slow">This phone is too slow for the natural voice, so Mithu uses the phone\'s own voice.</string>
     <string name="settings_backup">Backup to Google</string>
     <string name="settings_backup_off">Off. If this phone is lost or breaks, the children\'s work is lost too.</string>
     <string name="settings_backup_on">On. Your Google account keeps a copy for a new phone. Backup must also be on in the phone\'s own settings.</string>
-    <string name="privacy_promise">BolBuddy contains zero ads and zero analytics. Voice processing runs 100% locally on your phone. The internet is used to download verified offline voice packs from GitHub Releases. If a parent turns on backup in Settings, the phone also keeps a copy of the children\'s names, books and scores in the parent\'s Google account. Voice is never saved.</string>
+    <string name="privacy_promise">BolBuddy contains zero ads and zero analytics. Voice processing runs 100% locally on your phone. The internet is used to download verified offline voice packs from GitHub Releases. If a parent turns on backup on the page For parents, the phone also keeps a copy of the children\'s names, books and scores in the parent\'s Google account. Voice is never saved.</string>
 
+    <!-- Subjects -->
     <string name="label_name">Name</string>
     <string name="label_subject">Subject</string>
+    <string name="label_class">Class</string>
+    <string name="subject_english">English</string>
     <string name="subject_hindi" translatable="false">हिंदी</string>
+    <string name="subject_hindi_spoken">Hindi</string>
+    <string name="subject_maths">Maths</string>
+    <string name="subject_evs">EVS</string>
+    <string name="subject_science">Science</string>
+    <string name="subject_social_science">Social Science</string>
+
+    <!-- Adding a lesson -->
+    <string name="add_title">What do you have?</string>
+    <string name="add_text">Give it to Mithu any way you like. He works out what it is.</string>
+    <string name="add_camera">Take a photo</string>
+    <string name="add_gallery">From the gallery</string>
+    <string name="add_speak">Say it</string>
+    <string name="add_paste">Paste or type</string>
+    <string name="add_read_it">Read it</string>
+    <string name="camera_help">Hold the phone straight above the page, in good light.</string>
+    <string name="camera_not_started">The camera did not start. Close other apps that use it and try again.</string>
+    <string name="camera_no_photo">The photo was not taken. Try again.</string>
+    <string name="camera_take">Take the photo</string>
+    <string name="camera_needed_title">Mithu needs the camera</string>
+    <string name="camera_needed_text">It is used only to photograph your book. The photos stay on this phone. If nothing happens when you tap, allow the camera in the phone\'s settings.</string>
+    <string name="camera_allow">Use the camera</string>
+    <string name="camera_settings">Open the settings</string>
+    <string name="photo_looking">Mithu is looking…</string>
+    <string name="photo_found">I found the writing</string>
+    <string name="photo_found_help">Drag a corner to leave something out.</string>
+    <string name="photo_nothing">I see no writing</string>
+    <string name="photo_nothing_help">Turn the photo if it lies on its side, or take a new one closer and in good light.</string>
+    <string name="photo_cannot_open">This photo does not open</string>
+    <string name="photo_cannot_open_help">Take a new one or choose another.</string>
+    <string name="photo_number">Photo %1$d of %2$d.</string>
+    <string name="photo_turn">Turn the photo</string>
+    <string name="photo_description">The photo of the page</string>
+    <string name="photo_frame">Frame around the writing that will be read</string>
+    <string name="photo_read">Read this part</string>
+    <string name="photo_another">Use another photo</string>
+    <string name="photo_read_aloud">Handwriting? Read it aloud</string>
+    <string name="photo_before">The photo before</string>
+    <string name="photo_next">Next photo</string>
+    <string name="paste_subtitle">From a message, or from the book</string>
+    <string name="paste_read">Paste a text from a message, or type it from the book. You do not have to say what it is.</string>
+    <string name="paste_label">Text</string>
+    <string name="paste_button">Paste what I copied</string>
+    <string name="paste_hint">Questions, blanks, word meanings, words and poems can be mixed. Mithu sorts them.</string>
+    <string name="speak_title">Say it to Mithu</string>
+    <string name="speak_what">What are you saying?</string>
+    <string name="speak_any">Mithu works it out</string>
+    <string name="speak_how_any">Just talk. Say “question” and “answer”, or “brave means not afraid”.</string>
+    <string name="speak_how_blanks">Say the sentence, with “blank” for the gap. Then say the missing word.</string>
+    <string name="speak_how_meanings">Say “brave means not afraid”.</string>
+    <string name="speak_how_dictation">Say the words one after the other.</string>
+    <string name="speak_how_poem">Say the poem line by line.</string>
+    <string name="speak_nothing_yet">Your words show here.</string>
+    <string name="speak_again">Start again</string>
+    <string name="speak_tip_start">Tap and speak</string>
+    <string name="speak_tip_listening">Mithu is writing. Tap when you are done</string>
+    <string name="speak_done">That is all</string>
+    <string name="speak_photo_title">Read it to Mithu</string>
+    <string name="speak_photo_help">Say the teacher’s corrected words. Zoom with two fingers.</string>
+    <string name="speak_language">Language you speak</string>
+    <string name="speak_turn_question">Say question %1$d.</string>
+    <string name="speak_turn_answer">Now say the answer to question %1$d.</string>
+    <string name="speak_next_answer">Now the answer</string>
+    <string name="speak_next_question">Next question</string>
+    <string name="speak_turn_again">Say the last one again</string>
+    <string name="speak_leave_text">What you said here will be lost.</string>
+    <string name="lesson_title">Is this right?</string>
+    <string name="lesson_help">Tap anything to change it.</string>
+    <string name="lesson_unsure_title">What are these?</string>
+    <string name="lesson_unsure_help">Mithu is not sure. Choose it in the yellow list.</string>
+    <string name="lesson_empty_title">Nothing to practise here</string>
+    <string name="lesson_empty_help">Go back and try another part of the page.</string>
+    <string name="lesson_change_title">Change the lesson</string>
+    <string name="lesson_kind">Kind</string>
+    <string name="lesson_no_answer">No answer found. Tap to add it</string>
+    <string name="lesson_no_word">No word found. Tap to add it</string>
+    <string name="lesson_no_meaning">No meaning found. Tap to add it</string>
+    <string name="lesson_question">Question</string>
+    <string name="lesson_answer">Answer</string>
+    <string name="lesson_sentence">Sentence, with ____ for the gap</string>
+    <string name="lesson_missing_word">Missing word</string>
+    <string name="lesson_word">Word</string>
+    <string name="lesson_meaning">Meaning</string>
+    <string name="lesson_poem">Poem</string>
+    <string name="lesson_poem_title">Name of the poem</string>
+    <string name="lesson_remove">Remove</string>
+    <string name="lesson_done">Done</string>
+    <string name="lesson_use_left_out">Practise these too</string>
+    <string name="lesson_place">Where shall I save it?</string>
+    <string name="lesson_choose_place">Choose the book and chapter first.</string>
+    <string name="lesson_in_chapter">%1$s, %2$s</string>
+    <string name="lesson_new_chapter">a new chapter</string>
+    <string name="lesson_save_all">Save all %1$d</string>
+    <string name="lesson_save_one">Save it</string>
+    <string name="lesson_save_some">Save the other %1$d</string>
+    <string name="lesson_save_changes">Save the changes</string>
+    <string name="lesson_not_saved">It could not be saved. Try again.</string>
+    <string name="lesson_leave_title">Leave without saving?</string>
+    <string name="lesson_leave_text">What you changed here will be lost.</string>
+    <string name="lesson_leave_yes">Leave</string>
+    <string name="new_book_title">A new book for %1$s</string>
+    <string name="new_book_name">Name of the book</string>
+    <string name="new_book_language">Language of the answers</string>
+    <string name="new_book_in_english">Answers in English</string>
+    <string name="new_book_in_hindi">Answers in Hindi</string>
+    <string name="new_chapter_title">A new chapter in %1$s</string>
+    <string name="new_chapter_name">Name of the chapter</string>
+    <string name="new_confirm">Add</string>
+    <string name="new_cancel">Not now</string>
+    <plurals name="lesson_left_out">
+        <item quantity="one">Left out: %1$d line, such as a heading</item>
+        <item quantity="other">Left out: %1$d lines, such as headings</item>
+    </plurals>
+    <plurals name="lesson_incomplete">
+        <item quantity="one">%1$d has no answer yet and will not be saved.</item>
+        <item quantity="other">%1$d have no answer yet and will not be saved.</item>
+    </plurals>
 </resources>

@@ -6,7 +6,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.bolbuddy.core.domain.PoemTextNormalizer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -23,7 +25,10 @@ data class UserPreferences(
     val parentLockEnabled: Boolean = false,
     /** Off until the parent turns it on: only then does the phone's Google backup get the children's work. */
     val cloudBackupEnabled: Boolean = false,
-    val autoReadMistakesOnFinish: Boolean = false,
+    /** Pages and results are read aloud when they open, for children who cannot read yet. */
+    val readPagesAloud: Boolean = false,
+    /** The language of the KG picture pages. The child changes it on the page itself. */
+    val littleLanguageTag: String = PoemTextNormalizer.LANG_ENGLISH,
     val activeProfileId: Long? = null,
 )
 
@@ -34,45 +39,33 @@ class BolBuddyPreferences(private val dataStore: DataStore<Preferences>) {
 
     constructor(context: Context) : this(context.applicationContext.bolBuddyDataStore)
 
-    val preferences: Flow<UserPreferences> = dataStore.data.map { prefs ->
-        UserPreferences(
-            waitOnMistakeDefault = prefs[KEY_WAIT_ON_MISTAKE] ?: false,
-            hapticsEnabled = prefs[KEY_HAPTICS_ENABLED] ?: true,
-            debugTranscriptEnabled = prefs[KEY_DEBUG_TRANSCRIPT] ?: false,
-            noisyRoomFilterEnabled = prefs[KEY_NOISY_ROOM_FILTER] ?: false,
-            parentLockEnabled = prefs[KEY_PARENT_LOCK] ?: false,
-            cloudBackupEnabled = prefs[KEY_CLOUD_BACKUP] ?: false,
-            autoReadMistakesOnFinish = prefs[KEY_AUTO_READ_MISTAKES] ?: false,
-            activeProfileId = prefs[KEY_ACTIVE_PROFILE_ID],
-        )
-    }
+    val preferences: Flow<UserPreferences> = dataStore.data.map(::read)
 
-    suspend fun setWaitOnMistakeDefault(enabled: Boolean) {
-        dataStore.edit { it[KEY_WAIT_ON_MISTAKE] = enabled }
-    }
+    private fun read(prefs: Preferences) = UserPreferences(
+        waitOnMistakeDefault = prefs[KEY_WAIT_ON_MISTAKE] ?: false,
+        hapticsEnabled = prefs[KEY_HAPTICS_ENABLED] ?: true,
+        debugTranscriptEnabled = prefs[KEY_DEBUG_TRANSCRIPT] ?: false,
+        noisyRoomFilterEnabled = prefs[KEY_NOISY_ROOM_FILTER] ?: false,
+        parentLockEnabled = prefs[KEY_PARENT_LOCK] ?: false,
+        cloudBackupEnabled = prefs[KEY_CLOUD_BACKUP] ?: false,
+        readPagesAloud = prefs[KEY_READ_PAGES] ?: false,
+        littleLanguageTag = prefs[KEY_LITTLE_LANGUAGE] ?: PoemTextNormalizer.LANG_ENGLISH,
+        activeProfileId = prefs[KEY_ACTIVE_PROFILE_ID],
+    )
 
-    suspend fun setHapticsEnabled(enabled: Boolean) {
-        dataStore.edit { it[KEY_HAPTICS_ENABLED] = enabled }
-    }
-
-    suspend fun setDebugTranscriptEnabled(enabled: Boolean) {
-        dataStore.edit { it[KEY_DEBUG_TRANSCRIPT] = enabled }
-    }
-
-    suspend fun setNoisyRoomFilterEnabled(enabled: Boolean) {
-        dataStore.edit { it[KEY_NOISY_ROOM_FILTER] = enabled }
-    }
-
-    suspend fun setParentLockEnabled(enabled: Boolean) {
-        dataStore.edit { it[KEY_PARENT_LOCK] = enabled }
-    }
-
-    suspend fun setCloudBackupEnabled(enabled: Boolean) {
-        dataStore.edit { it[KEY_CLOUD_BACKUP] = enabled }
-    }
-
-    suspend fun setAutoReadMistakesOnFinish(enabled: Boolean) {
-        dataStore.edit { it[KEY_AUTO_READ_MISTAKES] = enabled }
+    /** Saves what [change] makes of the parent's choices. The child in use has its own function below. */
+    suspend fun update(change: (UserPreferences) -> UserPreferences) {
+        dataStore.edit { prefs ->
+            val changed = change(read(prefs))
+            prefs[KEY_WAIT_ON_MISTAKE] = changed.waitOnMistakeDefault
+            prefs[KEY_HAPTICS_ENABLED] = changed.hapticsEnabled
+            prefs[KEY_DEBUG_TRANSCRIPT] = changed.debugTranscriptEnabled
+            prefs[KEY_NOISY_ROOM_FILTER] = changed.noisyRoomFilterEnabled
+            prefs[KEY_PARENT_LOCK] = changed.parentLockEnabled
+            prefs[KEY_CLOUD_BACKUP] = changed.cloudBackupEnabled
+            prefs[KEY_READ_PAGES] = changed.readPagesAloud
+            prefs[KEY_LITTLE_LANGUAGE] = changed.littleLanguageTag
+        }
     }
 
     suspend fun setActiveProfileId(profileId: Long) {
@@ -86,7 +79,8 @@ class BolBuddyPreferences(private val dataStore: DataStore<Preferences>) {
         val KEY_NOISY_ROOM_FILTER = booleanPreferencesKey("noisy_room_filter_enabled")
         val KEY_PARENT_LOCK = booleanPreferencesKey("parent_lock_enabled")
         val KEY_CLOUD_BACKUP = booleanPreferencesKey("cloud_backup_enabled")
-        val KEY_AUTO_READ_MISTAKES = booleanPreferencesKey("auto_read_mistakes_on_finish")
+        val KEY_READ_PAGES = booleanPreferencesKey("read_pages_aloud")
+        val KEY_LITTLE_LANGUAGE = stringPreferencesKey("little_language")
         val KEY_ACTIVE_PROFILE_ID = longPreferencesKey("active_profile_id")
     }
 }

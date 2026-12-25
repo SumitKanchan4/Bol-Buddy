@@ -21,6 +21,18 @@ class OfflineTtsVoiceSelectorTest {
     }
 
     @Test
+    fun `Mithu speaks with a female Indian voice in both languages when the phone has one`() {
+        fun voice(name: String) = TtsVoiceCandidate(name, name.take(2), "IN", 400, isNetworkRequired = false, isInstalled = true)
+        val google = listOf("en-in-x-ena-local", "en-in-x-end-local", "en-in-x-ene-local", "hi-in-x-hia-local", "hi-in-x-hie-local").map(::voice)
+
+        assertEquals("en-in-x-ena-local", OfflineTtsVoiceSelector.selectBestVoice(google, "en")?.name)
+        assertEquals("hi-in-x-hia-local", OfflineTtsVoiceSelector.selectBestVoice(google, "hi")?.name)
+        // A male Indian voice is still better than no voice, or than an American one.
+        val onlyMale = listOf(voice("hi-in-x-hie-local"))
+        assertEquals("hi-in-x-hie-local", OfflineTtsVoiceSelector.selectBestVoice(onlyMale, "hi")?.name)
+    }
+
+    @Test
     fun `falls back to another installed offline voice in same language and selects Hindi cleanly`() {
         val candidates = listOf(
             TtsVoiceCandidate("en-gb-high", "en", "GB", quality = 400, isNetworkRequired = false, isInstalled = true),

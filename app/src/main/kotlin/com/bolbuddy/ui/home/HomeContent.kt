@@ -1,6 +1,5 @@
 package com.bolbuddy.ui.home
 
-import android.icu.text.ListFormatter
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -52,8 +51,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bolbuddy.R
 import com.bolbuddy.core.data.LessonSummary
+import com.bolbuddy.core.data.PlannedLesson
 import com.bolbuddy.core.data.PracticeDataRepository
 import com.bolbuddy.core.data.PracticeSessionEntity
+import com.bolbuddy.core.domain.PlanTarget
 import com.bolbuddy.core.domain.StudyQuestionType
 import com.bolbuddy.core.domain.TableSessionEngine
 import com.bolbuddy.ui.components.CardShape
@@ -62,9 +63,14 @@ import com.bolbuddy.ui.components.MithuSays
 import com.bolbuddy.ui.components.NotebookLabel
 import com.bolbuddy.ui.components.PageReader
 import com.bolbuddy.ui.components.ReadAloudButton
+import com.bolbuddy.ui.components.RoundButton
 import com.bolbuddy.ui.components.notebookCover
 import com.bolbuddy.ui.components.raised
 import com.bolbuddy.ui.components.slate
+import com.bolbuddy.ui.components.spokenList
+import com.bolbuddy.ui.plan.clockTime
+import com.bolbuddy.ui.plan.shownTitle
+import com.bolbuddy.ui.plan.spokenName
 import com.bolbuddy.ui.theme.BolBuddyColors
 
 private const val NO_BOOK_OPEN = -1
@@ -79,29 +85,50 @@ private val PileOverHeader = 30.dp
 private val BookOverBook = 14.dp
 
 /** One notebook in today's pile. */
-private data class PileBook(
+internal data class PileBook(
     val subjectName: String,
     val title: String,
     val detail: String,
     val spokenName: String,
-    val isLesson: Boolean,
-    val lastPercent: Int?,
+    /** The time, the last score or "Done", at the right of the cover. */
+    val note: String? = null,
+    val spokenNote: String? = note,
+    val isDone: Boolean = false,
+    /** When it is planned. */
+    val time: String? = null,
     val onStart: () -> Unit,
 )
 
+/** The lessons planned for today, or without a plan [suggestions]. `null` until they are read from the database. */
+@Composable
+internal fun todaysBooks(
+    uiState: HomeUiState,
+    onStartLesson: (topicId: Long) -> Unit,
+    onStartTable: (tableNumber: Int) -> Unit,
+    onStartPlanned: (PlanTarget, minutes: Int?) -> Unit,
+): List<PileBook>? {
+    val planned = uiState.plan?.lessonsOn(uiState.today)
+    return when {
+        uiState.lessons == null || planned == null -> null
+        planned.isEmpty() -> suggestions(uiState.lessons, uiState.nextTable, onStartLesson, onStartTable)
+        else -> plannedBooks(planned, isDone = { uiState.plan.isDone(it, uiState.today) }, onStartPlanned)
+    }
+}
+
 /**
  * Home: today's books in a pile with the top one open, then tables and the mistakes still to fix.
- * Until the timetable exists, "today" is the most neglected chapters and the next table not yet mastered.
+ * "Today" is what the timetable says. On a day without a plan it is the most neglected chapters and the next table.
  */
 @Composable
 internal fun HomeContent(
     uiState: HomeUiState,
+    /** What to do today, or `null` until it is known. */
+    books: List<PileBook>?,
     reader: PageReader,
     kidSwitcher: @Composable () -> Unit,
-    onStartLesson: (topicId: Long) -> Unit,
-    onStartTable: (tableNumber: Int) -> Unit,
     onOpenTables: () -> Unit,
     onFixMistakes: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
@@ -116,9 +143,7 @@ internal fun HomeContent(
             verticalArrangement = Arrangement.spacedBy(-PileOverHeader),
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         ) {
-            val lessons = uiState.lessons
-            val books = lessons?.let { todaysPile(it, uiState.nextTable, onStartLesson, onStartTable) }
-            HomeHeader(uiState.kidName, books, reader, kidSwitcher)
+            HomeHeader(uiState.kidName, books, reader, kidSwitcher, onOpenSettings)
             if (books != null) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -132,8 +157,31 @@ internal fun HomeContent(
     }
 }
 
+/** What is still to do comes first, in the order of the clock. */
 @Composable
-private fun todaysPile(
+private fun plannedBooks(
+    lessons: List<PlannedLesson>,
+    isDone: (PlannedLesson) -> Boolean,
+    onStart: (PlanTarget, minutes: Int?) -> Unit,
+): List<PileBook> = lessons.map { lesson ->
+    val table = lesson.target.tableNumber
+    PileBook(
+        subjectName = lesson.subjectName ?: PracticeDataRepository.SUBJECT_MATHS,
+        title = lesson.shownTitle(),
+        detail = when {
+            table != null -> stringResource(R.string.home_table_detail, table)
+            else -> lessonDetail(lesson.questionCount, lesson.onlyQuestionType)
+        }.let { what -> lesson.minutes?.let { stringResource(R.string.plan_with_minutes, what, it) } ?: what },
+        spokenName = lesson.spokenName(),
+        note = if (isDone(lesson)) stringResource(R.string.plan_done) else clockTime(lesson.minuteOfDay),
+        isDone = isDone(lesson),
+        time = clockTime(lesson.minuteOfDay),
+        onStart = { onStart(lesson.target, lesson.minutes) },
+    )
+}.sortedBy { it.isDone }
+
+@Composable
+private fun suggestions(
     lessons: List<LessonSummary>,
     nextTable: Int?,
     onStartLesson: (Long) -> Unit,
@@ -143,10 +191,10 @@ private fun todaysPile(
         PileBook(
             subjectName = lesson.subjectName,
             title = lesson.title,
-            detail = lessonDetail(lesson),
-            spokenName = lesson.subjectName,
-            isLesson = true,
-            lastPercent = lesson.lastAccuracyPercent,
+            detail = lessonDetail(lesson.questionCount, lesson.onlyQuestionType),
+            spokenName = subjectSpokenName(lesson.subjectName),
+            note = lesson.lastAccuracyPercent?.let { stringResource(R.string.home_last_score, it) } ?: stringResource(R.string.home_lesson_new),
+            spokenNote = lesson.lastAccuracyPercent?.let { stringResource(R.string.home_last_score_spoken, it) } ?: stringResource(R.string.home_lesson_new),
             onStart = { onStartLesson(lesson.topicId) },
         )
     }.toMutableList()
@@ -156,8 +204,6 @@ private fun todaysPile(
             title = stringResource(R.string.home_table_title, nextTable),
             detail = stringResource(R.string.home_table_detail, nextTable),
             spokenName = stringResource(R.string.home_table_spoken, nextTable),
-            isLesson = false,
-            lastPercent = null,
             onStart = { onStartTable(nextTable) },
         )
         books.add(minOf(1, books.size), table) // second in the pile, to break up the reading
@@ -166,15 +212,9 @@ private fun todaysPile(
 }
 
 @Composable
-private fun lessonDetail(lesson: LessonSummary): String {
-    val count = lesson.questionCount
+private fun lessonDetail(count: Int, onlyQuestionType: String?): String {
     if (count == 0) return stringResource(R.string.home_poem_detail)
-    val plural = when (lesson.onlyQuestionType?.let(StudyQuestionType::fromStorage)) {
-        StudyQuestionType.QA -> R.plurals.home_questions
-        StudyQuestionType.FILL_BLANK -> R.plurals.home_blanks
-        StudyQuestionType.WORD_MEANING -> R.plurals.home_meanings
-        null -> R.plurals.home_mixed
-    }
+    val plural = onlyQuestionType?.let(StudyQuestionType::fromStorage)?.countRes ?: R.plurals.home_mixed
     return pluralStringResource(plural, count, count)
 }
 
@@ -184,12 +224,16 @@ private fun HomeHeader(
     books: List<PileBook>?,
     reader: PageReader,
     kidSwitcher: @Composable () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
-    val spokenBooks = books.orEmpty().map { it.spokenName }.distinct()
-    val pageText = if (spokenBooks.isEmpty()) {
-        stringResource(R.string.home_read_empty, kidName)
-    } else {
-        stringResource(R.string.home_read_books, kidName, ListFormatter.getInstance().format(spokenBooks))
+    val left = books?.count { !it.isDone } ?: 0
+    val isAllDone = left == 0 && !books.isNullOrEmpty()
+    val spokenBooks = books?.filter { !it.isDone }?.map { it.spokenName }?.distinct()
+    val pageText = when {
+        spokenBooks == null -> null
+        isAllDone -> stringResource(R.string.home_read_done, kidName)
+        spokenBooks.isEmpty() -> stringResource(R.string.home_read_empty, kidName)
+        else -> stringResource(R.string.home_read_books, kidName, spokenList(spokenBooks))
     }
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -204,7 +248,10 @@ private fun HomeHeader(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(modifier = Modifier.weight(1f, fill = false)) { kidSwitcher() }
-            ReadAloudButton(reader, pageText, Modifier.padding(start = 10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(start = 10.dp)) {
+                RoundButton(R.drawable.ic_settings, stringResource(R.string.kid_parents), onOpenSettings, Modifier.testTag("open_settings"))
+                ReadAloudButton(reader, pageText)
+            }
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(
@@ -213,7 +260,11 @@ private fun HomeHeader(
             ) {
                 val titles = stringArrayResource(R.array.home_titles)
                 Text(
-                    text = books?.let { titles[it.size.coerceAtMost(titles.lastIndex)] }.orEmpty(),
+                    text = when {
+                        books == null -> ""
+                        isAllDone -> stringResource(R.string.home_all_done)
+                        else -> titles.getOrNull(left) ?: pluralStringResource(R.plurals.home_titles_more, left, left)
+                    },
                     style = MaterialTheme.typography.headlineLarge,
                     color = Color.White,
                     modifier = Modifier.semantics { heading() }.testTag("home_title"),
@@ -226,7 +277,7 @@ private fun HomeHeader(
             }
             BobbingMithu()
         }
-        MithuSays(reader)
+        MithuSays(reader.words)
     }
 }
 
@@ -304,7 +355,14 @@ private fun PileBookCover(
                 )
                 Text(text = book.detail, style = MaterialTheme.typography.bodyMedium, color = Color.White)
             }
-            if (book.isLesson) LastScore(book.lastPercent)
+            if (book.note != null) {
+                Text(
+                    text = book.note,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White,
+                    modifier = Modifier.semantics { contentDescription = book.spokenNote ?: book.note },
+                )
+            }
         }
         AnimatedVisibility(visible = isOpen) {
             Column(
@@ -319,25 +377,14 @@ private fun PileBookCover(
                 )
                 GoldButton(
                     text = stringResource(R.string.home_start),
-                    icon = R.drawable.ic_mic,
                     onClick = onStart,
                     modifier = Modifier.fillMaxWidth().testTag("home_start_button"),
+                    icon = R.drawable.ic_mic,
                 )
             }
         }
         if (!isLast) Spacer(Modifier.height(BookOverBook)) // the part the next book lies on
     }
-}
-
-@Composable
-private fun LastScore(percent: Int?) {
-    val spoken = percent?.let { stringResource(R.string.home_last_score_spoken, it) }
-    Text(
-        text = percent?.let { stringResource(R.string.home_last_score, it) } ?: stringResource(R.string.home_lesson_new),
-        style = MaterialTheme.typography.titleSmall,
-        color = Color.White,
-        modifier = if (spoken == null) Modifier else Modifier.semantics { contentDescription = spoken },
-    )
 }
 
 @Composable

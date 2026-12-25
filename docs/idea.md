@@ -54,7 +54,7 @@
 ## Adding content
 
 - Scan with the camera, speak, copy paste, or share from another app. It has to be easy enough for a kid or a parent who is not used to apps
-- Many scans will be handwritten pages (school notebook), not only printed text books
+- Many scans will be handwritten pages (school notebook), not only printed text books. A person reads those aloud with the photo on the page, because no offline reader is reliable enough yet
 
 ## Checking answers
 
@@ -73,17 +73,15 @@
 
 ## Look and feel
 
-- Clean UI, probably different for different classes (a KG kid and a Class 10 student should not get the same screens)
+- Clean UI, probably different for different classes (a KG kid and a Class 10 student should not get the same screens). KG has picture pages, Class 1 to 8 notebook pages, Class 9 to 12 calm pages with the next exam first
 
 ## Voice
 
-- The app speaks with the same voice as DeskBuddy (Kokoro, Hindi and Indian English), and falls back to the phone's own voice
+- The app speaks with a natural female voice (Kokoro, Hindi and Indian English), and falls back to the phone's own voice
 
 ## Still to be decided
 
 - Where the correct answers come from when the parent cannot provide them
 - Whether the app can hear single letters well enough for spelling (b, d, e, p, t sound alike). Tapping the letters is the backup. How Hindi words are spelled is also open
 - Language of the app's own screens (only English today), and whether they are also read aloud
-- Which classes share the same look
 - Whether the timetable sends reminders
-- Whether handwritten pages can be read well enough offline. To be tested with real notebook pages in English and Hindi

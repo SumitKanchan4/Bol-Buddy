@@ -3,15 +3,28 @@ package com.bolbuddy.core.data
 import androidx.room.withTransaction
 import com.bolbuddy.core.domain.ACCURACY_GREEN_THRESHOLD
 import com.bolbuddy.core.domain.ClassCatalog
-import com.bolbuddy.core.domain.KidAvatarStyle
+import com.bolbuddy.core.domain.LittleKind
+import com.bolbuddy.core.domain.PlanTarget
 import com.bolbuddy.core.domain.PoemSessionSummary
 import com.bolbuddy.core.domain.PoemTextNormalizer
-import com.bolbuddy.core.domain.RandomTableQuizSummary
+import com.bolbuddy.core.domain.PracticeDay
+import com.bolbuddy.core.domain.QuizQuestionStatus
 import com.bolbuddy.core.domain.StudyQuestionDraft
 import com.bolbuddy.core.domain.StudyQuestionType
 import com.bolbuddy.core.domain.StudyQuizSummary
+import com.bolbuddy.core.domain.TableSessionEngine
 import com.bolbuddy.core.domain.TableSessionSummary
+import com.bolbuddy.core.domain.TimesTableQuestions
+import com.bolbuddy.core.domain.mostMissed
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -21,34 +34,51 @@ import kotlinx.coroutines.sync.withLock
  */
 interface PracticeHistoryStore {
     suspend fun saveTableSummary(profileId: Long, summary: TableSessionSummary): Long
-    suspend fun saveRandomTableSummary(profileId: Long, summary: RandomTableQuizSummary): Long = 0L
+}
+
+/** The rounds of the KG picture pages. */
+interface LittleStore {
+    /** How many rounds the child finished, to know which cards come next. */
+    suspend fun countLittleRounds(profileId: Long, kind: LittleKind, languageTag: String): Int
+    suspend fun saveLittleRound(profileId: Long, kind: LittleKind, languageTag: String, heardCount: Int): Long
 }
 
 /**
  * Persistence contract for Subjects (`en`/`hi` defaults), Chapters (`TopicEntity`), and Study Q&A/Blank/Meaning items.
  */
 interface StudyContentStore {
-    fun observeStudyQuestions(profileId: Long): Flow<List<StudyQuestionEntity>>
     fun observeSubjects(profileId: Long): Flow<List<SubjectEntity>>
     suspend fun getSubjectsForProfile(profileId: Long): List<SubjectEntity>
     suspend fun ensureSubject(profileId: Long, name: String, languageTag: String): SubjectEntity
-    suspend fun updateSubjectLanguage(subjectId: Long, languageTag: String)
-    suspend fun ensureChapter(subjectId: Long, chapterTitle: String): TopicEntity
-    suspend fun getTopicsForProfile(profileId: Long): List<TopicEntity>
-    suspend fun getTopicById(topicId: Long): TopicEntity?
+
+    /** The chapter with this title in one book. Without a [bookId] it is the first book of the subject. */
+    suspend fun ensureChapter(subjectId: Long, chapterTitle: String, bookId: Long? = null): Chapter
+    suspend fun getChaptersOfKid(profileId: Long): List<Chapter>
+    suspend fun getChapter(topicId: Long): Chapter?
+    suspend fun getBooksOf(subjectId: Long): List<BookEntity>
     suspend fun getStudyQuestionsForTopic(topicId: Long, questionType: StudyQuestionType? = null): List<StudyQuestionEntity>
+
+    /** The same questions with new and weak ones first, for a lesson that may end before the last one. */
+    suspend fun getWeakestQuestionsFirst(topicId: Long, questionType: StudyQuestionType? = null): List<StudyQuestionEntity> =
+        getStudyQuestionsForTopic(topicId, questionType)
+
+    /** Up to [limit] questions from all chapters of a subject, or of only one of its books, in any order. */
+    suspend fun getMixedQuestions(subjectId: Long, bookId: Long?, limit: Int): List<StudyQuestionEntity>
     suspend fun saveStudyQuestions(
-        profileId: Long,
         topicId: Long,
         drafts: List<StudyQuestionDraft>,
         defaultLanguageTag: String,
         sourceType: String,
-        replaceExistingForType: StudyQuestionType? = null,
     ): Int
     suspend fun updateStudyQuestion(question: StudyQuestionEntity)
     suspend fun deleteStudyQuestion(questionId: Long)
     suspend fun deleteChapter(topicId: Long)
-    suspend fun saveStudySummary(profileId: Long, summary: StudyQuizSummary, topicId: Long? = null): Long
+
+    /** [subjectId] is for a mix of chapters, which has no [topicId]. */
+    suspend fun saveStudySummary(profileId: Long, summary: StudyQuizSummary, topicId: Long? = null, subjectId: Long? = null): Long
+
+    /** Saves a round of table sums asked in any order. Its chapter title names the tables. */
+    suspend fun saveTimesTableSummary(profileId: Long, summary: StudyQuizSummary): Long
 }
 
 /**
@@ -57,12 +87,10 @@ interface StudyContentStore {
 interface PoemStore {
     fun observePoems(profileId: Long): Flow<List<PoemItemEntity>>
     fun observeSubjects(profileId: Long): Flow<List<SubjectEntity>>
-    fun observeTopics(subjectId: Long): Flow<List<TopicEntity>>
     suspend fun getPoemById(poemId: Long): PoemItemEntity?
-    suspend fun ensureDefaultPoemTopics(profileId: Long): List<TopicEntity>
-    suspend fun ensureTopic(profileId: Long, subjectName: String, topicTitle: String): TopicEntity
-    suspend fun getTopicsForProfile(profileId: Long): List<TopicEntity>
-    suspend fun getTopicById(topicId: Long): TopicEntity?
+    suspend fun ensureDefaultPoemTopics(profileId: Long): List<Chapter>
+    suspend fun getChaptersOfKid(profileId: Long): List<Chapter>
+    suspend fun getChapter(topicId: Long): Chapter?
     suspend fun savePoem(
         profileId: Long,
         poemId: Long?,
@@ -82,26 +110,43 @@ interface PoemStore {
 class PracticeDataRepository(
     private val database: BolBuddyDatabase,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
-) : PracticeHistoryStore, PoemStore, StudyContentStore {
+) : PracticeHistoryStore, PoemStore, StudyContentStore, LittleStore {
     private val profileDao = database.kidProfileDao()
     private val syllabusDao = database.syllabusDao()
     private val sessionDao = database.practiceSessionDao()
     private val poemDao = database.poemDao()
     private val studyQuestionDao = database.studyQuestionDao()
+    private val planDao = database.planDao()
+    private val reportDao = database.reportDao()
     private val seedMutex = Mutex()
 
     fun observeProfiles(): Flow<List<KidProfileEntity>> = profileDao.observeProfiles()
 
-    fun observeRecentSessions(profileId: Long, limit: Int = 200): Flow<List<PracticeSessionEntity>> =
-        sessionDao.observeRecentSessions(profileId, limit)
-
     /** Books (subjects) of one class, each with its chapter counts. */
     fun observeBooks(profileId: Long, classLabel: String): Flow<List<SubjectBook>> =
-        syllabusDao.observeBooks(profileId, classLabel, learntPercent = ACCURACY_GREEN_THRESHOLD)
+        syllabusDao.observeBooks(profileId, classLabel, MODE_POEMS, learntPercent = ACCURACY_GREEN_THRESHOLD)
 
     /** Up to [limit] chapters to practise next in [classLabel], the most neglected first. */
     fun observeNextLessons(profileId: Long, classLabel: String, limit: Int): Flow<List<LessonSummary>> =
         syllabusDao.observeNextLessons(profileId, classLabel, limit)
+
+    /** The chapters of one book, each with how much of it is learnt. */
+    fun observeChapters(subjectId: Long): Flow<List<ChapterSummary>> =
+        syllabusDao.observeChapters(subjectId, MODE_POEMS, learntPercent = ACCURACY_GREEN_THRESHOLD)
+
+    /** Up to [limit] practised chapters of [classLabel] that are not learnt yet, the weakest first. */
+    fun observeWeakestChapters(profileId: Long, classLabel: String, limit: Int): Flow<List<ChapterSummary>> =
+        syllabusDao.observeWeakestChapters(profileId, classLabel, MODE_POEMS, learntPercent = ACCURACY_GREEN_THRESHOLD, limit)
+
+    /** What can be practised in one chapter, one entry for each kind of question. */
+    fun observeQuestionGroups(topicId: Long): Flow<List<QuestionGroup>> = studyQuestionDao.observeQuestionGroups(topicId)
+
+    fun observePoemsInChapter(topicId: Long): Flow<List<PoemWithScore>> = poemDao.observePoemsInChapter(topicId, MODE_POEMS)
+
+    fun observeChaptersOfKid(profileId: Long): Flow<List<Chapter>> = syllabusDao.observeChaptersOfKid(profileId)
+
+    /** The poem to say in a chapter that has no questions, else `null`. */
+    suspend fun findOnlyPoem(topicId: Long): Long? = poemDao.findOnlyPoem(topicId)
 
     /** The newest practice whose mistakes are not fixed yet, or `null`. */
     fun observeSessionToFix(profileId: Long): Flow<PracticeSessionEntity?> =
@@ -110,8 +155,209 @@ class PracticeDataRepository(
     /** Tables this child has said without a mistake, from the whole history. */
     fun observeMasteredTables(profileId: Long): Flow<Set<Int>> =
         sessionDao.observeCleanTargets(profileId, MODE_TABLES, minPercent = MASTERED_TABLE_PERCENT).map { labels ->
-            labels.mapNotNull { it.removePrefix(TABLE_LABEL_PREFIX).toIntOrNull() }.toSet()
+            labels.mapNotNull(tableByLabel::get).toSet()
         }
+
+    /** Picture rounds and poems finished since the start of [day]: the stars on the KG Home page. */
+    fun observeLittleStars(profileId: Long, day: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Flow<Int> =
+        sessionDao.observeRoundsSince(
+            profileId,
+            LittleKind.entries.map(::littleMode) + MODE_POEMS,
+            day.atStartOfDay(zone).toInstant().toEpochMilli(),
+        )
+
+    override suspend fun countLittleRounds(profileId: Long, kind: LittleKind, languageTag: String): Int =
+        sessionDao.countRounds(profileId, littleMode(kind), languageTag)
+
+    /** It counts for the subject it belongs to. What was not heard is no mistake: it is left out, so it lowers no report. */
+    override suspend fun saveLittleRound(profileId: Long, kind: LittleKind, languageTag: String, heardCount: Int): Long {
+        val subjectName = when {
+            kind == LittleKind.NUMBERS -> SUBJECT_MATHS
+            languageTag == PoemTextNormalizer.LANG_HINDI -> SUBJECT_HINDI
+            else -> SUBJECT_ENGLISH
+        }
+        return recordSession(
+            profileId = profileId,
+            topicId = null,
+            subjectId = ensureSubjectForClass(profileId, resolveActiveClass(profileId), subjectName, languageTag).id,
+            mode = littleMode(kind),
+            targetLabel = languageTag,
+            redCount = 0,
+            starsEarned = heardCount,
+            accuracyPercent = 100,
+            totalQuestions = heardCount,
+            correctCount = heardCount,
+        )
+    }
+
+    /** The timetable in [classLabel], with what was practised since [weekStart]. */
+    fun observePlan(
+        profileId: Long,
+        classLabel: String,
+        weekStart: LocalDate,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Flow<StudyPlan> = combine(
+        planDao.observeLessons(profileId, classLabel),
+        planDao.observeExams(profileId, classLabel),
+        sessionDao.observePracticeSince(profileId, weekStart.atStartOfDay(zone).toInstant().toEpochMilli()),
+    ) { lessons, exams, records ->
+        StudyPlan(
+            lessons = lessons,
+            exams = exams,
+            practised = records.map { record ->
+                Instant.ofEpochMilli(record.completedAtEpochMs).atZone(zone).toLocalDate() to PlanTarget(
+                    topicId = record.topicId,
+                    kind = if (record.mode == MODE_POEMS) PlanTarget.POEM else record.questionType,
+                    tableNumber = tableByLabel[record.targetLabel].takeIf { record.topicId == null },
+                )
+            }.toSet(),
+        )
+    }
+
+    /** What can be planned in [classLabel]. */
+    suspend fun getPlanChoices(profileId: Long, classLabel: String): List<PlanChoice> =
+        planDao.getChoices(profileId, classLabel, PlanTarget.POEM)
+
+    /** Puts [target] into the timetable on every one of [weekdays] (Monday is 1). */
+    suspend fun addToPlan(profileId: Long, target: PlanTarget, weekdays: Set<Int>, minuteOfDay: Int, minutes: Int? = null) =
+        planDao.putLessons(profileId, weekdays, minuteOfDay, minutes, target)
+
+    suspend fun removeFromPlan(lessonId: Long) = planDao.deleteLesson(lessonId)
+
+    suspend fun addExam(subjectId: Long, day: LocalDate) =
+        planDao.insertExam(ExamEntity(subjectId = subjectId, epochDay = day.toEpochDay()))
+
+    suspend fun removeExam(examId: Long) = planDao.deleteExam(examId)
+
+    /** All practice in [classLabel] and in the tables, day by day. */
+    fun observePracticeDays(profileId: Long, classLabel: String): Flow<List<PracticeDay>> =
+        reportDao.observePracticeDays(profileId, classLabel, TABLE_MODES)
+
+    fun observeWeakSpot(profileId: Long, classLabel: String): Flow<WeakSpot?> =
+        reportDao.observeWeakSpot(profileId, classLabel, WRONG_TO_NEED_HELP)
+
+    /** One book, or all tables when [subjectId] is `null`, since [from] or since the beginning. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeBookReport(
+        profileId: Long,
+        subjectId: Long?,
+        from: LocalDate?,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Flow<BookReport> {
+        val fromMs = from?.atStartOfDay(zone)?.toInstant()?.toEpochMilli() ?: 0L
+        return reportDao.observeFirstSessionSince(profileId, fromMs).distinctUntilChanged().flatMapLatest { first ->
+            val beforeSession = first ?: NO_LIMIT
+            if (subjectId == null) {
+                observeTables(profileId, beforeSession, fromMs, hasBefore = from != null)
+            } else {
+                observeBook(subjectId, beforeSession, fromMs, hasBefore = from != null)
+            }
+        }
+    }
+
+    private fun observeBook(subjectId: Long, beforeSession: Long, fromMs: Long, hasBefore: Boolean): Flow<BookReport> = combine(
+        observeChapters(subjectId),
+        syllabusDao.observeChapters(subjectId, MODE_POEMS, ACCURACY_GREEN_THRESHOLD, beforeSession),
+        reportDao.observeKindsInBook(subjectId, MODE_POEMS, fromMs),
+    ) { chapters, chaptersBefore, kinds ->
+        val before = chaptersBefore.associateBy { it.topicId }
+        BookReport(
+            parts = chapters.filter { it.itemCount > 0 }.map { chapter ->
+                PartReport(
+                    target = PlanTarget(topicId = chapter.topicId),
+                    title = chapter.title,
+                    percent = chapter.learntPercent,
+                    percentBefore = if (hasBefore) before[chapter.topicId]?.learntPercent ?: 0 else null,
+                    leftToLearn = chapter.itemCount - chapter.learntCount,
+                    lastPractisedAtEpochMs = chapter.lastPractisedAtEpochMs,
+                    bookTitle = chapter.bookTitle,
+                )
+            },
+            kinds = kinds,
+        )
+    }
+
+    private fun observeTables(profileId: Long, beforeSession: Long, fromMs: Long, hasBefore: Boolean): Flow<BookReport> {
+        fun byTable(recitals: List<Recital>) = recitals.sortedBy { it.id }.associateBy { tableByLabel.getValue(it.targetLabel) }
+        return combine(
+            reportDao.observeNewestRecitals(profileId, tableByLabel.keys, TABLE_MODES),
+            reportDao.observeNewestRecitals(profileId, tableByLabel.keys, TABLE_MODES, beforeSession),
+            reportDao.observeKindsOfTables(profileId, TABLE_MODES, fromMs),
+        ) { newest, newestBefore, kinds ->
+            val before = byTable(newestBefore)
+            BookReport(
+                parts = byTable(newest).toSortedMap().map { (table, recital) ->
+                    PartReport(
+                        target = PlanTarget(tableNumber = table),
+                        title = null,
+                        percent = recital.accuracyPercent,
+                        percentBefore = if (hasBefore) before[table]?.accuracyPercent ?: 0 else null,
+                        leftToLearn = null,
+                        lastPractisedAtEpochMs = recital.completedAtEpochMs,
+                    )
+                },
+                kinds = kinds,
+            )
+        }
+    }
+
+    /** Every question and poem of one chapter with its newest tries. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeChapterReport(profileId: Long, topicId: Long): Flow<List<ItemReport>> = combine(
+        reportDao.observeQuestionTries(topicId, TRIES_SHOWN),
+        observePoemsInChapter(topicId).flatMapLatest { poems ->
+            val reports = poems.map { (poem) ->
+                observeRecital(profileId, ItemReport(poem.id, PlanTarget.POEM, poem.title), setOf(poem.title), topicId, listOf(MODE_POEMS), poem.title)
+            }
+            if (reports.isEmpty()) flowOf(emptyList()) else combine(reports) { it.toList() }
+        },
+    ) { tries, poems ->
+        val triesByQuestion = tries.groupBy { it.questionId }
+        studyQuestionDao.getQuestionsForTopic(topicId).map { it.toReport(triesByQuestion[it.id].orEmpty()) } + poems
+    }
+
+    private fun StudyQuestionEntity.toReport(tries: List<QuestionTry>) = ItemReport(
+        id = id,
+        kind = questionType,
+        title = promptText,
+        answer = answerText,
+        tries = tries.map { ItemTry(it.matchPercent, it.isCorrect, it.completedAtEpochMs) },
+        missed = if (questionType == StudyQuestionType.QA.name) {
+            toQuizItem(index = 0).mostMissed(tries.mapNotNull { it.heardText }).take(MISSED_PARTS_SHOWN)
+        } else {
+            emptyList() // only right or wrong
+        },
+    )
+
+    /** One table with the newest times it was said, in order or in any order. */
+    fun observeTableReport(profileId: Long, table: Int): Flow<ItemReport> = observeRecital(
+        profileId = profileId,
+        item = ItemReport(table.toLong(), ItemReport.TABLE, title = ""),
+        labels = tableByLabel.filterValues { it == table }.keys,
+        topicId = null,
+        modes = TABLE_MODES,
+        missedIn = null, // a sum of this table can also be missed in a mix of tables
+        missedPattern = "$table × %",
+    )
+
+    private fun observeRecital(
+        profileId: Long,
+        item: ItemReport,
+        labels: Set<String>,
+        topicId: Long?,
+        modes: List<String>,
+        missedIn: String?,
+        missedPattern: String = "%",
+    ): Flow<ItemReport> = reportDao.observeRecitals(profileId, labels, topicId, modes, TRIES_SHOWN).map { newestFirst ->
+        item.copy(
+            tries = newestFirst.asReversed().map {
+                ItemTry(it.accuracyPercent, it.accuracyPercent >= ACCURACY_GREEN_THRESHOLD, it.completedAtEpochMs)
+            },
+            missed = newestFirst.lastOrNull()?.let { oldest ->
+                reportDao.getMissed(profileId, oldest.id, topicId, modes, missedIn, missedPattern, MISSED_PARTS_SHOWN)
+            }.orEmpty(),
+        )
+    }
 
     /**
      * Ensures at least one default kid profile and base subjects (`Maths`, `English`, `Hindi`) exist.
@@ -126,9 +372,7 @@ class PracticeDataRepository(
                     name = defaultName,
                     isDefault = true,
                     createdAtEpochMs = clockMs(),
-                    avatarKey = KidAvatarStyle.ASTRONAUT.key,
                     activeClass = "Class 1",
-                    highestClass = "Class 1",
                 ),
             )
             seedBaseSubjectsForClassUnlocked(profileId = newId, classLabel = "Class 1")
@@ -136,13 +380,11 @@ class PracticeDataRepository(
         }
 
     /**
-     * Creates a new child profile (Play Store Families compliant: no Sex field) and seeds base subjects
+     * Creates a new child profile from a name and a class, nothing more, and seeds base subjects
      * (`Maths`, `English`, `Hindi`) in [initialClass].
      */
     suspend fun createProfile(
         name: String,
-        avatarKey: String = KidAvatarStyle.DINO.key,
-        ageYears: Int? = null,
         initialClass: String = "Class 1",
     ): KidProfileEntity = seedMutex.withLock {
         val cleanName = name.trim().ifEmpty { "Little Learner" }
@@ -153,93 +395,37 @@ class PracticeDataRepository(
                 name = cleanName,
                 isDefault = !hasDefault,
                 createdAtEpochMs = clockMs(),
-                avatarKey = KidAvatarStyle.fromKey(avatarKey).key,
-                ageYears = ageYears?.takeIf { it in 2..18 },
                 activeClass = normalizedClass,
-                highestClass = normalizedClass,
             ),
         )
         seedBaseSubjectsForClassUnlocked(profileId = newId, classLabel = normalizedClass)
         profileDao.getProfileById(newId)!!
     }
 
-    suspend fun renameProfile(profileId: Long, newName: String) {
-        val trimmed = newName.trim()
-        if (trimmed.isNotEmpty()) {
-            profileDao.renameProfile(profileId, trimmed)
-        }
-    }
-
-    suspend fun updateProfileDetails(
-        profileId: Long,
-        name: String,
-        avatarKey: String,
-        ageYears: Int?,
-    ) {
-        val cleanName = name.trim().ifEmpty { return }
-        profileDao.updateProfileDetails(
-            profileId = profileId,
-            name = cleanName,
-            avatarKey = KidAvatarStyle.fromKey(avatarKey).key,
-            ageYears = ageYears?.takeIf { it in 2..18 },
-        )
-    }
-
-    /**
-     * Switches the learner's remembered [activeClass] while preserving [KidProfileEntity.highestClass]
-     * as the greatest promoted/selected class and ensuring default subjects exist in [targetClass].
-     */
-    suspend fun switchActiveClass(profileId: Long, targetClass: String): KidProfileEntity? =
-        seedMutex.withLock {
-            val profile = profileDao.getProfileById(profileId) ?: return@withLock null
-            val normalizedTarget = ClassCatalog.normalizeClassLabel(targetClass)
-            val updatedHighest = ClassCatalog.highestClassOf(profile.highestClass, normalizedTarget)
-            profileDao.updateProfileClasses(
-                profileId = profileId,
-                activeClass = normalizedTarget,
-                highestClass = updatedHighest,
-            )
-            seedBaseSubjectsForClassUnlocked(profileId = profileId, classLabel = normalizedTarget)
-            profileDao.getProfileById(profileId)
-        }
-
-    /**
-     * Promotes a child to [targetClass], seeding its subjects and either keeping older class content in Archive
-     * or deleting old class chapters/poems while leaving Multiplication Tables stats untouched.
-     */
-    suspend fun promoteProfileClass(
-        profileId: Long,
-        targetClass: String,
-        deletePreviousClassAssets: Boolean,
-    ): KidProfileEntity? = seedMutex.withLock {
-        val profile = profileDao.getProfileById(profileId) ?: return@withLock null
-        val oldClass = ClassCatalog.normalizeClassLabel(profile.activeClass)
-        val normalizedTarget = ClassCatalog.normalizeClassLabel(targetClass)
-        val updatedHighest = ClassCatalog.highestClassOf(profile.highestClass, normalizedTarget)
-
+    /** Gives a child a new name or class. The books of the old class are kept, as an archive. */
+    suspend fun updateProfile(profileId: Long, name: String, classLabel: String) = seedMutex.withLock {
+        val profile = profileDao.getProfileById(profileId) ?: return@withLock
+        val newClass = ClassCatalog.normalizeClassLabel(classLabel)
         database.withTransaction {
-            if (deletePreviousClassAssets && !oldClass.equals(normalizedTarget, ignoreCase = true)) {
-                val oldSubjects = syllabusDao.getSubjectsForProfileAndClass(profileId, oldClass)
-                oldSubjects.forEach { oldSubject ->
-                    val oldTopics = syllabusDao.getTopicsForSubject(oldSubject.id)
-                    oldTopics.forEach { topic ->
-                        poemDao.deletePoemsByTopic(topic.id)
-                    }
-                    syllabusDao.deleteSubjectById(oldSubject.id)
-                }
-            }
-            profileDao.updateProfileClasses(
+            profileDao.updateProfile(
                 profileId = profileId,
-                activeClass = normalizedTarget,
-                highestClass = updatedHighest,
+                name = name.trim().ifEmpty { profile.name },
+                activeClass = newClass,
             )
-            seedBaseSubjectsForClassUnlocked(profileId = profileId, classLabel = normalizedTarget)
+            if (newClass != profile.activeClass) seedBaseSubjectsForClassUnlocked(profileId, newClass)
         }
-        profileDao.getProfileById(profileId)
+    }
+
+    /** Deletes a child with all books, answers and plans. Does nothing for the only child. */
+    suspend fun deleteProfile(profileId: Long) = seedMutex.withLock {
+        database.withTransaction {
+            profileDao.deleteProfile(profileId)
+            profileDao.ensureOneIsDefault()
+        }
     }
 
     /**
-     * Persists a finished [TableSessionSummary], logs all captured mistakes, and awards stars/streak.
+     * Persists a finished [TableSessionSummary], logs all captured mistakes.
      */
     override suspend fun saveTableSummary(profileId: Long, summary: TableSessionSummary): Long {
         val correct = (summary.stepsCompletedCount - summary.redCount).coerceIn(0, summary.totalSteps)
@@ -253,12 +439,10 @@ class PracticeDataRepository(
             profileId = profileId,
             topicId = null,
             subjectId = mathsSubjectId,
-            classLabel = null, // Tables mastery stays universal across all classes
             mode = MODE_TABLES,
             targetLabel = "$TABLE_LABEL_PREFIX${summary.tableNumber}",
             redCount = summary.redCount,
             starsEarned = summary.starsEarned,
-            isCleanRun = summary.isCleanRun,
             accuracyPercent = accuracy,
             totalQuestions = summary.totalSteps,
             correctCount = correct,
@@ -274,9 +458,9 @@ class PracticeDataRepository(
     }
 
     /**
-     * Persists a finished [RandomTableQuizSummary], logs missed questions, and awards stars/streak.
+     * Persists a finished [RandomTableQuizSummary], logs missed questions.
      */
-    override suspend fun saveRandomTableSummary(profileId: Long, summary: RandomTableQuizSummary): Long {
+    override suspend fun saveTimesTableSummary(profileId: Long, summary: StudyQuizSummary): Long {
         val activeClass = resolveActiveClass(profileId)
         val subjects = syllabusDao.getSubjectsForProfile(profileId)
         val mathsSubjectId = subjects.firstOrNull {
@@ -286,46 +470,42 @@ class PracticeDataRepository(
             profileId = profileId,
             topicId = null,
             subjectId = mathsSubjectId,
-            classLabel = null, // Tables mastery stays universal across all classes
             mode = MODE_RANDOM_TABLES,
-            targetLabel = summary.rangeLabel,
+            targetLabel = summary.chapterTitle,
             redCount = summary.redCount,
             starsEarned = summary.starsEarned,
-            isCleanRun = summary.isCleanRun,
             accuracyPercent = summary.accuracyPercent,
             totalQuestions = summary.totalQuestions,
             correctCount = summary.correctCount,
             mistakes = summary.mistakes.map { mistake ->
                 MistakeRecordEntity(
                     sessionId = 0L,
-                    expectedText = mistake.expectedEquation,
+                    expectedText = summary.answeredItems.first { it.index == mistake.itemIndex }.correctionDisplay,
                     heardText = mistake.heardText,
-                    mistakeType = mistake.type.name,
+                    mistakeType = mistake.mistakeType.name,
                 )
             },
         )
     }
 
     /**
-     * Persists a finished [PoemSessionSummary], logs missed/wrong lines, and awards stars/streak.
+     * Persists a finished [PoemSessionSummary], logs missed/wrong lines.
      */
     override suspend fun savePoemSummary(profileId: Long, summary: PoemSessionSummary, topicId: Long?): Long {
-        val topic = topicId?.let { syllabusDao.getTopicById(it) }
+        val topic = topicId?.let { syllabusDao.getChapter(it) }
         val subject = topic?.let { syllabusDao.getSubjectById(it.subjectId) }
-        val accuracy = if (summary.totalLines == 0) 0 else (summary.linesCompletedCount * 100) / summary.totalLines
+        val accuracy = if (summary.totalLines == 0) 0 else (summary.correctCount * 100) / summary.totalLines
         return recordSession(
             profileId = profileId,
             topicId = topicId,
             subjectId = subject?.id,
-            classLabel = subject?.classLabel ?: resolveActiveClass(profileId),
             mode = MODE_POEMS,
             targetLabel = summary.poemTitle.ifBlank { "Untitled Poem" },
             redCount = summary.redCount,
             starsEarned = summary.starsEarned,
-            isCleanRun = summary.isCleanRun,
             accuracyPercent = accuracy,
             totalQuestions = summary.totalLines,
-            correctCount = summary.linesCompletedCount,
+            correctCount = summary.correctCount,
             mistakes = summary.mistakes.map { mistake ->
                 MistakeRecordEntity(
                     sessionId = 0L,
@@ -340,28 +520,29 @@ class PracticeDataRepository(
     /**
      * Persists a finished [StudyQuizSummary] (Q&A, Blanks, Word Meanings) with subject & accuracy metrics.
      */
-    override suspend fun saveStudySummary(profileId: Long, summary: StudyQuizSummary, topicId: Long?): Long {
-        val topic = topicId?.let { syllabusDao.getTopicById(it) }
-        val subject = topic?.let { syllabusDao.getSubjectById(it.subjectId) }
+    override suspend fun saveStudySummary(profileId: Long, summary: StudyQuizSummary, topicId: Long?, subjectId: Long?): Long {
+        val topic = topicId?.let { syllabusDao.getChapter(it) }
+        val subject = (topic?.subjectId ?: subjectId)?.let { syllabusDao.getSubjectById(it) }
+        // A question deleted in the meantime must not stop the rest from being saved.
+        val existingIds = studyQuestionDao.findExisting(summary.answeredItems.map { it.id }).toSet()
         return recordSession(
             profileId = profileId,
             topicId = topicId,
             subjectId = subject?.id,
-            classLabel = subject?.classLabel ?: resolveActiveClass(profileId),
             mode = MODE_STUDY_QA,
             targetLabel = "${summary.subjectName}: ${summary.chapterTitle}".trim(),
             redCount = summary.redCount,
             starsEarned = summary.starsEarned,
-            isCleanRun = summary.isCleanRun,
             accuracyPercent = summary.accuracyPercent,
             totalQuestions = summary.totalQuestions,
             correctCount = summary.correctCount,
-            mistakes = summary.mistakes.map { mistake ->
-                MistakeRecordEntity(
+            attempts = summary.answeredItems.filter { it.id in existingIds }.map { item ->
+                ItemAttemptEntity(
                     sessionId = 0L,
-                    expectedText = "${mistake.promptText} → ${mistake.expectedAnswer}",
-                    heardText = mistake.heardText,
-                    mistakeType = mistake.mistakeType.name,
+                    questionId = item.id,
+                    isCorrect = item.status == QuizQuestionStatus.CORRECT,
+                    matchPercent = item.lastAccuracyPercent,
+                    heardText = item.heardText,
                 )
             },
         )
@@ -371,16 +552,15 @@ class PracticeDataRepository(
         profileId: Long,
         topicId: Long?,
         subjectId: Long?,
-        classLabel: String?,
         mode: String,
         targetLabel: String,
         redCount: Int,
         starsEarned: Int,
-        isCleanRun: Boolean,
         accuracyPercent: Int,
         totalQuestions: Int,
         correctCount: Int,
-        mistakes: List<MistakeRecordEntity>,
+        mistakes: List<MistakeRecordEntity> = emptyList(),
+        attempts: List<ItemAttemptEntity> = emptyList(),
     ): Long {
         val session = PracticeSessionEntity(
             profileId = profileId,
@@ -389,19 +569,13 @@ class PracticeDataRepository(
             targetLabel = targetLabel,
             redCount = redCount,
             starsEarned = starsEarned,
-            isCleanRun = isCleanRun,
             completedAtEpochMs = clockMs(),
             subjectId = subjectId,
             accuracyPercent = accuracyPercent,
             totalQuestions = totalQuestions,
             correctCount = correctCount,
-            classLabel = classLabel,
         )
-        return sessionDao.recordSessionAndRewards(
-            session = session,
-            mistakes = mistakes,
-            profileDao = profileDao,
-        )
+        return sessionDao.record(session, mistakes, attempts)
     }
 
     override fun observePoems(profileId: Long): Flow<List<PoemItemEntity>> =
@@ -410,32 +584,21 @@ class PracticeDataRepository(
     override fun observeSubjects(profileId: Long): Flow<List<SubjectEntity>> =
         syllabusDao.observeSubjects(profileId)
 
-    override fun observeTopics(subjectId: Long): Flow<List<TopicEntity>> =
-        syllabusDao.observeTopics(subjectId)
-
     override suspend fun getPoemById(poemId: Long): PoemItemEntity? =
         poemDao.getPoemById(poemId)
 
-    override suspend fun ensureDefaultPoemTopics(profileId: Long): List<TopicEntity> =
+    override suspend fun ensureDefaultPoemTopics(profileId: Long): List<Chapter> =
         seedMutex.withLock {
             val englishTopic = ensureTopicUnlocked(profileId, SUBJECT_ENGLISH, DEFAULT_ENGLISH_TOPIC)
             val hindiTopic = ensureTopicUnlocked(profileId, SUBJECT_HINDI, DEFAULT_HINDI_TOPIC)
             listOf(englishTopic, hindiTopic)
         }
 
-    override suspend fun ensureTopic(profileId: Long, subjectName: String, topicTitle: String): TopicEntity =
-        seedMutex.withLock {
-            ensureTopicUnlocked(profileId, subjectName, topicTitle)
-        }
+    override suspend fun getChaptersOfKid(profileId: Long): List<Chapter> =
+        syllabusDao.getChaptersOfKid(profileId)
 
-    override suspend fun getTopicsForProfile(profileId: Long): List<TopicEntity> =
-        syllabusDao.getTopicsForProfile(profileId)
-
-    override suspend fun getTopicById(topicId: Long): TopicEntity? =
-        syllabusDao.getTopicById(topicId)
-
-    override fun observeStudyQuestions(profileId: Long): Flow<List<StudyQuestionEntity>> =
-        studyQuestionDao.observeQuestions(profileId)
+    override suspend fun getChapter(topicId: Long): Chapter? =
+        syllabusDao.getChapter(topicId)
 
     override suspend fun getSubjectsForProfile(profileId: Long): List<SubjectEntity> =
         syllabusDao.getSubjectsForProfile(profileId)
@@ -482,18 +645,40 @@ class PracticeDataRepository(
         )
     }
 
-    override suspend fun updateSubjectLanguage(subjectId: Long, languageTag: String) {
-        syllabusDao.updateSubjectLanguage(subjectId, normalizeLangTag(languageTag))
+    override suspend fun ensureChapter(subjectId: Long, chapterTitle: String, bookId: Long?): Chapter =
+        seedMutex.withLock { ensureChapterUnlocked(subjectId, chapterTitle.trim().ifEmpty { "Chapter 1" }, bookId) }
+
+    private suspend fun ensureChapterUnlocked(subjectId: Long, title: String, bookId: Long? = null): Chapter = database.withTransaction {
+        val book = bookId ?: syllabusDao.getBooksOf(subjectId).firstOrNull()?.id ?: syllabusDao.insertBook(BookEntity(subjectId = subjectId))
+        syllabusDao.findChapterByTitle(book, title)
+            ?: syllabusDao.getChapter(syllabusDao.insertTopic(TopicEntity(bookId = book, title = title)))!!
     }
 
-    override suspend fun ensureChapter(subjectId: Long, chapterTitle: String): TopicEntity =
-        seedMutex.withLock {
-            val cleanTitle = chapterTitle.trim().ifEmpty { "Chapter 1" }
-            val existing = syllabusDao.findTopicByTitle(subjectId, cleanTitle)
-            if (existing != null) return@withLock existing
-            val id = syllabusDao.insertTopic(TopicEntity(subjectId = subjectId, title = cleanTitle))
-            TopicEntity(id = id, subjectId = subjectId, title = cleanTitle)
-        }
+    /** The books of one subject. None, or a single one without a title: the subject is not divided into books. */
+    fun observeBooksOf(subjectId: Long): Flow<List<BookEntity>> = syllabusDao.observeBooksOf(subjectId)
+
+    /**
+     * Adds a book to a subject and returns it. The chapters saved until now stay together in the book called [firstTitle].
+     * Without [firstTitle] there are none, and their empty book becomes the new one.
+     */
+    suspend fun addBook(subjectId: Long, title: String, firstTitle: String?): Long = database.withTransaction {
+        val unnamed = syllabusDao.getBooksOf(subjectId).firstOrNull { it.title.isEmpty() }
+        if (unnamed != null) syllabusDao.renameBook(unnamed.id, (firstTitle ?: title).trim())
+        if (unnamed != null && firstTitle == null) unnamed.id else syllabusDao.insertBook(BookEntity(subjectId = subjectId, title = title.trim()))
+    }
+
+    override suspend fun getBooksOf(subjectId: Long): List<BookEntity> = syllabusDao.getBooksOf(subjectId)
+
+    suspend fun renameBook(bookId: Long, title: String) = syllabusDao.renameBook(bookId, title.trim())
+
+    /** Deletes a book with its chapters. What was practised in it stays in the reports of the subject. */
+    suspend fun deleteBook(bookId: Long) = database.withTransaction {
+        poemDao.deletePoemsOfBook(bookId) // the database itself would keep them, on no page
+        syllabusDao.deleteBook(bookId)
+    }
+
+    override suspend fun getWeakestQuestionsFirst(topicId: Long, questionType: StudyQuestionType?): List<StudyQuestionEntity> =
+        studyQuestionDao.getWeakestFirst(topicId, questionType?.name)
 
     override suspend fun getStudyQuestionsForTopic(
         topicId: Long,
@@ -505,27 +690,17 @@ class PracticeDataRepository(
     }
 
     override suspend fun saveStudyQuestions(
-        profileId: Long,
         topicId: Long,
         drafts: List<StudyQuestionDraft>,
         defaultLanguageTag: String,
         sourceType: String,
-        replaceExistingForType: StudyQuestionType?,
     ): Int {
-        val cleanDrafts = drafts.mapNotNull { draft ->
-            val prompt = draft.promptText.trim()
-            val answer = draft.answerText.trim()
-            if (prompt.isEmpty() || answer.isEmpty()) null else draft.copy(promptText = prompt, answerText = answer)
-        }
-        if (replaceExistingForType != null) {
-            studyQuestionDao.deleteByTopicAndType(topicId, replaceExistingForType.name)
-        }
+        val cleanDrafts = drafts.mapNotNull { it.completed() }
         if (cleanDrafts.isEmpty()) return 0
         val now = clockMs()
         val safeDefault = normalizeLangTag(defaultLanguageTag)
         val entities = cleanDrafts.map { draft ->
             StudyQuestionEntity(
-                profileId = profileId,
                 topicId = topicId,
                 questionType = draft.type.name,
                 promptText = draft.promptText,
@@ -553,8 +728,14 @@ class PracticeDataRepository(
         studyQuestionDao.deleteQuestionById(questionId)
     }
 
+    override suspend fun getMixedQuestions(subjectId: Long, bookId: Long?, limit: Int): List<StudyQuestionEntity> =
+        studyQuestionDao.getMixedQuestions(subjectId, bookId, StudyQuestionType.DICTATION.name, limit)
+
     override suspend fun deleteChapter(topicId: Long) {
-        syllabusDao.deleteTopicById(topicId)
+        database.withTransaction {
+            poemDao.deletePoemsByTopic(topicId) // the database itself would keep them, on no page
+            syllabusDao.deleteTopicById(topicId)
+        }
     }
 
     override suspend fun savePoem(
@@ -602,7 +783,7 @@ class PracticeDataRepository(
         poemDao.deletePoemById(poemId)
     }
 
-    private suspend fun ensureTopicUnlocked(profileId: Long, subjectName: String, topicTitle: String): TopicEntity {
+    private suspend fun ensureTopicUnlocked(profileId: Long, subjectName: String, topicTitle: String): Chapter {
         val cleanSubject = subjectName.trim().ifEmpty { SUBJECT_ENGLISH }
         val cleanTopic = topicTitle.trim().ifEmpty { DEFAULT_ENGLISH_TOPIC }
         val activeClass = resolveActiveClass(profileId)
@@ -626,10 +807,7 @@ class PracticeDataRepository(
                     classLabel = activeClass,
                 )
             }
-        val existingTopic = syllabusDao.findTopicByTitle(subject.id, cleanTopic)
-        if (existingTopic != null) return existingTopic
-        val topicId = syllabusDao.insertTopic(TopicEntity(subjectId = subject.id, title = cleanTopic))
-        return TopicEntity(id = topicId, subjectId = subject.id, title = cleanTopic)
+        return ensureChapterUnlocked(subject.id, cleanTopic)
     }
 
     private suspend fun seedBaseSubjectsForClassUnlocked(profileId: Long, classLabel: String) {
@@ -656,9 +834,6 @@ class PracticeDataRepository(
     private suspend fun resolveActiveClass(profileId: Long): String =
         ClassCatalog.normalizeClassLabel(profileDao.getProfileById(profileId)?.activeClass)
 
-    suspend fun getMistakesForSession(sessionId: Long): List<MistakeRecordEntity> =
-        sessionDao.getMistakesForSession(sessionId)
-
     private fun normalizeLangTag(raw: String): String =
         if (raw.trim().equals(PoemTextNormalizer.LANG_HINDI, ignoreCase = true)) {
             PoemTextNormalizer.LANG_HINDI
@@ -671,7 +846,22 @@ class PracticeDataRepository(
         const val MODE_RANDOM_TABLES = "RANDOM_TABLES"
         const val MODE_POEMS = "POEMS"
         const val MODE_STUDY_QA = "STUDY_QA"
+
+        /** The [PracticeSessionEntity.mode] of a KG round. Its label is the language. */
+        private fun littleMode(kind: LittleKind) = "LITTLE_${kind.name}"
+        private val TABLE_MODES = listOf(MODE_TABLES, MODE_RANDOM_TABLES)
+
+        /** One slip is no reason to say that a child needs help. */
+        private const val WRONG_TO_NEED_HELP = 2
+
+        /** As many bars as fit on a small phone. */
+        private const val TRIES_SHOWN = 7
+        private const val MISSED_PARTS_SHOWN = 2
         private const val TABLE_LABEL_PREFIX = "Table of "
+
+        /** The names under which practice of one single table is saved, in order and in any order. */
+        private val tableByLabel: Map<String, Int> = (TableSessionEngine.MIN_TABLE..TableSessionEngine.MAX_TABLE)
+            .flatMap { listOf("$TABLE_LABEL_PREFIX$it" to it, TimesTableQuestions.label(it..it) to it) }.toMap()
         private const val MASTERED_TABLE_PERCENT = 90
         const val SUBJECT_MATHS = "Maths"
         const val SUBJECT_ENGLISH = "English"

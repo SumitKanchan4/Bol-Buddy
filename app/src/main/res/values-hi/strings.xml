@@ -1,0 +1,639 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Simple spoken Hindi, for a child to hear as well as read. StringsTest checks that no text is missing here. -->
+<resources>
+    <string name="speech_language">hi</string>
+
+    <!-- Bottom bar -->
+    <string name="tab_home">होम</string>
+    <string name="tab_books">किताबें</string>
+    <string name="tab_plan">टाइम-टेबल</string>
+    <string name="tab_reports">रिपोर्ट</string>
+
+    <!-- Reading a page aloud -->
+    <string name="read_aloud">यह पन्ना पढ़कर सुनाओ</string>
+    <string name="read_aloud_stop">पढ़ना बंद करो</string>
+    <string name="read_aloud_no_voice">इस फ़ोन पर अभी हिंदी आवाज़ नहीं है। किसी बड़े से कहो कि फ़ोन की सेटिंग खोलें, Text-to-speech खोजें और हिंदी आवाज़ डाउनलोड करें।</string>
+
+    <!-- Children -->
+    <string name="kid_and_class">%1$s, %2$s</string>
+    <string name="kid_default_name">विद्यार्थी</string>
+    <string name="kid_switch">बच्चा बदलो</string>
+    <string name="kid_add">बच्चा जोड़ो</string>
+    <string name="kid_parents">माता-पिता के लिए</string>
+    <string name="kid_name">बच्चे का नाम</string>
+    <string name="kid_save">सेव करो</string>
+    <string name="kid_incomplete">पहले नाम लिखो और कक्षा पर टैप करो।</string>
+    <string name="kid_old_books">%1$s की किताबें रखी रहेंगी। वे किताबें वाले पन्ने पर, कक्षा की सूची में मिलेंगी।</string>
+    <string name="kid_remove">%1$s को हटाएँ</string>
+    <string name="kid_remove_text">%1$s की सारी किताबें, जवाब और टाइम-टेबल इस फ़ोन से हट जाएँगे। वे वापस नहीं आ सकते।</string>
+    <string name="kids_title">कौन पढ़ रहा है?</string>
+    <string name="kids_read">अपनी किताब पर टैप करो। ये %1$s की किताबें हैं।</string>
+    <string name="class_kg">केजी</string>
+    <string name="class_number">कक्षा %1$d</string>
+
+    <!-- Home -->
+    <string-array name="home_titles">
+        <item>आज के लिए एक पाठ जोड़ो</item>
+        <item>आज एक किताब खोलनी है</item>
+        <item>आज दो किताबें खोलनी हैं</item>
+        <item>आज तीन किताबें खोलनी हैं</item>
+    </string-array>
+    <plurals name="home_titles_more">
+        <item quantity="one">आज %1$d किताब खोलनी है</item>
+        <item quantity="other">आज %1$d किताबें खोलनी हैं</item>
+    </plurals>
+    <string name="home_all_done">आज का सब काम पूरा!</string>
+    <string name="home_read_done">%1$s, आज का सब काम पूरा हो गया। शाबाश!</string>
+    <string name="home_mithu_ready">मिट्ठू सुनने के लिए तैयार है।</string>
+    <string name="home_read_books">%1$s, आज पढ़ना है %2$s। किताब खोलने के लिए उस पर टैप करो, फिर शुरू करो दबाओ।</string>
+    <string name="home_read_empty">%1$s, आज के लिए कोई किताब नहीं है। किताबें वाले पन्ने पर जाओ और एक पाठ जोड़ो।</string>
+    <string name="home_read_books_plain">%1$s, आज है %2$s।</string>
+    <string name="senior_today">आज</string>
+    <string name="senior_timetable">पूरा टाइमटेबल</string>
+    <string name="senior_nothing">आज के लिए कुछ तय नहीं है। कोई पाठ प्लान में डालो, या किताबें खोलो।</string>
+    <string name="senior_weakest">सबसे कमज़ोर पहले</string>
+    <string name="senior_no_exam">अगली परीक्षा कब है?</string>
+    <string name="senior_no_exam_text">यहाँ दबाओ, महीना खोलो और वह दिन दबाओ।</string>
+    <string name="senior_exam_today">%1$s आज है</string>
+    <plurals name="senior_exam_days">
+        <item quantity="one">दिन बाद %1$s</item>
+        <item quantity="other">दिन बाद %1$s</item>
+    </plurals>
+    <string name="senior_exam_no_chapters">इसके पाठ किताबों में जोड़ो। फिर यहाँ दिखेगा कि कितना याद है।</string>
+    <plurals name="senior_exam_learnt">
+        <item quantity="one">%2$d में से %1$d पाठ याद है।</item>
+        <item quantity="other">%2$d में से %1$d पाठ याद हैं।</item>
+    </plurals>
+    <plurals name="senior_exam_per_day">
+        <item quantity="one">रोज़ %1$d करो तो पूरा हो जाएगा।</item>
+        <item quantity="other">रोज़ %1$d करो तो पूरा हो जाएगा।</item>
+    </plurals>
+    <plurals name="senior_read_exam">
+        <item quantity="one">%1$s की परीक्षा %2$d दिन बाद है।</item>
+        <item quantity="other">%1$s की परीक्षा %2$d दिन बाद है।</item>
+    </plurals>
+    <string name="senior_read_exam_today">%1$s की परीक्षा आज है।</string>
+    <string name="senior_read_weakest">तुम्हारा सबसे कमज़ोर पाठ है %1$s।</string>
+
+    <!-- KG -->
+    <string name="little_hello">नमस्ते %1$s! आज क्या बोलें?</string>
+    <string name="little_read">नमस्ते %1$s! शब्दों के लिए आम दबाओ। कविता के लिए चाँद दबाओ। या अक्षर दबाओ, या गिनती।</string>
+    <string name="little_words">शब्द</string>
+    <string name="little_poems">कविता</string>
+    <string name="little_letters">अक्षर</string>
+    <string name="little_numbers">गिनती</string>
+    <string name="little_stars_today">आज %2$d में से %1$d तारे</string>
+    <string name="little_grown_ups">बड़ों के लिए:</string>
+    <string name="little_home">होम पर जाओ</string>
+    <string name="little_hear">फिर से सुनो</string>
+    <string name="little_next">अगला चित्र</string>
+    <string name="little_say">बोलो!</string>
+    <string name="little_mithu_speaks">सुनो!</string>
+    <string name="little_well_done">शाबाश!</string>
+    <string name="little_round_done">वाह, हो गया!</string>
+    <string name="little_more">और चित्र</string>
+    <string name="little_change_language">भाषा बदलो: %1$s</string>
+    <string name="little_picture">चित्र: %1$s</string>
+    <string name="little_no_poems">अभी कोई कविता नहीं है। किसी बड़े से कहो कि किताबों में जोड़ दें।</string>
+    <string name="little_which_poem">कौन सी कविता?</string>
+    <string name="home_book_open">यह किताब खोलो</string>
+    <string name="home_book_close">यह किताब बंद करो</string>
+    <string name="home_start">शुरू करो</string>
+    <string name="home_lesson_new">नया</string>
+    <string name="home_last_score">%1$d%%</string>
+    <string name="home_last_score_spoken">पिछली बार %1$d प्रतिशत</string>
+    <string name="home_table_title">%1$d का पहाड़ा</string>
+    <string name="home_table_detail">%1$d एकम से %1$d दहाम तक बोलो</string>
+    <string name="home_table_spoken">%1$d का पहाड़ा</string>
+    <string name="home_poem_detail">याद करके सुनाओ</string>
+    <plurals name="home_questions">
+        <item quantity="one">%1$d सवाल-जवाब</item>
+        <item quantity="other">%1$d सवाल-जवाब</item>
+    </plurals>
+    <plurals name="home_blanks">
+        <item quantity="one">%1$d खाली जगह</item>
+        <item quantity="other">%1$d खाली जगहें</item>
+    </plurals>
+    <plurals name="home_dictation">
+        <item quantity="one">%1$d शब्द लिखना है</item>
+        <item quantity="other">%1$d शब्द लिखने हैं</item>
+    </plurals>
+    <plurals name="home_meanings">
+        <item quantity="one">%1$d शब्द का अर्थ</item>
+        <item quantity="other">%1$d शब्दों के अर्थ</item>
+    </plurals>
+    <plurals name="home_mixed">
+        <item quantity="one">%1$d चीज़ सीखनी है</item>
+        <item quantity="other">%1$d चीज़ें सीखनी हैं</item>
+    </plurals>
+    <string name="home_tables">पहाड़े</string>
+    <string name="home_tables_detail">%1$d से %2$d तक, कभी भी</string>
+    <plurals name="home_fix_mistakes">
+        <item quantity="one">%1$d गलती सुधारो</item>
+        <item quantity="other">%1$d गलतियाँ सुधारो</item>
+    </plurals>
+
+    <!-- Questions for a grown-up, and downloads -->
+    <string name="check_title">बड़ों के लिए</string>
+    <string name="check_text">%1$s: पहले यह सवाल हल करें।</string>
+    <string name="check_wrong">सही नहीं है। यह नया सवाल है।</string>
+    <string name="cancel">रहने दो</string>
+    <string name="download_start">डाउनलोड करें</string>
+    <string name="download_running">डाउनलोड हो रहा है, %1$d प्रतिशत। ऐप खुला रखें।</string>
+    <string name="download_checking">बस हो ही गया। तैयार हो रहा है।</string>
+    <string name="download_stop">डाउनलोड रोकें</string>
+    <string name="download_failed">डाउनलोड पूरा नहीं हुआ। इंटरनेट और फ़ोन की खाली जगह देखें, फिर दोबारा कोशिश करें।</string>
+
+    <!-- Plan -->
+    <string name="plan_title">पढ़ाई का टाइम-टेबल</string>
+    <string name="plan_week">यह हफ़्ता</string>
+    <string name="plan_today">%1$s, आज</string>
+    <string name="plan_free">कुछ तय नहीं है। खेलने का अच्छा दिन है, या एक पहाड़ा बोलने का।</string>
+    <string name="plan_done">हो गया</string>
+    <string name="plan_block_done">%1$s हो गया</string>
+    <plurals name="plan_day_spoken">
+        <item quantity="one">%2$s, %1$d पाठ तय है</item>
+        <item quantity="other">%2$s, %1$d पाठ तय हैं</item>
+    </plurals>
+    <string name="plan_day_exam_spoken">%1$s, परीक्षा: %2$s</string>
+    <string name="plan_month_before">पिछला महीना</string>
+    <string name="plan_month_next">अगला महीना</string>
+    <string name="plan_exam">%1$s की परीक्षा</string>
+    <string name="plan_exam_line">%1$s, %2$s</string>
+    <string name="plan_exam_today">आज</string>
+    <string name="plan_exam_over">हो चुकी</string>
+    <plurals name="plan_exam_days">
+        <item quantity="one">%1$d दिन बाकी</item>
+        <item quantity="other">%1$d दिन बाकी</item>
+    </plurals>
+    <string name="plan_exams">%1$s की बाकी परीक्षाएँ</string>
+    <string name="plan_exam_add">%1$s को परीक्षा</string>
+    <string name="plan_exam_which">%1$s को किसकी परीक्षा है?</string>
+    <string name="plan_remove">%1$s को टाइम-टेबल से हटाओ</string>
+    <string name="plan_remove_title">%1$s को हटाएँ?</string>
+    <string name="plan_remove_text">यह सिर्फ़ इसी दिन के टाइम-टेबल से हटेगा। जो सीखा है, वह सब सेव रहेगा।</string>
+    <string name="plan_remove_yes">हटाओ</string>
+    <string name="plan_read_lessons">आज %1$s है। टाइम-टेबल में %2$s है।</string>
+    <string name="plan_read_free">आज %1$s है। कुछ तय नहीं है।</string>
+    <string name="plan_read_exam">%1$s अगली परीक्षा %2$s की है, %3$s को।</string>
+    <string name="plan_add">टाइम-टेबल में जोड़ो</string>
+    <string name="plan_add_read">विषय, पाठ और काम चुनो। फिर समय चुनो और दिन दबाओ।</string>
+    <string name="plan_what">क्या करना है</string>
+    <string name="plan_everything">सब कुछ</string>
+    <string name="plan_poem">कविता</string>
+    <string name="plan_subject">विषय</string>
+    <string name="plan_chapter">पाठ</string>
+    <string name="plan_table">पहाड़ा</string>
+    <string name="plan_starts">शुरू</string>
+    <string name="plan_length">कितनी देर</string>
+    <string name="plan_minutes">%1$d मिनट</string>
+    <string name="plan_with_minutes">%1$s, %2$d मिनट</string>
+    <string name="plan_shorter">5 मिनट कम</string>
+    <string name="plan_longer">5 मिनट ज़्यादा</string>
+    <string name="plan_clash">%1$s इसी समय %2$s भी है।</string>
+    <plurals name="practised_times">
+        <item quantity="one">%1$d बार किया, पिछली बार: %2$s</item>
+        <item quantity="other">%1$d बार किया, पिछली बार: %2$s</item>
+    </plurals>
+    <string name="plan_which_days">कौन से दिन?</string>
+    <string name="plan_pick_day">कम से कम एक दिन चुनो।</string>
+    <string name="plan_sum">%1$s, %2$s, %4$d मिनट, हर %3$s।</string>
+    <string name="plan_sum_daily">%1$s, %2$s, %3$d मिनट, हर दिन।</string>
+    <string name="plan_save">टाइम-टेबल में डालो</string>
+    <string name="plan_no_chapters">पहले किसी पाठ में सवाल, शब्द या कविता जोड़ो। फिर यहाँ उसका समय तय कर सकते हो।</string>
+
+    <!-- Books -->
+    <string name="books_title">%1$s की किताबें</string>
+    <string name="books_read">ये %1$s की किताबें हैं। किताब खोलने के लिए उस पर टैप करो। दूसरी कक्षा की किताबें देखने के लिए, ऊपर कक्षा के नाम पर टैप करो।</string>
+    <string name="books_class_menu">कक्षा बदलो, अभी %1$s</string>
+    <string name="books_class_now">इस साल</string>
+    <string name="books_class_old">पुरानी किताबें</string>
+    <string name="books_class_other">दूसरी कक्षा</string>
+    <string name="books_old_note">पुरानी किताबें यहीं रहती हैं, ताकि तुम फिर से पढ़ सको।</string>
+    <string name="books_tables">%1$d से %2$d के पहाड़े</string>
+    <string name="books_tables_detail">हर कक्षा में, हमेशा यहीं</string>
+    <string name="books_add">किताब जोड़ो</string>
+    <string name="books_no_chapters">अभी कोई पाठ नहीं</string>
+    <string name="books_all_done">सारे पाठ पूरे</string>
+    <plurals name="books_chapters">
+        <item quantity="one">%1$d पाठ</item>
+        <item quantity="other">%1$d पाठ</item>
+    </plurals>
+    <plurals name="books_chapters_left">
+        <item quantity="one">%1$d पाठ बाकी</item>
+        <item quantity="other">%1$d पाठ बाकी</item>
+    </plurals>
+
+    <!-- Inside a book -->
+    <string name="page_back">वापस</string>
+    <plurals name="subject_read">
+        <item quantity="one">%2$s में %1$d पाठ है।</item>
+        <item quantity="other">%2$s में %1$d पाठ हैं।</item>
+    </plurals>
+    <string name="subject_read_empty">%1$s में अभी कोई पाठ नहीं है। पाठ जोड़ो दबाओ।</string>
+    <string name="subject_read_stopped">%1$s पीले पाठ पर तुम रुके थे।</string>
+    <string name="subject_mix">सारे पाठ मिलाकर</string>
+    <string name="subject_mix_title">मिले-जुले सवाल</string>
+    <string name="subject_column_number">क्र.</string>
+    <string name="subject_column_chapter">पाठ</string>
+    <string name="subject_column_learnt">सीखा</string>
+    <string name="subject_learnt_spoken">%1$d प्रतिशत सीखा</string>
+    <string name="subject_nothing_added">अभी कुछ नहीं जोड़ा</string>
+    <string name="subject_stopped_here">तुम यहाँ रुके थे</string>
+    <string name="subject_add_chapter">पाठ जोड़ो</string>
+    <string name="subject_menu">यह विषय बदलें</string>
+    <string name="subject_add_book">एक और किताब जोड़ें</string>
+    <plurals name="subject_books">
+        <item quantity="one">%1$s, %2$d किताब</item>
+        <item quantity="other">%1$s, %2$d किताबें</item>
+    </plurals>
+    <string name="name_in_book">%1$s: %2$s</string>
+    <string name="add_book_title">%1$s की एक और किताब</string>
+    <string name="add_book_first">अभी वाली किताब का नाम</string>
+    <string name="add_book_name">नई किताब का नाम</string>
+    <string name="book_rename">नाम बदलें</string>
+    <string name="book_name">किताब का नाम</string>
+    <string name="delete_book_text">इसके सारे पाठ और उनमें सीखा हुआ सब हमेशा के लिए हट जाएगा।</string>
+    <string name="chapter_subtitle">%1$s, पाठ %2$d</string>
+    <string name="chapter_read">क्या करना है? तुम चुन सकते हो %1$s।</string>
+    <string name="chapter_empty">यहाँ अभी कुछ नहीं है। किताब से सवाल, शब्द या कविता जोड़ो।</string>
+    <string name="chapter_questions">सवाल-जवाब</string>
+    <string name="chapter_blanks">खाली जगह भरो</string>
+    <string name="chapter_meanings">शब्दों के अर्थ</string>
+    <string name="chapter_dictation">श्रुतलेख</string>
+    <string name="chapter_poem">कविता</string>
+    <plurals name="chapter_to_say">
+        <item quantity="one">%1$d बोलना है</item>
+        <item quantity="other">%1$d बोलने हैं</item>
+    </plurals>
+    <plurals name="chapter_words">
+        <item quantity="one">%1$d शब्द</item>
+        <item quantity="other">%1$d शब्द</item>
+    </plurals>
+    <plurals name="chapter_poem_lines">
+        <item quantity="one">कविता, %1$d लाइन याद करनी है</item>
+        <item quantity="other">कविता, %1$d लाइनें याद करनी हैं</item>
+    </plurals>
+    <string name="chapter_match">%1$d%% मेल</string>
+    <string name="chapter_right">%1$d सही</string>
+    <string name="chapter_add">और जोड़ो</string>
+    <string name="chapter_plan">समय तय करो</string>
+    <string name="chapter_add_first">इस पाठ में जोड़ो</string>
+    <string name="chapter_menu">यह पाठ बदलो</string>
+    <string name="chapter_edit_questions">सवाल बदलो</string>
+    <string name="chapter_edit_poem">“%1$s” बदलो</string>
+    <string name="chapter_delete_poem">“%1$s” हटाओ</string>
+    <string name="chapter_delete">यह पाठ हटाओ</string>
+    <string name="delete_title">“%1$s” हटाना है?</string>
+    <string name="delete_chapter_text">इसके सवाल, कविताएँ और इनमें जो सीखा, सब हमेशा के लिए हट जाएगा।</string>
+    <string name="delete_poem_text">यह कविता हमेशा के लिए हट जाएगी।</string>
+    <string name="delete_yes">हटाओ</string>
+    <string name="delete_no">रहने दो</string>
+
+    <!-- Tables -->
+    <string name="tables_subtitle">हर कक्षा के लिए</string>
+    <string name="tables_read">एक पहाड़ा चुनो। सुनहरे वाले तुम्हें आते हैं।</string>
+    <string name="tables_known">याद है</string>
+    <string name="tables_learning">अभी सीखना है</string>
+    <string name="tables_tile_known">%1$d का पहाड़ा, याद है</string>
+    <string name="tables_say">%1$d का पहाड़ा सुनाओ</string>
+    <string name="tables_in_order">क्रम से, %1$d × 1 से %1$d × %2$d</string>
+    <string name="tables_any_order">आगे-पीछे से</string>
+    <string name="tables_mix">%1$d से %2$d मिलाकर</string>
+
+    <!-- Practice -->
+    <string name="practice_stop">रुको</string>
+    <string name="practice_repeat">मिट्ठू, फिर से बोलो</string>
+    <string name="practice_question_of">सवाल %1$d, कुल %2$d</string>
+    <string name="practice_blank_of">खाली जगह भरो, %1$d, कुल %2$d</string>
+    <string name="practice_meaning_of">शब्दों के अर्थ, %1$d, कुल %2$d</string>
+    <string name="practice_tip_listen">पहले सुनो</string>
+    <string name="practice_tip_listening">मैं सुन रहा हूँ</string>
+    <string name="practice_tip_keep_going">बोलते रहो। हो जाए तो दबाओ</string>
+    <string name="practice_tip_louder">एक बार और, थोड़ा ज़ोर से</string>
+    <string name="practice_tip_not_heard">सुनाई नहीं दिया। दबाओ और बोलो</string>
+    <string name="practice_tip_mic_problem">माइक रुक गया। फिर से दबाओ</string>
+    <string name="practice_tip_answer">दबाओ और जवाब बोलो</string>
+    <string name="practice_tip_word">दबाओ और छूटा शब्द बोलो</string>
+    <string name="practice_tip_meaning">दबाओ और अर्थ बोलो</string>
+    <string name="practice_mic_start">जवाब बोलो</string>
+    <string name="practice_mic_done">मैंने बोल दिया</string>
+    <string name="practice_show_answer">जवाब दिखाओ</string>
+    <string name="practice_hide_answer">जवाब छिपाओ</string>
+    <string name="practice_hidden_answer">जवाब छिपा है</string>
+    <string name="practice_skip">छोड़ो</string>
+    <string name="practice_match">मेल</string>
+    <string name="practice_every_word">हर शब्द सही!</string>
+    <string name="practice_close">बस थोड़ा सा रह गया!</string>
+    <string name="practice_half">आधा हो गया</string>
+    <string name="practice_learn_it">चलो, इसे सीखते हैं</string>
+    <string name="practice_here_is">जवाब यह है</string>
+    <string name="practice_left_out">यह छूट गया: %1$s।</string>
+    <string name="practice_right">शाबाश!</string>
+    <string name="practice_wrong">एक बार और</string>
+    <string name="practice_heard">मैंने सुना “%1$s”</string>
+    <string name="practice_say_again">फिर बोलो</string>
+    <string name="practice_next">अगला सवाल</string>
+    <string name="practice_next_word">अगला शब्द</string>
+    <string name="practice_see_result">नतीजा देखो</string>
+    <string name="practice_any_order_of">किसी भी क्रम में, %1$d, कुल %2$d</string>
+    <string name="practice_tip_number">दबाओ और संख्या बोलो</string>
+    <string name="table_title_of">%1$d का पहाड़ा, %3$d में से %2$d</string>
+    <string name="table_tip_start">दबाओ और अंग्रेज़ी में बोलो: %1$d ones are %1$d</string>
+    <string name="practice_tip_wait">एक पल रुको</string>
+    <string name="table_tip_listening">बोलते रहो, मैं सुन रहा हूँ</string>
+    <string name="table_heard">सुना %1$s</string>
+    <string name="table_missed">छूट गया</string>
+    <string name="table_remember">याद रखो, %1$s</string>
+    <string name="practice_finish">पूरा हुआ</string>
+    <string name="poem_by_heart_title">कविता याद से</string>
+    <string name="poem_task">%1$s कविता शुरू से सुनाओ।</string>
+    <string name="poem_tip_start">दबाओ और कविता सुनाओ</string>
+    <string name="poem_show_lines">मुझे पंक्तियाँ दिखाओ</string>
+    <string name="poem_hide_lines">पंक्तियाँ छिपाओ</string>
+    <string name="poem_hidden_line">पंक्ति %1$d छिपी है</string>
+    <plurals name="poem_by_heart">
+        <item quantity="one">तुम्हें यह पूरी याद है!</item>
+        <item quantity="other">सभी %1$d पंक्तियाँ याद हैं!</item>
+    </plurals>
+    <plurals name="poem_all_right">
+        <item quantity="one">पंक्ति सही है!</item>
+        <item quantity="other">सभी %1$d पंक्तियाँ सही!</item>
+    </plurals>
+    <string name="poem_never_looked">तुमने एक बार भी नहीं देखा।</string>
+    <string name="poem_try_hidden">अगली बार बिना देखे कोशिश करो।</string>
+    <string name="poem_read_marked">क्रॉस वाली पंक्तियाँ पढ़ो, फिर कविता दोबारा सुनाओ।</string>
+    <string name="poem_missing_title">यह कविता अब यहाँ नहीं है</string>
+    <string name="poem_missing_text">वापस जाओ और अभ्यास के लिए कुछ और चुनो।</string>
+    <string name="dictation_word_of">श्रुतलेख, शब्द %1$d, कुल %2$d</string>
+    <string name="dictation_listen">मैं अब शब्द बोल रहा हूँ। सुनो!</string>
+    <string name="dictation_task">सुनो, फिर शब्द लिखो</string>
+    <string name="dictation_hear">शब्द सुनो</string>
+    <string name="dictation_letters_here">तुम्हारे अक्षर यहाँ आएँगे</string>
+    <string name="dictation_letters_first">पहले अक्षर बोलो या दबाओ</string>
+    <string name="dictation_tip_say">दबाओ और एक-एक अक्षर बोलो</string>
+    <string name="dictation_not_heard">मैंने कोई अक्षर नहीं सुना। दबाओ और एक-एक करके बोलो</string>
+    <string name="dictation_tap_instead">बोलने की जगह अक्षर दबाओ</string>
+    <string name="dictation_say_instead">दबाने की जगह अक्षर बोलो</string>
+    <string name="dictation_fix">अक्षर गलत है? दबाकर ठीक करो</string>
+    <string name="dictation_rub_out">मिटाओ</string>
+    <string name="dictation_check">जाँचो</string>
+    <string name="dictation_spell_again">फिर से लिखो</string>
+    <string name="dictation_it_is">सही शब्द है “%1$s”</string>
+    <string name="dictation_every_letter">हर अक्षर सही है।</string>
+    <string name="dictation_swapped">तुमने “%1$s” लिखा। यहाँ “%2$s” होना चाहिए।</string>
+    <string name="dictation_look">इसे एक बार देखो, फिर से लिखो।</string>
+    <string name="dictation_you_wrote">तुमने लिखा: %1$s</string>
+    <string name="practice_empty_title">अभी कुछ नहीं है</string>
+    <string name="practice_empty_text">वापस जाओ और इस पाठ में सवाल जोड़ो।</string>
+    <string name="mic_needed_title">मिट्ठू को माइक चाहिए</string>
+    <string name="mic_needed_text">मिट्ठू तुम्हारे जवाब इसी फ़ोन पर सुनता है। तुम्हारी आवाज़ न रखी जाती है, न किसी को भेजी जाती है। दबाने पर कुछ न हो, तो कोई बड़ा फ़ोन की सेटिंग में माइक चालू कर सकता है।</string>
+    <string name="mic_needed_allow">मिट्ठू को सुनने दो</string>
+    <string name="hindi_needed_title">मिट्ठू को हिंदी सुनना सीखना है</string>
+    <string name="hindi_needed_text">हिंदी एक ही बार डाउनलोड होती है, करीब 173 MB। हो सके तो वाई-फ़ाई से करो।</string>
+
+    <!-- Result -->
+    <string name="result_title">%2$d में से %1$d सही</string>
+    <string name="result_all_right">सारे जवाब सही!</string>
+    <plurals name="result_try_again">
+        <item quantity="one">%1$d जवाब एक बार और बोलो।</item>
+        <item quantity="other">%1$d जवाब एक बार और बोलो।</item>
+    </plurals>
+    <string name="result_stars">3 में से %1$d तारे</string>
+    <string name="result_read">मेरा नतीजा पढ़कर सुनाओ</string>
+    <string name="result_again">इन्हें फिर बोलो</string>
+    <string name="result_well">अच्छा किया</string>
+    <string name="result_answer">जवाब: %1$s</string>
+    <string name="result_missed">छूटा: %1$s</string>
+    <string name="result_every_word">हर शब्द सही</string>
+    <string name="result_done">हो गया</string>
+    <plurals name="result_practise">
+        <item quantity="one">यह %1$d फिर करो</item>
+        <item quantity="other">ये %1$d फिर करो</item>
+    </plurals>
+
+    <!-- Reports -->
+    <string name="report_title">%1$s की रिपोर्ट</string>
+    <string name="report_today">आज</string>
+    <string name="report_days">%1$d दिन</string>
+    <string name="report_all">सब</string>
+    <string name="report_last_days">पिछले %1$d दिन</string>
+    <string name="report_from_beginning">शुरू से अब तक</string>
+    <string name="report_up">%1$d बढ़ा</string>
+    <string name="report_down">%1$d घटा</string>
+    <string name="report_same">कोई बदलाव नहीं</string>
+    <string name="report_than_yesterday">कल के मुकाबले</string>
+    <string name="report_than_last_time">पिछली बार के मुकाबले</string>
+    <string name="report_than_days_before">उससे पहले के %1$d दिनों के मुकाबले</string>
+    <string name="report_than_first_month">पहले महीने के मुकाबले</string>
+    <string name="report_than_first_day">पहले दिन के मुकाबले</string>
+    <string name="report_first">यह पहला नतीजा है। अगली बार बदलाव दिखेगा।</string>
+    <string name="report_empty">इस समय में कुछ नहीं पढ़ा। एक पाठ के बाद नतीजा यहाँ दिखेगा।</string>
+    <plurals name="report_lessons">
+        <item quantity="one">%1$d पाठ</item>
+        <item quantity="other">%1$d पाठ</item>
+    </plurals>
+    <plurals name="report_on_days">
+        <item quantity="one">%1$d दिन</item>
+        <item quantity="other">%1$d दिनों</item>
+    </plurals>
+    <string name="report_did">%2$s में %1$s</string>
+    <string name="report_week_from">%1$s से एक हफ़्ता</string>
+    <string name="report_bar">%1$s, %2$d प्रतिशत</string>
+    <string name="report_bar_empty">%1$s, कुछ नहीं पढ़ा</string>
+    <string name="report_books">विषय</string>
+    <string name="report_was">पहले यहाँ था</string>
+    <string name="report_needs_help">%1$s में मदद चाहिए</string>
+    <string name="report_help_what">%1$s में अभी सही नहीं: %2$s</string>
+    <string name="report_practise">अभ्यास करो</string>
+    <string name="report_read">%1$s: %2$s के %3$d प्रतिशत जवाब सही हैं।</string>
+    <string name="report_read_up">यह पहले से %1$d ज़्यादा है।</string>
+    <string name="report_read_down">यह पहले से %1$d कम है।</string>
+    <string name="report_read_empty">%1$s: कुछ नहीं पढ़ा।</string>
+    <string name="report_read_sentence">%1$s।</string>
+    <string name="report_chapters">पाठ</string>
+    <string name="report_learnt">अब तक सीखा</string>
+    <string name="report_learnt_well">अच्छी तरह सीखा</string>
+    <plurals name="report_left">
+        <item quantity="one">%1$d चीज़ पर मेहनत बाकी</item>
+        <item quantity="other">%1$d चीज़ों पर मेहनत बाकी</item>
+    </plurals>
+    <plurals name="report_not_opened">
+        <item quantity="one">%1$d दिन से नहीं खोला</item>
+        <item quantity="other">%1$d दिनों से नहीं खोला</item>
+    </plurals>
+    <string name="report_good_at">%1$s को क्या अच्छा आता है</string>
+    <string name="report_in_order">क्रम से</string>
+    <string name="report_all_right">सब सही</string>
+    <string name="report_right_of">%2$d में से %1$d</string>
+    <string name="report_read_book">%1$s। अच्छी तरह सीखा: %3$d में से %2$d।</string>
+    <string name="report_every_try">हर कोशिश, एक-एक चीज़</string>
+    <string name="report_not_tried">अभी कोशिश नहीं की।</string>
+    <string name="report_missed">सबसे ज़्यादा छूटा: %1$s</string>
+    <plurals name="report_missed_part">
+        <item quantity="one">%1$s (%2$d बार)</item>
+        <item quantity="other">%1$s (%2$d बार)</item>
+    </plurals>
+    <string name="report_say_now">अभी बोलो</string>
+    <string name="report_open">खुला है</string>
+    <string name="report_closed">बंद है</string>
+    <string name="report_last_tries">%1$s, पिछली %2$d कोशिशें</string>
+    <string name="report_mark_right">सही</string>
+    <string name="report_mark_wrong">गलत</string>
+    <string name="report_read_try">पहली कोशिश %1$d प्रतिशत थी।</string>
+    <string name="report_read_tries">खुला हुआ जवाब %1$d से %2$d प्रतिशत हुआ।</string>
+    <string name="report_read_marks">हर शब्द के आगे हरा निशान सही कोशिश है, और लाल निशान गलत।</string>
+
+    <!-- For parents, and privacy -->
+    <string name="parents_read">यहाँ आप ऐप की भाषा, बच्चों के नाम और कक्षा, और मिट्ठू के सुनने और बोलने का तरीका बदल सकते हैं।</string>
+    <string name="parents_children">बच्चे</string>
+    <string name="parents_change">बदलें</string>
+    <string name="parents_listening">बिना इंटरनेट के सुनना</string>
+    <string name="listening_english_ready">अंग्रेज़ी तैयार है</string>
+    <string name="listening_hindi_ready">हिंदी तैयार है</string>
+    <string name="parents_privacy">प्राइवेसी और लाइसेंस</string>
+    <string name="parents_privacy_detail">कोई विज्ञापन नहीं। आवाज़ कभी सेव नहीं होती।</string>
+    <string name="switch_read">हर पन्ना पढ़कर सुनाएँ</string>
+    <string name="switch_read_detail">उनके लिए जिन्हें पढ़ना मुश्किल लगता है</string>
+    <string name="switch_lock">पैरेंट लॉक</string>
+    <string name="switch_lock_detail">किताबें बदलने से पहले एक सवाल पूछे। यह पन्ना हमेशा पूछता है।</string>
+    <string name="switch_wait">गलती पर रुकें</string>
+    <string name="switch_wait_detail">सही होने तक उसी लाइन पर रहें</string>
+    <string name="switch_noisy">शोर वाला कमरा</string>
+    <string name="switch_noisy_detail">पंखे और सड़क का शोर कम करे</string>
+    <string name="switch_vibrate">गलती पर फ़ोन काँपे</string>
+    <string name="switch_vibrate_detail">जवाब सही न हो तो हल्का सा कंपन</string>
+    <string name="switch_heard">मिट्ठू ने क्या सुना, दिखाएँ</string>
+    <string name="switch_heard_detail">बच्चे के बोलते समय शब्द दिखते हैं</string>
+    <string name="settings_language">ऐप की भाषा</string>
+    <string name="settings_voice">मिट्ठू की आवाज़</string>
+    <string name="settings_voice_offer">मिट्ठू हिंदी और अंग्रेज़ी में और भी असली आवाज़ में बोल सकता है। यह %1$d MB का मुफ़्त डाउनलोड है, इसलिए वाई-फ़ाई से करें।</string>
+    <string name="settings_voice_ready">असली जैसी आवाज़ इस फ़ोन पर है। यह बिना इंटरनेट के चलती है।</string>
+    <string name="settings_voice_too_slow">यह फ़ोन इस आवाज़ के लिए धीमा है, इसलिए मिट्ठू फ़ोन की अपनी आवाज़ में बोलता है।</string>
+    <string name="settings_backup">Google पर बैकअप</string>
+    <string name="settings_backup_off">बंद है। फ़ोन खो गया या खराब हो गया, तो बच्चों का काम भी चला जाएगा।</string>
+    <string name="settings_backup_on">चालू है। नए फ़ोन के लिए आपके Google खाते में एक कॉपी रहती है। फ़ोन की अपनी सेटिंग में भी बैकअप चालू होना चाहिए।</string>
+    <string name="privacy_promise">BolBuddy में कोई विज्ञापन और कोई एनालिटिक्स नहीं है। आवाज़ की पहचान पूरी तरह आपके फ़ोन पर होती है। इंटरनेट का उपयोग GitHub Releases से जाँचे हुए ऑफ़लाइन वॉइस पैक डाउनलोड करने के लिए होता है। अगर माता-पिता अपने पन्ने पर बैकअप चालू करते हैं, तो फ़ोन बच्चों के नाम, किताबों और अंकों की एक कॉपी माता-पिता के Google खाते में भी रखता है। आवाज़ कभी सेव नहीं होती।</string>
+
+    <!-- Subjects -->
+    <string name="label_name">नाम</string>
+    <string name="label_subject">विषय</string>
+    <string name="label_class">कक्षा</string>
+    <string name="subject_english">अंग्रेज़ी</string>
+    <string name="subject_hindi_spoken">हिंदी</string>
+    <string name="subject_maths">गणित</string>
+    <string name="subject_evs">पर्यावरण</string>
+    <string name="subject_science">विज्ञान</string>
+    <string name="subject_social_science">सामाजिक विज्ञान</string>
+
+    <!-- Adding a lesson -->
+    <string name="add_title">तुम्हारे पास क्या है?</string>
+    <string name="add_text">मिट्ठू को किसी भी तरह दो। वह खुद समझ लेगा कि यह क्या है।</string>
+    <string name="add_camera">फ़ोटो खींचो</string>
+    <string name="add_gallery">गैलरी से चुनो</string>
+    <string name="add_speak">बोलकर बताओ</string>
+    <string name="add_paste">पेस्ट करो या लिखो</string>
+    <string name="add_read_it">इसे पढ़ो</string>
+    <string name="camera_help">फ़ोन को पन्ने के ठीक ऊपर, अच्छी रोशनी में पकड़ो।</string>
+    <string name="camera_not_started">कैमरा शुरू नहीं हुआ। कैमरे वाले दूसरे ऐप बंद करके फिर कोशिश करो।</string>
+    <string name="camera_no_photo">फ़ोटो नहीं खिंची। फिर कोशिश करो।</string>
+    <string name="camera_take">फ़ोटो खींचो</string>
+    <string name="camera_needed_title">मिट्ठू को कैमरा चाहिए</string>
+    <string name="camera_needed_text">कैमरे से सिर्फ़ किताब की फ़ोटो खींची जाती है। फ़ोटो इसी फ़ोन में रहती हैं। दबाने पर कुछ न हो, तो फ़ोन की सेटिंग में कैमरे की इजाज़त दें।</string>
+    <string name="camera_allow">कैमरा चलाओ</string>
+    <string name="camera_settings">सेटिंग खोलो</string>
+    <string name="photo_looking">मिट्ठू देख रहा है…</string>
+    <string name="photo_found">मुझे लिखावट मिल गई</string>
+    <string name="photo_found_help">कुछ छोड़ना हो तो कोना खींचो।</string>
+    <string name="photo_nothing">मुझे कुछ लिखा नहीं दिखा</string>
+    <string name="photo_nothing_help">फ़ोटो टेढ़ी हो तो घुमाओ, या पास से अच्छी रोशनी में नई खींचो।</string>
+    <string name="photo_cannot_open">यह फ़ोटो नहीं खुल रही</string>
+    <string name="photo_cannot_open_help">नई फ़ोटो खींचो या दूसरी चुनो।</string>
+    <string name="photo_number">फ़ोटो %1$d, कुल %2$d।</string>
+    <string name="photo_turn">फ़ोटो घुमाओ</string>
+    <string name="photo_description">पन्ने की फ़ोटो</string>
+    <string name="photo_frame">जो पढ़ा जाएगा, उसके चारों ओर का घेरा</string>
+    <string name="photo_read">इतना पढ़ो</string>
+    <string name="photo_another">दूसरी फ़ोटो लो</string>
+    <string name="photo_read_aloud">हाथ से लिखा है? पढ़कर सुनाओ</string>
+    <string name="photo_before">पिछली फ़ोटो</string>
+    <string name="photo_next">अगली फ़ोटो</string>
+    <string name="paste_subtitle">किसी मैसेज से, या किताब से</string>
+    <string name="paste_read">मैसेज से कॉपी किया हुआ पेस्ट करो, या किताब से देखकर लिखो। यह क्या है, बताने की ज़रूरत नहीं।</string>
+    <string name="paste_label">यहाँ लिखो</string>
+    <string name="paste_button">कॉपी किया हुआ पेस्ट करो</string>
+    <string name="paste_hint">सवाल, खाली जगह, शब्दार्थ, शब्द और कविता, सब एक साथ दे सकते हो। मिट्ठू छाँट लेगा।</string>
+    <string name="speak_title">मिट्ठू को बताओ</string>
+    <string name="speak_what">तुम क्या बोल रहे हो?</string>
+    <string name="speak_any">मिट्ठू खुद समझ लेगा</string>
+    <string name="speak_how_any">बस बोलो। “सवाल” और “जवाब” कहो, या “नभ मतलब आकाश”।</string>
+    <string name="speak_how_blanks">वाक्य बोलो और खाली जगह पर “खाली जगह” कहो। फिर छूटा हुआ शब्द बोलो।</string>
+    <string name="speak_how_meanings">ऐसे बोलो: “नभ मतलब आकाश”।</string>
+    <string name="speak_how_dictation">एक के बाद एक शब्द बोलो।</string>
+    <string name="speak_how_poem">कविता की एक-एक पंक्ति बोलो।</string>
+    <string name="speak_nothing_yet">तुम्हारे शब्द यहाँ दिखेंगे।</string>
+    <string name="speak_again">फिर से शुरू करो</string>
+    <string name="speak_tip_start">दबाओ और बोलो</string>
+    <string name="speak_tip_listening">मिट्ठू लिख रहा है। पूरा हो जाए तो दबाओ</string>
+    <string name="speak_done">बस इतना ही</string>
+    <string name="speak_photo_title">मिट्ठू को पढ़कर सुनाओ</string>
+    <string name="speak_photo_help">टीचर ने जो सुधारा, वही बोलो। दो उँगलियों से बड़ा करो।</string>
+    <string name="speak_language">किस भाषा में बोलोगे</string>
+    <string name="speak_turn_question">सवाल %1$d बोलो।</string>
+    <string name="speak_turn_answer">अब सवाल %1$d का जवाब बोलो।</string>
+    <string name="speak_next_answer">अब जवाब</string>
+    <string name="speak_next_question">अगला सवाल</string>
+    <string name="speak_turn_again">पिछला फिर से बोलो</string>
+    <string name="speak_leave_text">तुमने यहाँ जो बोला, वह मिट जाएगा।</string>
+    <string name="lesson_title">क्या यह ठीक है?</string>
+    <string name="lesson_help">बदलना हो तो उस पर दबाओ।</string>
+    <string name="lesson_unsure_title">यह क्या है?</string>
+    <string name="lesson_unsure_help">मिट्ठू पक्का नहीं जानता। पीली सूची में से चुनो।</string>
+    <string name="lesson_empty_title">यहाँ अभ्यास के लिए कुछ नहीं मिला</string>
+    <string name="lesson_empty_help">वापस जाओ और पन्ने का दूसरा हिस्सा लो।</string>
+    <string name="lesson_change_title">पाठ बदलो</string>
+    <string name="lesson_kind">किस तरह का</string>
+    <string name="lesson_no_answer">जवाब नहीं मिला। लिखने के लिए दबाओ</string>
+    <string name="lesson_no_word">शब्द नहीं मिला। लिखने के लिए दबाओ</string>
+    <string name="lesson_no_meaning">अर्थ नहीं मिला। लिखने के लिए दबाओ</string>
+    <string name="lesson_question">सवाल</string>
+    <string name="lesson_answer">जवाब</string>
+    <string name="lesson_sentence">वाक्य, खाली जगह पर ____</string>
+    <string name="lesson_missing_word">छूटा हुआ शब्द</string>
+    <string name="lesson_word">शब्द</string>
+    <string name="lesson_meaning">अर्थ</string>
+    <string name="lesson_poem">कविता</string>
+    <string name="lesson_poem_title">कविता का नाम</string>
+    <string name="lesson_remove">हटाओ</string>
+    <string name="lesson_done">हो गया</string>
+    <string name="lesson_use_left_out">इनका भी अभ्यास करो</string>
+    <string name="lesson_place">इसे कहाँ रखूँ?</string>
+    <string name="lesson_choose_place">पहले किताब और पाठ चुनो।</string>
+    <string name="lesson_in_chapter">%1$s, %2$s</string>
+    <string name="lesson_new_chapter">नया पाठ</string>
+    <string name="lesson_save_all">सभी %1$d सेव करो</string>
+    <string name="lesson_save_one">सेव करो</string>
+    <string name="lesson_save_some">बाकी %1$d सेव करो</string>
+    <string name="lesson_save_changes">बदलाव सेव करो</string>
+    <string name="lesson_not_saved">सेव नहीं हुआ। फिर कोशिश करो।</string>
+    <string name="lesson_leave_title">बिना सेव किए जाना है?</string>
+    <string name="lesson_leave_text">यहाँ जो बदला है, वह चला जाएगा।</string>
+    <string name="lesson_leave_yes">जाओ</string>
+    <string name="new_book_title">%1$s के लिए नई किताब</string>
+    <string name="new_book_name">किताब का नाम</string>
+    <string name="new_book_language">जवाब किस भाषा में होंगे</string>
+    <string name="new_book_in_english">जवाब अंग्रेज़ी में</string>
+    <string name="new_book_in_hindi">जवाब हिंदी में</string>
+    <string name="new_chapter_title">%1$s में नया पाठ</string>
+    <string name="new_chapter_name">पाठ का नाम</string>
+    <string name="new_confirm">जोड़ो</string>
+    <string name="new_cancel">अभी नहीं</string>
+    <plurals name="lesson_left_out">
+        <item quantity="one">%1$d पंक्ति छोड़ी, जैसे शीर्षक</item>
+        <item quantity="other">%1$d पंक्तियाँ छोड़ीं, जैसे शीर्षक</item>
+    </plurals>
+    <plurals name="lesson_incomplete">
+        <item quantity="one">%1$d का जवाब नहीं है, वह सेव नहीं होगा।</item>
+        <item quantity="other">%1$d के जवाब नहीं हैं, वे सेव नहीं होंगे।</item>
+    </plurals>
+</resources>

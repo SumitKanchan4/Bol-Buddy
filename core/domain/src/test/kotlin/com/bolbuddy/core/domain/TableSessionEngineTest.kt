@@ -1,7 +1,6 @@
 package com.bolbuddy.core.domain
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -50,7 +49,6 @@ class TableSessionEngineTest {
         assertNotNull(summary)
         assertEquals(0, summary!!.redCount)
         assertEquals(3, summary.starsEarned)
-        assertTrue(summary.isCleanRun)
         assertTrue(summary.mistakes.isEmpty())
     }
 
@@ -72,7 +70,6 @@ class TableSessionEngineTest {
         val summary = engine.finish().summary!!
         assertEquals(0, summary.redCount)
         assertEquals(3, summary.starsEarned)
-        assertTrue(summary.isCleanRun)
     }
 
     @Test
@@ -170,7 +167,6 @@ class TableSessionEngineTest {
         val summary = finished.summary!!
         assertEquals(1, summary.redCount)
         assertEquals(0, summary.starsEarned)
-        assertFalse(summary.isCleanRun)
         assertEquals("12 × 2 = 24", summary.mistakes.single().expectedEquation)
     }
 

@@ -1,7 +1,5 @@
 package com.bolbuddy.ocr
 
-import kotlin.math.roundToInt
-
 /**
  * Normalized crop bounds expressed in `[0f, 1f]` relative to image width and height.
  */
@@ -51,16 +49,6 @@ data class NormalizedCropRect(
 }
 
 /**
- * Pixel crop rectangle clamped cleanly to decoded [Bitmap] dimensions.
- */
-data class PixelCropRect(
-    val x: Int,
-    val y: Int,
-    val width: Int,
-    val height: Int,
-)
-
-/**
  * Letterboxed image rectangle inside a fixed Compose Canvas/Box when rendered with aspect-fit scaling.
  */
 data class DisplayImageBounds(
@@ -79,14 +67,14 @@ data class NormalizedBoundingBox(
     val right: Float,
     val bottom: Float,
 ) {
-    /** Returns true when normalized point `([normX], [normY])` falls within this box plus [padding]. */
-    fun contains(normX: Float, normY: Float, padding: Float = 0f): Boolean =
-        normX in (left - padding)..(right + padding) &&
-            normY in (top - padding)..(bottom + padding)
+    val width: Float get() = right - left
+    val height: Float get() = bottom - top
+    val middleX: Float get() = (left + right) / 2
+    val middleY: Float get() = (top + bottom) / 2
 }
 
 /**
- * Pure geometric mapping functions for crop box overlays, OCR line highlights, and bitmap pixel slicing.
+ * Pure geometric mapping functions for the crop frame over a photo.
  */
 object ImageCropMath {
 
@@ -106,42 +94,6 @@ object ImageCropMath {
         val b = (bottomPx.toFloat() / imageHeight.toFloat()).coerceIn(t, 1f)
         if (r <= l || b <= t) return null
         return NormalizedBoundingBox(left = l, top = t, right = r, bottom = b)
-    }
-
-    /** Remaps a [boxInCrop] (normalized within [cropRect]) back into full-page `[0f, 1f]` coordinates. */
-    fun mapCropBoxToPageBox(
-        boxInCrop: NormalizedBoundingBox,
-        cropRect: NormalizedCropRect,
-    ): NormalizedBoundingBox {
-        val safeCrop = cropRect.normalized()
-        val cropW = safeCrop.right - safeCrop.left
-        val cropH = safeCrop.bottom - safeCrop.top
-        return NormalizedBoundingBox(
-            left = (safeCrop.left + boxInCrop.left * cropW).coerceIn(0f, 1f),
-            top = (safeCrop.top + boxInCrop.top * cropH).coerceIn(0f, 1f),
-            right = (safeCrop.left + boxInCrop.right * cropW).coerceIn(0f, 1f),
-            bottom = (safeCrop.top + boxInCrop.bottom * cropH).coerceIn(0f, 1f),
-        )
-    }
-
-    /** Maps a [NormalizedCropRect] into safe pixel coordinates inside an image of size `[bitmapWidth] x [bitmapHeight]`. */
-    fun toPixelCropRect(
-        rect: NormalizedCropRect,
-        bitmapWidth: Int,
-        bitmapHeight: Int,
-    ): PixelCropRect {
-        require(bitmapWidth > 0 && bitmapHeight > 0) { "Bitmap dimensions must be positive" }
-        val safe = rect.normalized()
-        val x = (safe.left * bitmapWidth).roundToInt().coerceIn(0, bitmapWidth - 1)
-        val y = (safe.top * bitmapHeight).roundToInt().coerceIn(0, bitmapHeight - 1)
-        val right = (safe.right * bitmapWidth).roundToInt().coerceIn(x + 1, bitmapWidth)
-        val bottom = (safe.bottom * bitmapHeight).roundToInt().coerceIn(y + 1, bitmapHeight)
-        return PixelCropRect(
-            x = x,
-            y = y,
-            width = right - x,
-            height = bottom - y,
-        )
     }
 
     /** Computes exact fitted image bounds inside a container (`ContentScale.Fit`) for accurate overlay alignment. */

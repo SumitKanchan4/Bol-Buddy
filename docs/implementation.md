@@ -65,9 +65,9 @@ BolBuddy/
 
 ### D. `:core:data` (Room + DataStore)
 * **Room Entities (Designed Upfront for Syllabus Expansion):**
-  * `KidProfileEntity(id, name, avatarColor, streakCount, totalStars, isDefault)`
+  * `KidProfileEntity(id, name, isDefault, createdAtEpochMs, activeClass)`
   * `SubjectEntity(id, profileId, name)`
-  * `TopicEntity(id, subjectId, title)`
+  * `BookEntity(id, subjectId, title)`, `TopicEntity(id, bookId, title)` (a chapter, read through the view `Chapter`)
   * `PracticeSessionEntity(id, profileId, mode, targetLabel, redCount, starsEarned, completedAt)`
   * `MistakeRecordEntity(id, sessionId, expectedText, heardText, mistakeType)`
   * *(Phase 2)* `PoemItemEntity` · *(Phase 3)* `QaItemEntity`
@@ -77,14 +77,14 @@ BolBuddy/
 * **`ModelSetupScreen`:** First-launch download card for `Parakeet TDT-CTC 110M + Silero VAD` (~96.8 MiB from GitHub Releases `models-v3`) with progress bar, retry, and offline-ready indicator.
 * **`HomeScreen`:** Editable kid profile header, table selector (`2`–`20`), Flow vs Wait-on-Mistake toggle, optional haptics/debug transcript toggles, stars/streak badge, and Open Source Licenses button.
 * **`TablePracticeScreen`:** Full-screen color-reactive surface (`Neutral Blue` / `Green` / `Red` flash), large `N × k = ?` card, 10 step dots, subtle mic pulse, optional raw transcript debug strip, and prominent **Finish** button.
-* **`SessionSummaryScreen`:** Total red count, `Expected vs Heard` mistake breakdown, stars earned, **Practice Again**, and **Retry Missed Only**.
+* **`ResultPage`:** What went well and what to say again, with stars and **Practise these** (Phase 1 had a separate summary screen; see [ADR-021](decisions.md)).
 * **`LicensesScreen`:** Displays `Apache 2.0` / `MIT` / `BSD` / `CC-BY-4.0` library & model attributions (`Sherpa-ONNX 2.0.3`, `NVIDIA / Suno Parakeet TDT-CTC 110M`, `Silero VAD`, `ONNX Runtime`, AndroidX/Compose, Kotlin).
 
 ---
 
 ## 4. Phase 2 & Phase 3 Extension Points
 
-* **Phase 2 (Active on `feat/phase2-poems`):** `ACTION_SEND` (`image/*`, `text/plain`), CameraX capture + Compose drag cropper, Clipboard paste, bundled Google ML Kit Text Recognition v2 (Latin + Devanagari offline), Review/Edit/Save UI (`PoemReviewScreen` into `Profile → Subject → Topic → PoemItemEntity`, Room `v1 -> v2`), on-demand `AI4Bharat IndicConformer` Hindi INT8 pack (`models-v4`), `PoemMatcher` (streaming partials + Devanagari normalization + skip lookahead), `Read` vs `Blur` + `Hold-to-Peek` recitation (`PoemPracticeScreen`), and `PoemSummaryScreen`.
+* **Phase 2 (Active on `feat/phase2-poems`):** `ACTION_SEND` (`image/*`, `text/plain`), CameraX capture + Compose drag cropper, Clipboard paste, bundled Google ML Kit Text Recognition v2 (Latin + Devanagari offline), Review/Edit/Save UI (screens replaced by [ADR-028](decisions.md); into `Profile → Subject → Topic → PoemItemEntity`, Room `v1 -> v2`), on-demand `AI4Bharat IndicConformer` Hindi INT8 pack (`models-v4`), `PoemMatcher` (streaming partials + Devanagari normalization + skip lookahead), `Read` vs `Blur` + `Hold-to-Peek` recitation (`PoemPracticeScreen`), and `PoemSummaryScreen`.
 * **Phase 3 (`feat/phase3-tts-qa`):** `AndroidOfflineTtsEngine` (`en-IN` / `hi-IN`) for spoken mistake feedback, multi-Q&A extraction & confirmation editor, TTS oral quiz flow, and downloadable compact `Apache 2.0`/`MIT` semantic/SLM packs (`all-MiniLM-L6-v2` INT8 ~23 MB or `SmolLM2` `Apache 2.0`).
 
 ---

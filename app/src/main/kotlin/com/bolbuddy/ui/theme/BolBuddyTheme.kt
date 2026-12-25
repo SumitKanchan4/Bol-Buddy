@@ -1,9 +1,11 @@
 package com.bolbuddy.ui.theme
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -14,7 +16,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
 import com.bolbuddy.R
-import com.bolbuddy.core.domain.FeedbackSignal
 
 /** Every colour in the app, taken from the agreed notebook prototype (ADR-017). */
 object BolBuddyColors {
@@ -28,7 +29,6 @@ object BolBuddyColors {
     val GreenInk = Color(0xFF14713A)
 
     val AmberBg = Color(0xFFFFF0CC)
-    val AmberAccent = Color(0xFFD97706)
     val AmberInk = Color(0xFF7A4A00)
 
     val RedBg = Color(0xFFFFE4E0)
@@ -37,6 +37,9 @@ object BolBuddyColors {
 
     val StarGold = Color(0xFFFFB724)
     val GoldEdge = Color(0xFFD68B00)
+
+    /** Outline of a star not earned, on the blue header. */
+    val EmptyStar = Color(0xFF9DB2F5)
     val CardSurface = Color(0xFFFFFFFF)
     val PageBackground = Color(0xFFF4F7FF)
     val MutedText = Color(0xFF525D86)
@@ -44,6 +47,18 @@ object BolBuddyColors {
     /** The solid edge under cards and the bottom bar. */
     val CardEdge = Color(0xFFD3DCF5)
     val DashedLine = Color(0xFF8FA2DA)
+
+    /** A bar of a chart. The picked one is [PrimaryBlue]. */
+    val ChartBar = Color(0xFF758DED)
+
+    /** Border and lower edge of a white button. */
+    val ButtonEdge = Color(0xFFC5D0EE)
+
+    /** The line in a book where the child stopped. */
+    val LineHighlight = Color(0xFFFFF3D6)
+
+    /** The line of a poem to say now. */
+    val CurrentLine = Color(0xFFFFE9B8)
 
     val CoverMaths = Color(0xFF2F56D9)
     val CoverEnglish = Color(0xFFB82E66)
@@ -56,25 +71,29 @@ object BolBuddyColors {
     val LabelMargin = Color(0xFFE8708F)
     val LabelRule = Color(0xFFB9C8F2)
 
+    /** The two inner lines of a copybook. */
+    val CopybookLine = Color(0xFF8FA8EC)
+
+    /** The KG pages: one strong colour for each thing to do. */
+    val LittleYellow = Color(0xFFFFCB4D)
+    val LittleMint = Color(0xFFDCF3E4)
+    val LittleNight = Color(0xFF2B3F9E)
+    val LittlePink = Color(0xFFFFDCE8)
+    val LittleGood = Color(0xFFBFEBCB)
+    val GreenEdge = Color(0xFF0C4A25)
+
     val Slate = Color(0xFF22313A)
+    val SlateWall = Color(0xFF31454F)
+
+    /** The wall behind the slate, green while things go well and red just after a miss. */
+    val SlateGreen = Color(0xFF1F5A45)
+    val SlateRed = Color(0xFF8E2A22)
+    val ChalkGreen = Color(0xFF7FE3A0)
+    val ChalkRed = Color(0xFFFF9C8F)
+    val ChalkFaint = Color(0xFFA9BDC6)
+    val SlateTile = Color(0xFF3E5662)
     val SlateChalk = Color(0xFFD8E4E8)
     val SlateFrame = Color(0xFFC98B4B)
-}
-
-/**
- * Shared color trio (`background`, `accent`, `ink`) mapped cleanly from any [FeedbackSignal].
- */
-data class FeedbackPalette(
-    val background: Color,
-    val accent: Color,
-    val ink: Color,
-)
-
-fun resolveFeedbackPalette(signal: FeedbackSignal): FeedbackPalette = when (signal) {
-    FeedbackSignal.NEUTRAL -> FeedbackPalette(BolBuddyColors.SoftBlueBg, BolBuddyColors.PrimaryBlue, BolBuddyColors.NeutralInk)
-    FeedbackSignal.GREEN -> FeedbackPalette(BolBuddyColors.GreenBg, BolBuddyColors.GreenAccent, BolBuddyColors.GreenInk)
-    FeedbackSignal.AMBER -> FeedbackPalette(BolBuddyColors.AmberBg, BolBuddyColors.AmberAccent, BolBuddyColors.AmberInk)
-    FeedbackSignal.RED -> FeedbackPalette(BolBuddyColors.RedBg, BolBuddyColors.RedAccent, BolBuddyColors.RedInk)
 }
 
 private val LightColors = lightColorScheme(
@@ -83,7 +102,13 @@ private val LightColors = lightColorScheme(
     primaryContainer = BolBuddyColors.SoftBlueBg,
     onPrimaryContainer = BolBuddyColors.NeutralInk,
     background = BolBuddyColors.PageBackground,
+    onBackground = BolBuddyColors.NeutralInk,
     surface = BolBuddyColors.CardSurface,
+    onSurface = BolBuddyColors.NeutralInk,
+    onSurfaceVariant = BolBuddyColors.MutedText,
+    // Menus and dialogs
+    surfaceContainer = BolBuddyColors.CardSurface,
+    surfaceContainerHigh = BolBuddyColors.CardSurface,
 )
 
 @OptIn(ExperimentalTextApi::class)
@@ -101,6 +126,12 @@ private val ReadingFont = FontFamily(
     Font(R.font.mukta_semibold, FontWeight.SemiBold),
     Font(R.font.mukta_bold, FontWeight.Bold),
 )
+
+/** The child's own letters in dictation. */
+val HandwritingStyle = TextStyle(fontFamily = FontFamily(Font(R.font.kalam_regular)), fontSize = 66.sp, lineHeight = 108.sp)
+
+/** The one word, letter or number of a KG page. */
+val LittleWordStyle = TextStyle(fontFamily = HeadingFont, fontWeight = FontWeight.ExtraBold, fontSize = 74.sp, lineHeight = 84.sp)
 
 private val BolBuddyTypography = Typography().run {
     fun TextStyle.heading(size: Int, line: Int, weight: FontWeight) =
@@ -138,6 +169,8 @@ fun BolBuddyTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = LightColors,
         typography = BolBuddyTypography,
-        content = content,
-    )
+    ) {
+        // Pages that are not inside a Scaffold would write in black.
+        CompositionLocalProvider(LocalContentColor provides BolBuddyColors.NeutralInk, content = content)
+    }
 }

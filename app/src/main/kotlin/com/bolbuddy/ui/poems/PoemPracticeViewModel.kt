@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.bolbuddy.core.data.PoemItemEntity
 import com.bolbuddy.core.data.PoemStore
+import com.bolbuddy.core.domain.PoemLineStatus
 import com.bolbuddy.core.domain.PoemMatcher
 import com.bolbuddy.core.domain.PoemSessionState
 import com.bolbuddy.core.domain.PoemTextNormalizer
@@ -18,32 +19,33 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/**
- * UI state for live poem recitation covering Blur/Peek visibility, ASR status, and on-demand Hindi pack readiness.
- */
+/** What the poem page shows: the lines, whether they are hidden, and the microphone. */
 data class PoemPracticeUiState(
     val isLoadingPoem: Boolean = true,
-    val loadError: String? = null,
+    /** The poem was deleted, or it has no lines. */
+    val isMissing: Boolean = false,
     val poem: PoemItemEntity? = null,
     val session: PoemSessionState? = null,
-    val isBlurred: Boolean = false,
-    val isPeeking: Boolean = false,
-    val isEngineReady: Boolean = false,
+    val areLinesShown: Boolean = false,
+    /** The child looked at the lines after starting to say them. */
+    val hasPeeked: Boolean = false,
+    /** The microphone was asked for but is not open yet: the first time this takes a moment. */
+    val isStarting: Boolean = false,
     val isListening: Boolean = false,
     val micAmplitude: Float = 0f,
     val liveTranscript: String = "",
-    val asrError: String? = null,
+    val hasMicProblem: Boolean = false,
     val isSavedToHistory: Boolean = false,
     val activeModelDirPath: String? = null,
     val requiresHindiDownload: Boolean = false,
     val hindiPackStatus: ModelPackStatus = ModelPackStatus.NotInstalled,
     val hindiPackError: String? = null,
 ) {
-    val linesVisible: Boolean get() = !isBlurred || isPeeking
+    val hasStarted: Boolean get() = session?.lines.orEmpty().any { it.status != PoemLineStatus.PENDING }
 }
 
 /**
- * Drives live poem recitation via [PoemMatcher], bilingual `en`/`hi` ASR switching, Blur/Peek, and Room logging.
+ * A poem said by heart: [PoemMatcher] follows the lines in English or Hindi, and the round is saved at the end.
  */
 class PoemPracticeViewModel(
     private val poemId: Long,
@@ -66,24 +68,11 @@ class PoemPracticeViewModel(
         viewModelScope.launch {
             val loaded = runCatching { poemStore.getPoemById(poemId) }.getOrNull()
             if (loaded == null) {
-                _uiState.value = _uiState.value.copy(
-                    isLoadingPoem = false,
-                    loadError = "Poem could not be loaded.",
-                )
+                _uiState.value = _uiState.value.copy(isLoadingPoem = false, isMissing = true)
                 return@launch
             }
-            val createdMatcher = runCatching {
-                PoemMatcher(
-                    poemTitle = loaded.title,
-                    bodyText = loaded.bodyText,
-                    languageTag = loaded.languageTag,
-                    waitOnMistake = waitOnMistake,
-                )
-            }.getOrElse { err ->
-                _uiState.value = _uiState.value.copy(
-                    isLoadingPoem = false,
-                    loadError = err.message ?: "Poem has no lines.",
-                )
+            val createdMatcher = runCatching { newMatcher(loaded) }.getOrElse {
+                _uiState.value = _uiState.value.copy(isLoadingPoem = false, isMissing = true)
                 return@launch
             }
             matcher = createdMatcher
@@ -118,38 +107,26 @@ class PoemPracticeViewModel(
 
         viewModelScope.launch {
             asrEngine.events.collect { event ->
-                val activeMatcher = matcher
                 when (event) {
                     AsrEvent.Ready -> {
                         _uiState.value = _uiState.value.copy(
-                            isEngineReady = true,
+                            isStarting = false,
                             isListening = true,
-                            asrError = null,
+                            hasMicProblem = false,
                         )
                     }
                     AsrEvent.SpeechActivity -> Unit
                     is AsrEvent.Amplitude -> {
                         _uiState.value = _uiState.value.copy(micAmplitude = event.level)
                     }
-                    is AsrEvent.PartialText -> {
-                        val nextSession = activeMatcher?.onTranscript(event.text, isFinal = false)
-                        _uiState.value = _uiState.value.copy(
-                            session = nextSession ?: _uiState.value.session,
-                            liveTranscript = event.text,
-                        )
-                    }
-                    is AsrEvent.FinalText -> {
-                        val nextSession = activeMatcher?.onTranscript(event.text, isFinal = true)
-                        _uiState.value = _uiState.value.copy(
-                            session = nextSession ?: _uiState.value.session,
-                            liveTranscript = event.text,
-                        )
-                    }
+                    is AsrEvent.PartialText -> hear(event.text, isFinal = false)
+                    is AsrEvent.FinalText -> hear(event.text, isFinal = true)
                     AsrEvent.UnrecognizedSpeech -> Unit
                     is AsrEvent.Error -> {
                         _uiState.value = _uiState.value.copy(
+                            isStarting = false,
                             isListening = false,
-                            asrError = event.message,
+                            hasMicProblem = true,
                         )
                     }
                     AsrEvent.Stopped -> {
@@ -163,20 +140,37 @@ class PoemPracticeViewModel(
         }
     }
 
+    private fun newMatcher(poem: PoemItemEntity) = PoemMatcher(
+        poemTitle = poem.title,
+        bodyText = poem.bodyText,
+        languageTag = poem.languageTag,
+        waitOnMistake = waitOnMistake,
+    )
+
+    private fun hear(words: String, isFinal: Boolean) {
+        if (_uiState.value.session?.isFinished != false) return
+        val updated = matcher?.onTranscript(words, isFinal) ?: return
+        _uiState.value = _uiState.value.copy(session = updated, liveTranscript = words)
+        if (updated.currentLineIndex > updated.lines.lastIndex) finishSession()
+    }
+
+    /** Opens the microphone. The first time in a round this hides the lines: the poem is said by heart. */
     fun startListening() {
         val current = _uiState.value
         val poem = current.poem ?: return
-        if (current.isListening || current.session?.isFinished == true) return
+        if (current.isStarting || current.isListening || current.session?.isFinished == true) return
         val modelDir = current.activeModelDirPath
         if (modelDir == null) {
-            _uiState.value = current.copy(
-                requiresHindiDownload = poem.languageTag == PoemTextNormalizer.LANG_HINDI,
-                asrError = if (poem.languageTag == PoemTextNormalizer.LANG_HINDI) null else "Offline voice model is missing.",
-            )
+            val isHindi = poem.languageTag == PoemTextNormalizer.LANG_HINDI
+            _uiState.value = current.copy(requiresHindiDownload = isHindi, hasMicProblem = !isHindi)
             return
         }
+        _uiState.value = current.copy(
+            isStarting = true,
+            hasMicProblem = false,
+            areLinesShown = current.areLinesShown && current.hasStarted,
+        )
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(asrError = null)
             asrEngine.startListening(
                 AsrConfig(
                     modelDirPath = modelDir,
@@ -189,20 +183,19 @@ class PoemPracticeViewModel(
     }
 
     fun stopListening() {
+        _uiState.value = _uiState.value.copy(isStarting = false)
         viewModelScope.launch {
             asrEngine.stopListening()
         }
     }
 
-    fun toggleBlurMode() {
-        _uiState.value = _uiState.value.copy(
-            isBlurred = !_uiState.value.isBlurred,
-            isPeeking = false,
+    fun toggleLines() {
+        val current = _uiState.value
+        val willShow = !current.areLinesShown
+        _uiState.value = current.copy(
+            areLinesShown = willShow,
+            hasPeeked = current.hasPeeked || willShow && (current.hasStarted || current.isListening),
         )
-    }
-
-    fun setPeeking(peeking: Boolean) {
-        _uiState.value = _uiState.value.copy(isPeeking = peeking)
     }
 
     fun downloadHindiPack() {
@@ -213,12 +206,6 @@ class PoemPracticeViewModel(
         onCancelHindiDownload()
     }
 
-    /** Test/accessibility helper to inject an ASR transcript directly into [PoemMatcher]. */
-    fun submitTranscriptForTest(transcript: String, isFinal: Boolean = true) {
-        val updated = matcher?.onTranscript(transcript, isFinal = isFinal) ?: return
-        _uiState.value = _uiState.value.copy(session = updated, liveTranscript = transcript)
-    }
-
     fun finishSession() {
         val currentMatcher = matcher ?: return
         val current = _uiState.value
@@ -226,15 +213,15 @@ class PoemPracticeViewModel(
         val finishedState = currentMatcher.finish()
         _uiState.value = current.copy(
             session = finishedState,
+            isStarting = false,
             isListening = false,
             micAmplitude = 0f,
-            isPeeking = false,
         )
         viewModelScope.launch {
             asrEngine.stopListening()
             val summary = finishedState.summary
             val poem = _uiState.value.poem
-            if (summary != null && !_uiState.value.isSavedToHistory) {
+            if (summary != null && current.hasStarted && !_uiState.value.isSavedToHistory) {
                 runCatching { poemStore.savePoemSummary(profileId, summary, poem?.topicId) }
                 _uiState.value = _uiState.value.copy(isSavedToHistory = true)
             }
@@ -245,19 +232,16 @@ class PoemPracticeViewModel(
         val poem = _uiState.value.poem ?: return
         viewModelScope.launch {
             asrEngine.stopListening()
-            val freshMatcher = PoemMatcher(
-                poemTitle = poem.title,
-                bodyText = poem.bodyText,
-                languageTag = poem.languageTag,
-                waitOnMistake = waitOnMistake,
-            )
+            val freshMatcher = newMatcher(poem)
             matcher = freshMatcher
             _uiState.value = _uiState.value.copy(
                 session = freshMatcher.currentState(),
-                isPeeking = false,
+                areLinesShown = false,
+                hasPeeked = false,
+                isStarting = false,
+                isListening = false,
                 isSavedToHistory = false,
                 liveTranscript = "",
-                asrError = null,
             )
             startListening()
         }

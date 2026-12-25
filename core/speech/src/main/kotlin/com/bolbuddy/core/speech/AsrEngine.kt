@@ -58,6 +58,9 @@ enum class TtsVoiceAvailability {
  */
 interface TtsEngine {
     suspend fun checkAvailability(languageTag: String): TtsVoiceAvailability = TtsVoiceAvailability.READY
+
+    /** Gets [text] ready, so that [speak] can start at once. Only a head start: it may do nothing. */
+    suspend fun prepare(text: String, languageTag: String) = Unit
     suspend fun speak(text: String, languageTag: String)
     fun stop()
     fun release()

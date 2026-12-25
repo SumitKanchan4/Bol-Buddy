@@ -2,31 +2,22 @@ package com.bolbuddy.core.domain
 
 import kotlin.random.Random
 
-/**
- * Privacy-safe kid profile avatar presets complying with Play Store Families guidelines (no gender/sex fields).
- */
-enum class KidAvatarStyle(
-    val key: String,
-    val emoji: String,
-    val label: String,
-) {
-    ASTRONAUT(key = "ASTRONAUT", emoji = "\uD83D\uDE80", label = "Astronaut"),
-    OWL(key = "OWL", emoji = "\uD83E\uDD89", label = "Wise Owl"),
-    DINO(key = "DINO", emoji = "\uD83E\uDD95", label = "Dino"),
-    UNICORN(key = "UNICORN", emoji = "\uD83E\uDD84", label = "Unicorn"),
-    BOT(key = "BOT", emoji = "\uD83E\uDD16", label = "Bot"),
-    ;
+/** How the pages look, which goes by the age of the child. */
+enum class PageLook {
+    /** KG: pictures to tap, nothing to read. */
+    LITTLE,
+    NOTEBOOK,
 
-    companion object {
-        fun fromKey(key: String?): KidAvatarStyle =
-            entries.firstOrNull { it.key.equals(key?.trim(), ignoreCase = true) } ?: ASTRONAUT
-    }
+    /** The board exam years: calm and dense, with the next exam first. */
+    SENIOR,
 }
 
 /**
- * Supported school classes, promotion ordering, and fixed-language subject rules.
+ * Supported school classes, their order, and fixed-language subject rules.
  */
 object ClassCatalog {
+    private const val FIRST_SENIOR_CLASS = 9
+
     val ALL_CLASSES: List<String> = listOf(
         "KG",
         "Class 1",
@@ -61,17 +52,10 @@ object ClassCatalog {
         return digits ?: 1
     }
 
-    fun highestClassOf(first: String, second: String): String =
-        if (classOrderIndex(first) >= classOrderIndex(second)) {
-            normalizeClassLabel(first)
-        } else {
-            normalizeClassLabel(second)
-        }
-
-    fun nextPromotionClass(highestClass: String): String? {
-        val currentIdx = classOrderIndex(highestClass)
-        val nextIdx = currentIdx + 1
-        return ALL_CLASSES.getOrNull(nextIdx)
+    fun lookOf(classLabel: String): PageLook = when {
+        classOrderIndex(classLabel) == 0 -> PageLook.LITTLE
+        classOrderIndex(classLabel) >= FIRST_SENIOR_CLASS -> PageLook.SENIOR
+        else -> PageLook.NOTEBOOK
     }
 
     /**
@@ -100,119 +84,7 @@ object ClassCatalog {
 }
 
 /**
- * Collectible reward badge unlocked by accumulating stars.
- */
-data class StickerMilestone(
-    val id: String,
-    val emoji: String,
-    val title: String,
-    val requiredStars: Int,
-)
-
-/**
- * Summary of unlocked trophies/stickers and remaining progress toward the next star milestone.
- */
-data class StickerProgress(
-    val unlockedBadges: List<String>,
-    val nextTitle: String,
-    val currentStars: Int,
-    val nextTargetStars: Int,
-    val isAllUnlocked: Boolean,
-) {
-    val progressFraction: Float
-        get() = if (nextTargetStars <= 0) 1f else (currentStars.toFloat() / nextTargetStars.toFloat()).coerceIn(0f, 1f)
-}
-
-/**
- * Pure calculator computing offline collectible sticker unlocks from stars & clean streak.
- */
-object StickerProgressCalculator {
-    val MILESTONES: List<StickerMilestone> = listOf(
-        StickerMilestone(id = "welcome", emoji = "\u2B50", title = "Welcome Star", requiredStars = 0),
-        StickerMilestone(id = "clean_start", emoji = "\uD83C\uDF1F", title = "Clean Start", requiredStars = 5),
-        StickerMilestone(id = "fast_learner", emoji = "\u26A1", title = "Fast Learner", requiredStars = 15),
-        StickerMilestone(id = "super_star_cup", emoji = "\uD83C\uDFC6", title = "Super Star Cup", requiredStars = 30),
-        StickerMilestone(id = "wise_owl", emoji = "\uD83E\uDD89", title = "Wise Owl Badge", requiredStars = 60),
-        StickerMilestone(id = "space_champ", emoji = "\uD83D\uDE80", title = "Space Champion", requiredStars = 100),
-    )
-
-    fun compute(totalStars: Int, streakCount: Int): StickerProgress {
-        val safeStars = totalStars.coerceAtLeast(0)
-        val badges = MILESTONES
-            .filter { safeStars >= it.requiredStars }
-            .map { "${it.emoji} ${it.title}" }
-            .toMutableList()
-        if (streakCount >= 3) {
-            badges += "\uD83D\uDD25 $streakCount Clean Streak"
-        }
-        val next = MILESTONES.firstOrNull { safeStars < it.requiredStars }
-        return if (next != null) {
-            StickerProgress(
-                unlockedBadges = badges,
-                nextTitle = "${next.emoji} ${next.title}",
-                currentStars = safeStars,
-                nextTargetStars = next.requiredStars,
-                isAllUnlocked = false,
-            )
-        } else {
-            val top = MILESTONES.last()
-            StickerProgress(
-                unlockedBadges = badges,
-                nextTitle = "${top.emoji} ${top.title}",
-                currentStars = safeStars,
-                nextTargetStars = top.requiredStars.coerceAtLeast(safeStars),
-                isAllUnlocked = true,
-            )
-        }
-    }
-}
-
-/**
- * Grouped multiplication table band avoiding a crowded 19-button grid.
- */
-data class TableBand(
-    val id: String,
-    val label: String,
-    val hint: String,
-    val tables: List<Int>,
-)
-
-/**
- * Compact dodging quiz range option.
- */
-data class DodgeRangePreset(
-    val id: String,
-    val label: String,
-    val subtitle: String,
-    val minTable: Int,
-    val maxTable: Int,
-    val isSingleSelected: Boolean = false,
-)
-
-/**
- * Pure table band and dodging preset catalog shared between `Home -> Tables Quest` and `Subjects -> Maths`.
- */
-object TableBandCatalog {
-    val BANDS: List<TableBand> = listOf(
-        TableBand(id = "2-5", label = "2–5", hint = "Starter", tables = (2..5).toList()),
-        TableBand(id = "6-10", label = "6–10", hint = "Core", tables = (6..10).toList()),
-        TableBand(id = "11-15", label = "11–15", hint = "Level Up", tables = (11..15).toList()),
-        TableBand(id = "16-20", label = "16–20", hint = "Master", tables = (16..20).toList()),
-    )
-
-    val DODGE_PRESETS: List<DodgeRangePreset> = listOf(
-        DodgeRangePreset(id = "2-5", label = "Starter (2–5)", subtitle = "Gentle warmup", minTable = 2, maxTable = 5),
-        DodgeRangePreset(id = "2-10", label = "Core (2–10)", subtitle = "Everyday mix", minTable = 2, maxTable = 10),
-        DodgeRangePreset(id = "2-20", label = "Master (2–20)", subtitle = "Full challenge", minTable = 2, maxTable = 20),
-        DodgeRangePreset(id = "single", label = "Selected Only", subtitle = "Focus one table", minTable = 2, maxTable = 20, isSingleSelected = true),
-    )
-
-    fun bandForTable(tableNumber: Int): TableBand =
-        BANDS.firstOrNull { tableNumber in it.tables } ?: BANDS.first()
-}
-
-/**
- * Lightweight grown-up math check gating Settings/Edit actions when Parent Lock is active.
+ * A sum only a grown-up can do, asked before settings and, with the parent lock on, before books are changed.
  */
 data class ParentLockChallenge(
     val prompt: String,

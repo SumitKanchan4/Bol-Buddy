@@ -13,7 +13,7 @@ import java.io.IOException
 import kotlin.math.max
 
 /**
- * Decodes, EXIF-orients, downsamples, and crops user-selected or camera-captured images for OCR.
+ * Decodes, EXIF-orients and downsamples user-selected or camera-captured images for OCR.
  */
 object BitmapLoader {
 
@@ -87,16 +87,6 @@ object BitmapLoader {
             bitmap.recycle()
         }
         return rotated
-    }
-
-    /** Crops [source] strictly within [cropRect] normalized bounds. */
-    fun cropBitmap(source: Bitmap, cropRect: NormalizedCropRect): Bitmap {
-        val px = ImageCropMath.toPixelCropRect(
-            rect = cropRect,
-            bitmapWidth = source.width,
-            bitmapHeight = source.height,
-        )
-        return Bitmap.createBitmap(source, px.x, px.y, px.width, px.height)
     }
 
     private fun computeInSampleSize(width: Int, height: Int, maxDim: Int): Int {

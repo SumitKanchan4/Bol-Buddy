@@ -11,8 +11,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -20,20 +22,24 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.bolbuddy.core.data.Chapter
+import com.bolbuddy.core.data.ChapterSummary
 import com.bolbuddy.core.data.KidProfileEntity
 import com.bolbuddy.core.data.LessonSummary
+import com.bolbuddy.core.data.PlannedExam
+import com.bolbuddy.core.data.PlannedLesson
 import com.bolbuddy.core.data.PracticeDataRepository
 import com.bolbuddy.core.data.PracticeSessionEntity
+import com.bolbuddy.core.data.StudyPlan
 import com.bolbuddy.core.data.SubjectBook
 import com.bolbuddy.core.data.SubjectEntity
-import com.bolbuddy.core.speech.TtsEngine
+import com.bolbuddy.core.domain.PlanTarget
 import com.bolbuddy.core.speech.TtsVoiceAvailability
 import com.bolbuddy.ui.home.HomeScreen
 import com.bolbuddy.ui.home.HomeTab
 import com.bolbuddy.ui.home.HomeUiState
-import com.bolbuddy.ui.home.SubjectsDrillLevel
 import com.bolbuddy.ui.theme.BolBuddyTheme
-import kotlinx.coroutines.awaitCancellation
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -48,7 +54,7 @@ class HomeAndBooksUiTest {
     val composeRule = createComposeRule()
 
     private val home = HomeUiState(
-        profile = KidProfileEntity(id = 1, name = "Aarav", activeClass = "Class 4", highestClass = "Class 4"),
+        profile = KidProfileEntity(id = 1, name = "Aarav", activeClass = "Class 4"),
         allSubjects = listOf(
             SubjectEntity(1, 1, "English", "en", "Class 4"),
             SubjectEntity(2, 1, "Hindi", "hi", "Class 4"),
@@ -60,9 +66,10 @@ class HomeAndBooksUiTest {
             LessonSummary(11, "The Banyan Tree", "English", 8, "QA", null),
             LessonSummary(12, "नदी का सफ़र", "Hindi", 6, "WORD_MEANING", 72),
         ),
+        plan = StudyPlan(),
         masteredTableNumbers = (2..6).toSet(),
         sessionToFix = PracticeSessionEntity(
-            1, 1, null, PracticeDataRepository.MODE_TABLES, "Table of 6", 5, 1, false,
+            1, 1, null, PracticeDataRepository.MODE_TABLES, "Table of 6", 5, 1,
             System.currentTimeMillis() - 86_400_000L,
         ),
     )
@@ -80,7 +87,7 @@ class HomeAndBooksUiTest {
                     uiState = home,
                     onStartLesson = { started += "lesson $it" },
                     onStartTable = { started += "table $it" },
-                    onOpenTables = { started += "tables from $it" },
+                    onOpenTables = { started += "tables" },
                     onFixMissed = { started += "fix" },
                 )
             }
@@ -103,7 +110,68 @@ class HomeAndBooksUiTest {
         composeRule.onNodeWithTag("home_tables_card").performScrollTo().performClick()
         composeRule.onNodeWithText("Fix 5 mistakes").performScrollTo().performClick()
 
-        assertEquals(listOf("lesson 11", "table 7", "tables from Home", "fix"), started)
+        assertEquals(listOf("lesson 11", "table 7", "tables", "fix"), started)
+    }
+
+    @Test
+    fun seniorHomePutsTheNextExamFirstThenTodayByTheClockAndTheWeakestChapters() {
+        val today = LocalDate.now()
+        val maths = PlannedLesson(1, today.dayOfWeek.value, 7 * 60, PlanTarget(topicId = 31), "Trigonometry", "Maths", 20, "QA")
+        val science = PlannedLesson(2, today.dayOfWeek.value, 17 * 60, PlanTarget(topicId = 32), "Light", "Science", 12, "QA")
+        fun chapter(id: Long, title: String, learnt: Int) = ChapterSummary(id, title, 100, 0, learnt, learnt > 0, null)
+        val state = HomeUiState(
+            profile = KidProfileEntity(id = 1, name = "Riya", activeClass = "Class 10"),
+            allSubjects = listOf(SubjectEntity(1, 1, "Maths", "en", "Class 10"), SubjectEntity(2, 1, "Science", "en", "Class 10")),
+            chapters = listOf(Chapter(31, 1, "Trigonometry"), Chapter(32, 2, "Light", bookTitle = "Physics")),
+            lessons = emptyList(),
+            plan = StudyPlan(
+                lessons = listOf(maths, science),
+                exams = listOf(PlannedExam(1, "Maths", today.toEpochDay() - 3, 1), PlannedExam(2, "Science", today.toEpochDay() + 7, 2)),
+            ),
+            examChapters = List(16) { chapter(40L + it, "Chapter $it", if (it < 9) 80 else 79) } + ChapterSummary(60, "Empty", 0, 0, 0, false, null),
+            weakestChapters = listOf(chapter(32, "Light", 46).copy(bookTitle = "Physics"), chapter(31, "Trigonometry", 52)),
+        )
+        val voice = FakeVoice(TtsVoiceAvailability.READY)
+        val opened = mutableListOf<Any>()
+        composeRule.setContent {
+            BolBuddyTheme {
+                HomeScreen(state, ttsEngine = voice, onOpenChapter = { opened += it }, onStartPlanned = { target, _ -> opened += target }, onSelectTab = { opened += it })
+            }
+        }
+        composeRule.onNodeWithTag("senior_exam").assertTextContains("7").assertTextContains("days to the Science exam")
+            .assertTextContains("9 of 16 chapters learnt. 1 a day will finish it.")
+        composeRule.onNodeWithTag("senior_lesson_0").assertTextContains("Trigonometry").assertTextContains("Start").performClick()
+        composeRule.onNodeWithTag("senior_lesson_1").assertTextContains("Light")
+        composeRule.onNodeWithTag("weak_32").performScrollTo().assertTextContains("Physics").assertTextContains("46%").performClick()
+        composeRule.onNodeWithTag("senior_timetable").performScrollTo().performClick()
+        assertEquals(listOf<Any>(PlanTarget(topicId = 31), 32L, HomeTab.PLAN), opened)
+        composeRule.onNodeWithTag("read_aloud_button").performClick()
+        composeRule.runOnIdle {
+            assertEquals("Riya, today is Maths and Science. The Science exam is in 7 days. Your weakest chapter is Light.", voice.spoken.single())
+        }
+    }
+
+    @Test
+    fun seniorHomeWithNothingSavedSaysWhereToStart() {
+        composeRule.setContent {
+            BolBuddyTheme {
+                HomeScreen(home.copy(profile = KidProfileEntity(id = 1, name = "Riya", activeClass = "Class 12"), lessons = emptyList(), masteredTableNumbers = (2..20).toSet()))
+            }
+        }
+        composeRule.onNodeWithText("When is the next exam?").assertIsDisplayed()
+        composeRule.onNodeWithText("Nothing planned for today", substring = true).assertIsDisplayed()
+        composeRule.onAllNodesWithText("Weakest first").assertCountEquals(0)
+        composeRule.onNodeWithTag("change_kid").assertIsDisplayed()
+        composeRule.onNodeWithTag("open_settings").assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsOpenFromHomeOnlyAfterTheSum() {
+        var isOpen = false
+        composeRule.setContent { BolBuddyTheme { HomeScreen(home, onOpenParents = { isOpen = true }) } }
+        composeRule.onNodeWithTag("open_settings").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("For parents: solve this first.").assertIsDisplayed()
+        assertEquals(false, isOpen)
     }
 
     @Test
@@ -172,7 +240,7 @@ class HomeAndBooksUiTest {
             }
         }
         composeRule.onNodeWithTag("add_subject_btn").performClick()
-        composeRule.onNodeWithText("Solve to unlock: Add a book").assertIsDisplayed()
+        composeRule.onNodeWithText("Add a book: solve this first.").assertIsDisplayed()
     }
 
     @Test
@@ -188,6 +256,31 @@ class HomeAndBooksUiTest {
         composeRule.onNodeWithTag("read_aloud_button").performClick()
         composeRule.onAllNodesWithTag("mithu_says").assertCountEquals(0)
         composeRule.runOnIdle { assertTrue(voice.wasCancelled) }
+    }
+
+    @Test
+    fun inHindiThePagesAndTheSpeakerAreInHindi() {
+        val voice = FakeVoice(TtsVoiceAvailability.READY)
+        composeRule.setContent {
+            InHindi {
+                var tab by remember { mutableStateOf(HomeTab.HOME) }
+                HomeScreen(thisYear.copy(selectedTab = tab), ttsEngine = voice, onSelectTab = { tab = it })
+            }
+        }
+        composeRule.onNodeWithText("Aarav, कक्षा 4").assertIsDisplayed()
+        composeRule.onNodeWithText("आज तीन किताबें खोलनी हैं").assertIsDisplayed()
+        composeRule.onNodeWithText("7 का पहाड़ा").assertIsDisplayed()
+        composeRule.onNodeWithTag("read_aloud_button").performClick()
+        composeRule.runOnIdle {
+            assertTrue(voice.spoken.single(), Regex("अंग्रेज़ी, 7 का पहाड़ा,? और हिंदी").containsMatchIn(voice.spoken.single()))
+            assertEquals("hi", voice.language)
+        }
+
+        composeRule.onNodeWithTag("nav_tab_books").performClick()
+        composeRule.onNodeWithText("Aarav की किताबें").assertIsDisplayed()
+        composeRule.onNodeWithText("गणित").assertIsDisplayed()
+        composeRule.onNodeWithTag("read_aloud_button").performClick()
+        composeRule.runOnIdle { assertTrue(voice.spoken.last().startsWith("ये कक्षा 4 की किताबें हैं")) }
     }
 
     @Test
@@ -222,46 +315,5 @@ class HomeAndBooksUiTest {
         composeRule.onNodeWithTag("nav_tab_books").performClick()
         composeRule.onNodeWithTag("class_menu_button").assertIsDisplayed()
         composeRule.onNodeWithTag("books_tables_slate").assertExists()
-    }
-
-    @Test
-    fun insideABookTheOldPagesStillOpenWithTheTopBar() {
-        composeRule.setContent {
-            BolBuddyTheme {
-                var state by remember {
-                    mutableStateOf(thisYear.copy(subjectsDrillLevel = SubjectsDrillLevel.SUBJECT_CHAPTERS, selectedSubjectId = 1))
-                }
-                HomeScreen(
-                    uiState = state,
-                    onBackToSubjectsGrid = { state = state.copy(subjectsDrillLevel = SubjectsDrillLevel.SUBJECTS_GRID) },
-                )
-            }
-        }
-        composeRule.onNodeWithTag("stars_value").assertIsDisplayed()
-        composeRule.onNodeWithTag("within_subject_back_btn").assertIsDisplayed()
-        composeRule.onAllNodesWithTag("books_title").assertCountEquals(0)
-        composeRule.onNodeWithTag("nav_tab_books").performClick()
-        composeRule.onNodeWithTag("books_title").assertIsDisplayed()
-    }
-
-    private class FakeVoice(private val availability: TtsVoiceAvailability) : TtsEngine {
-        val spoken = mutableListOf<String>()
-        var language = ""
-        var wasCancelled = false
-
-        override suspend fun checkAvailability(languageTag: String) = availability
-
-        override suspend fun speak(text: String, languageTag: String) {
-            spoken += text
-            language = languageTag
-            try {
-                awaitCancellation()
-            } finally {
-                wasCancelled = true
-            }
-        }
-
-        override fun stop() = Unit
-        override fun release() = Unit
     }
 }

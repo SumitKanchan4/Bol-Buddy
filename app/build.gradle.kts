@@ -41,6 +41,11 @@ android {
         jvmTarget = "17"
     }
 
+    bundle {
+        // Google Play would leave out Hindi on an English phone, and the switch in Settings would do nothing.
+        language { enableSplit = false }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -64,6 +69,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.appcompat) // app language on every Android version
     implementation(libs.androidx.navigation.compose)
 
     implementation(platform(libs.androidx.compose.bom))
@@ -91,4 +97,6 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.room.runtime)
+    androidTestImplementation(libs.androidx.datastore.preferences)
 }

@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.bolbuddy.core.data.PracticeHistoryStore
-import com.bolbuddy.core.domain.FeedbackSignal
+import com.bolbuddy.core.domain.StepStatus
 import com.bolbuddy.core.domain.TableSessionEngine
 import com.bolbuddy.core.domain.TableSessionState
 import com.bolbuddy.core.speech.AsrConfig
@@ -16,15 +16,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * UI snapshot for [TablePracticeScreen] combining [TableSessionState] with microphone status.
+ * UI snapshot for [TablePracticeRouteScreen] combining [TableSessionState] with microphone status.
  */
 data class TablePracticeUiState(
     val session: TableSessionState,
-    val isEngineReady: Boolean = false,
+    /** The microphone was asked for but is not open yet: the first time this takes a moment. */
+    val isStarting: Boolean = false,
     val isListening: Boolean = false,
     val micAmplitude: Float = 0f,
     val liveTranscript: String = "",
-    val asrError: String? = null,
+    val hasMicProblem: Boolean = false,
     val isSavedToHistory: Boolean = false,
 )
 
@@ -55,34 +56,23 @@ class TablePracticeViewModel(
                 when (event) {
                     AsrEvent.Ready -> {
                         _uiState.value = _uiState.value.copy(
-                            isEngineReady = true,
+                            isStarting = false,
                             isListening = true,
-                            asrError = null,
+                            hasMicProblem = false,
                         )
                     }
                     AsrEvent.SpeechActivity -> Unit
                     is AsrEvent.Amplitude -> {
                         _uiState.value = _uiState.value.copy(micAmplitude = event.level)
                     }
-                    is AsrEvent.PartialText -> {
-                        val updatedSession = engine.onTranscript(event.text, isFinal = false)
-                        _uiState.value = _uiState.value.copy(
-                            session = updatedSession,
-                            liveTranscript = event.text,
-                        )
-                    }
-                    is AsrEvent.FinalText -> {
-                        val updatedSession = engine.onTranscript(event.text, isFinal = true)
-                        _uiState.value = _uiState.value.copy(
-                            session = updatedSession,
-                            liveTranscript = event.text,
-                        )
-                    }
+                    is AsrEvent.PartialText -> hear(event.text, isFinal = false)
+                    is AsrEvent.FinalText -> hear(event.text, isFinal = true)
                     AsrEvent.UnrecognizedSpeech -> Unit
                     is AsrEvent.Error -> {
                         _uiState.value = _uiState.value.copy(
+                            isStarting = false,
                             isListening = false,
-                            asrError = event.message,
+                            hasMicProblem = true,
                         )
                     }
                     AsrEvent.Stopped -> {
@@ -97,9 +87,10 @@ class TablePracticeViewModel(
     }
 
     fun startListening() {
-        if (_uiState.value.isListening || _uiState.value.session.isFinished) return
+        val state = _uiState.value
+        if (state.isStarting || state.isListening || state.session.isFinished) return
+        _uiState.value = state.copy(isStarting = true, hasMicProblem = false)
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(asrError = null)
             asrEngine.startListening(
                 AsrConfig(
                     modelDirPath = modelDirPath,
@@ -112,17 +103,17 @@ class TablePracticeViewModel(
     }
 
     fun stopListening() {
+        _uiState.value = _uiState.value.copy(isStarting = false)
         viewModelScope.launch {
             asrEngine.stopListening()
         }
     }
 
-    /**
-     * Allows manual transcript injection during testing or silent accessibility fallback.
-     */
-    fun submitTranscriptForTest(transcript: String, isFinal: Boolean = true) {
-        val updated = engine.onTranscript(transcript, isFinal = isFinal)
-        _uiState.value = _uiState.value.copy(session = updated, liveTranscript = transcript)
+    private fun hear(words: String, isFinal: Boolean) {
+        if (_uiState.value.session.isFinished) return
+        val updated = engine.onTranscript(words, isFinal)
+        _uiState.value = _uiState.value.copy(session = updated, liveTranscript = words)
+        if (updated.currentStepIndex > updated.steps.lastIndex) finishSession()
     }
 
     /**
@@ -139,7 +130,8 @@ class TablePracticeViewModel(
         viewModelScope.launch {
             asrEngine.stopListening()
             val summary = finishedState.summary
-            if (summary != null && !_uiState.value.isSavedToHistory) {
+            val hasSaidSomething = finishedState.steps.any { it.status != StepStatus.PENDING }
+            if (summary != null && hasSaidSomething && !_uiState.value.isSavedToHistory) {
                 runCatching { dataRepository.saveTableSummary(profileId, summary) }
                 _uiState.value = _uiState.value.copy(isSavedToHistory = true)
             }
@@ -156,10 +148,7 @@ class TablePracticeViewModel(
                 tableNumber = engine.tableNumber,
                 waitOnMistake = engine.waitOnMistake,
             )
-            _uiState.value = TablePracticeUiState(
-                session = engine.currentState(),
-                isEngineReady = _uiState.value.isEngineReady,
-            )
+            _uiState.value = TablePracticeUiState(session = engine.currentState())
             startListening()
         }
     }
@@ -189,11 +178,4 @@ class TablePracticeViewModel(
             noisyRoomFilter = noisyRoomFilter,
         ) as T
     }
-}
-
-/**
- * Helper determining visual background highlight given current [FeedbackSignal] and active red pulse.
- */
-fun resolveVisualFeedback(signal: FeedbackSignal, isRedPulseActive: Boolean): FeedbackSignal {
-    return if (isRedPulseActive) FeedbackSignal.RED else signal
 }

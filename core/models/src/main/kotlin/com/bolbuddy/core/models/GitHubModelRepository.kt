@@ -299,7 +299,7 @@ class GitHubModelRepository(
         private const val READ_TIMEOUT_MS = 20_000
 
         const val DEFAULT_MANIFEST_URL =
-            "https://github.com/SumitKanchan4/Bol-Buddy/releases/download/models-v4/manifest.json"
+            "https://github.com/SumitKanchan4/Bol-Buddy/releases/download/models-v5/manifest.json"
 
         const val DEFAULT_FALLBACK_MANIFEST_JSON = """
             {
@@ -326,6 +326,17 @@ class GitHubModelRepository(
                   "sizeBytes": 181430754,
                   "license": "MIT / Apache-2.0",
                   "noticeText": "AI4Bharat IndicConformer Hindi (MIT) + ONNX export (Apache 2.0) + Silero VAD (MIT) powered by Sherpa-ONNX (Apache License 2.0)."
+                },
+                {
+                  "id": "tts-kokoro-v1",
+                  "name": "Kokoro-82M voice for Mithu",
+                  "language": "mul",
+                  "version": "1.0",
+                  "downloadUrl": "https://github.com/SumitKanchan4/Bol-Buddy/releases/download/models-v5/bolbuddy-tts-kokoro-v1.zip",
+                  "sha256": "b4fa892007088bed51e2aee03100be3f1aa7282e3f549d4ff7a284a026b86f33",
+                  "sizeBytes": 328597899,
+                  "license": "Apache-2.0",
+                  "noticeText": "Kokoro-82M by hexgrad (Apache License 2.0), ONNX export by k2-fsa, powered by Sherpa-ONNX (Apache License 2.0)."
                 }
               ]
             }

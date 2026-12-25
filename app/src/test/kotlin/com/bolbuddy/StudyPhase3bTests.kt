@@ -1,9 +1,10 @@
 package com.bolbuddy
 
+import com.bolbuddy.core.data.BookEntity
+import com.bolbuddy.core.data.Chapter
 import com.bolbuddy.core.data.StudyContentStore
 import com.bolbuddy.core.data.StudyQuestionEntity
 import com.bolbuddy.core.data.SubjectEntity
-import com.bolbuddy.core.data.TopicEntity
 import com.bolbuddy.core.domain.ModelPackInfo
 import com.bolbuddy.core.domain.StudyQuestionDraft
 import com.bolbuddy.core.domain.StudyQuestionType
@@ -14,17 +15,20 @@ import com.bolbuddy.core.speech.AsrConfig
 import com.bolbuddy.core.speech.AsrEngine
 import com.bolbuddy.core.speech.AsrEvent
 import com.bolbuddy.core.speech.TtsEngine
-import com.bolbuddy.ui.practice.OralQuizTurnPhase
+import com.bolbuddy.ui.study.OralQuizTurnPhase
+import com.bolbuddy.ui.study.QuizHint
 import com.bolbuddy.ui.study.StudyQuizViewModel
-import com.bolbuddy.ui.study.StudyReviewViewModel
 import com.bolbuddy.voice.VoicePackState
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -37,7 +41,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class StudyPhase3bTests {
@@ -52,64 +55,6 @@ class StudyPhase3bTests {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
-    }
-
-    @Test
-    fun `study review parses cards, respects subject language default and per-item override, and edits chapter cleanly`() = runTest {
-        val store = FakeStudyStore()
-        val vm = StudyReviewViewModel(
-            profileId = 1L,
-            initialTopicId = null,
-            initialSubjectId = null,
-            initialRawText = "Plants make food in their [leaves].\nWater freezes at ____ (zero)",
-            initialLanguageTag = "en",
-            initialQuestionType = null,
-            sourceType = "OCR",
-            studyStore = store,
-        )
-        runCurrent()
-
-        assertEquals(StudyQuestionType.FILL_BLANK, vm.uiState.value.selectedType)
-        assertEquals(2, vm.uiState.value.cards.size)
-        assertEquals("leaves", vm.uiState.value.cards[0].answerText)
-        assertEquals("zero", vm.uiState.value.cards[1].answerText)
-
-        // Create custom Science (en) subject and Chapter 1, toggle override on item #2, then save
-        vm.createSubject("Science", "en")
-        runCurrent()
-        vm.createChapter("Chapter 1: Plants")
-        runCurrent()
-        vm.cycleCardLanguageOverride(vm.uiState.value.cards[1].localId)
-
-        var savedTopicId = -1L
-        vm.saveQuestions { savedTopicId = it }
-        runCurrent()
-        assertTrue(savedTopicId > 0L)
-
-        val savedQuestions = store.getStudyQuestionsForTopic(savedTopicId)
-        assertEquals(2, savedQuestions.size)
-        assertEquals("en", savedQuestions[0].languageTag)
-        assertEquals("hi", savedQuestions[1].languageTag)
-
-        // Open existing chapter for editing -> remove item #2 -> save verifies delete
-        val editVm = StudyReviewViewModel(
-            profileId = 1L,
-            initialTopicId = savedTopicId,
-            initialSubjectId = null,
-            initialRawText = "",
-            initialLanguageTag = null,
-            initialQuestionType = null,
-            sourceType = "MANUAL",
-            studyStore = store,
-        )
-        runCurrent()
-        assertTrue(editVm.uiState.value.isEditingChapter)
-        assertEquals(2, editVm.uiState.value.cards.size)
-
-        editVm.removeCard(editVm.uiState.value.cards[1].localId)
-        editVm.saveQuestions {}
-        runCurrent()
-        assertEquals(1, store.getStudyQuestionsForTopic(savedTopicId).size)
     }
 
     @Test
@@ -164,10 +109,16 @@ class StudyPhase3bTests {
         assertEquals(OralQuizTurnPhase.LISTENING, vm.uiState.value.turnPhase)
         assertTrue(asr.isListening)
 
-        // Simulate flushed FinalText on stopListening right after >=80% Q&A partial pass
+        // Good enough (83%), but the child may still be talking: it closes after a short silence.
+        // Stopping the microphone then flushes a last FinalText, which must not count for the next question.
         asr.flushFinalOnStop = "plants make food using sunlight"
         asr.emit(AsrEvent.PartialText("plants make food using sunlight"))
         runCurrent()
+        assertEquals(OralQuizTurnPhase.LISTENING, vm.uiState.value.turnPhase)
+        advanceTimeBy(510L)
+        runCurrent()
+        assertEquals(83, vm.uiState.value.displayedItem?.lastAccuracyPercent)
+        assertEquals(listOf("water"), vm.uiState.value.displayedItem?.missedPhrases)
         assertEquals(OralQuizTurnPhase.CORRECT_FEEDBACK, vm.uiState.value.turnPhase)
         assertEquals(1L, vm.uiState.value.displayedItem?.id)
         assertEquals(0, vm.uiState.value.quiz?.redFlashCount)
@@ -185,7 +136,10 @@ class StudyPhase3bTests {
         assertEquals(OralQuizTurnPhase.WRONG_FEEDBACK, vm.uiState.value.turnPhase)
         assertEquals(50, vm.uiState.value.displayedWordAccuracyPercent)
         assertTrue(tts.spokenTexts.any { it.first == "Plants make food in their green leaves." })
-        advanceTimeBy(150L)
+        // After a miss the page waits for the child
+        advanceUntilIdle()
+        assertEquals(OralQuizTurnPhase.WRONG_FEEDBACK, vm.uiState.value.turnPhase)
+        vm.nextQuestion()
         advanceUntilIdle()
 
         assertTrue(vm.uiState.value.quiz?.isFinished == true)
@@ -385,7 +339,7 @@ class StudyPhase3bTests {
         assertEquals(OralQuizTurnPhase.WRONG_FEEDBACK, vm.uiState.value.turnPhase)
         assertTrue(tts.spokenTexts.any { it.first.contains("chlorophyll") })
 
-        advanceTimeBy(100L)
+        vm.nextQuestion()
         runCurrent()
         assertEquals(32L, vm.uiState.value.displayedItem?.id)
         assertEquals(OralQuizTurnPhase.LISTENING, vm.uiState.value.turnPhase)
@@ -400,6 +354,7 @@ class StudyPhase3bTests {
         runCurrent()
         assertEquals(OralQuizTurnPhase.WRONG_FEEDBACK, vm.uiState.value.turnPhase)
         assertEquals("roots grow inside soil", vm.uiState.value.liveTranscript)
+        vm.nextQuestion()
         advanceUntilIdle()
         assertTrue(vm.uiState.value.quiz?.isFinished == true)
         assertEquals(2, vm.uiState.value.quiz?.redFlashCount)
@@ -503,10 +458,177 @@ class StudyPhase3bTests {
         suspend fun emit(event: AsrEvent) = flow.emit(event)
     }
 
+    @Test
+    fun `a mix asks from every chapter of the subject and is saved under the subject`() = runTest {
+        val store = FakeStudyStore()
+        for (title in listOf("The Kind Potter", "The Banyan Tree")) {
+            val chapter = store.ensureChapter(subjectId = 1L, chapterTitle = title)
+            store.saveStudyQuestions(chapter.id, listOf(StudyQuestionDraft("Ask $title", "answer", StudyQuestionType.QA)), "en", "MANUAL")
+        }
+        val vm = StudyQuizViewModel(
+            topicId = -1L,
+            waitOnMistake = false,
+            profileId = 1L,
+            asrEngine = FakeStudyAsrEngine(),
+            ttsEngine = FakeStudyTtsEngine(),
+            studyStore = store,
+            voicePackStateFlow = MutableStateFlow(readyEnVoiceState()),
+            mixSubjectId = 1L,
+            mixTitle = "Mixed questions",
+        )
+        advanceUntilIdle()
+        val quiz = vm.uiState.value.quiz!!
+        assertEquals("English", quiz.subjectName)
+        assertEquals("Mixed questions", quiz.chapterTitle)
+        assertEquals(2, quiz.items.size)
+
+        vm.skipQuestion()
+        vm.finishSession()
+        advanceUntilIdle()
+        assertEquals(null to 1L, store.savedUnder)
+    }
+
+    @Test
+    fun `say it now asks only the one question that Reports opened`() = runTest {
+        val store = FakeStudyStore()
+        val chapter = store.ensureChapter(subjectId = 1L, chapterTitle = "The Banyan Tree")
+        val drafts = listOf("Where do birds rest?", "Who sits in the shade?").map { StudyQuestionDraft(it, "answer", StudyQuestionType.QA) }
+        store.saveStudyQuestions(chapter.id, drafts, "en", "MANUAL")
+        val second = store.getStudyQuestionsForTopic(chapter.id, null)[1]
+        val vm = StudyQuizViewModel(
+            topicId = chapter.id,
+            waitOnMistake = false,
+            profileId = 1L,
+            asrEngine = FakeStudyAsrEngine(),
+            ttsEngine = FakeStudyTtsEngine(),
+            studyStore = store,
+            voicePackStateFlow = MutableStateFlow(readyEnVoiceState()),
+            onlyQuestionId = second.id,
+        )
+        advanceUntilIdle()
+        assertEquals(listOf("Who sits in the shade?"), vm.uiState.value.quiz!!.items.map { it.promptText })
+    }
+
+    private fun TestScope.startedQuiz(asr: FakeStudyAsrEngine, store: FakeStudyStore, tts: FakeStudyTtsEngine = FakeStudyTtsEngine()): StudyQuizViewModel {
+        fun blank(id: Long, answer: String) =
+            StudyQuizItem(id = id, type = StudyQuestionType.FILL_BLANK, promptText = "Fish live in ____ $id.", expectedAnswer = answer, languageTag = "en")
+        val vm = StudyQuizViewModel(
+            topicId = 5L,
+            waitOnMistake = false,
+            profileId = 1L,
+            asrEngine = asr,
+            ttsEngine = tts,
+            studyStore = store,
+            voicePackStateFlow = MutableStateFlow(readyEnVoiceState()),
+            initialItems = listOf(blank(1L, "water"), blank(2L, "rivers"), blank(3L, "ponds")),
+            correctFeedbackDelayMs = 50L,
+            postTtsCooldownMs = 0L,
+            noSpeechTimeoutMs = 2_000L,
+        )
+        runCurrent()
+        vm.startOrResumeQuiz()
+        runCurrent()
+        assertEquals(OralQuizTurnPhase.LISTENING, vm.uiState.value.turnPhase)
+        return vm
+    }
+
+    @Test
+    fun `silence is never marked wrong, the microphone rests until it is tapped`() = runTest {
+        val store = FakeStudyStore()
+        val asr = FakeStudyAsrEngine()
+        val vm = startedQuiz(asr, store)
+
+        advanceUntilIdle()
+        assertEquals(OralQuizTurnPhase.IDLE, vm.uiState.value.turnPhase)
+        assertEquals(QuizHint.NOT_HEARD, vm.uiState.value.hint)
+        assertFalse(asr.isListening)
+        assertEquals(0, vm.uiState.value.quiz?.attemptedCount)
+
+        vm.onMicTapped()
+        runCurrent()
+        assertEquals(1L, vm.uiState.value.displayedItem?.id)
+        assertTrue(asr.isListening)
+
+        // Leaving without a single answer leaves no 0% behind in the reports
+        vm.finishSession()
+        advanceUntilIdle()
+        assertTrue(store.savedSummaries.isEmpty())
+    }
+
+    @Test
+    fun `tapping the microphone while Mithu asks starts listening at once`() = runTest {
+        val asr = FakeStudyAsrEngine()
+        val tts = FakeStudyTtsEngine()
+        val vm = startedQuiz(asr, FakeStudyStore(), tts)
+        tts.speakingMs = 5_000L
+        vm.repeatPrompt()
+        runCurrent()
+        assertEquals(OralQuizTurnPhase.SPEAKING_PROMPT, vm.uiState.value.turnPhase)
+        assertFalse(asr.isListening)
+
+        vm.onMicTapped()
+        runCurrent()
+        assertEquals(OralQuizTurnPhase.LISTENING, vm.uiState.value.turnPhase)
+        assertTrue(asr.isListening)
+    }
+
+    @Test
+    fun `say again replaces a wrong answer, and skipping the repeat keeps a right one`() = runTest {
+        val store = FakeStudyStore()
+        val asr = FakeStudyAsrEngine()
+        val vm = startedQuiz(asr, store)
+
+        asr.emit(AsrEvent.FinalText("sand"))
+        advanceUntilIdle()
+        assertEquals(OralQuizTurnPhase.WRONG_FEEDBACK, vm.uiState.value.turnPhase)
+        assertEquals("sand", vm.uiState.value.displayedItem?.heardText)
+        vm.sayAgain()
+        runCurrent()
+        assertEquals(1L, vm.uiState.value.displayedItem?.id)
+        assertEquals(OralQuizTurnPhase.LISTENING, vm.uiState.value.turnPhase)
+        asr.emit(AsrEvent.FinalText("water"))
+        runCurrent()
+        assertEquals(OralQuizTurnPhase.CORRECT_FEEDBACK, vm.uiState.value.turnPhase)
+
+        vm.sayAgain()
+        runCurrent()
+        vm.skipQuestion()
+        runCurrent()
+        assertEquals(2L, vm.uiState.value.displayedItem?.id)
+
+        // Stopping here counts the one answered question, not the two never asked
+        vm.finishSession()
+        advanceUntilIdle()
+        val saved = store.savedSummaries.single()
+        assertEquals(100, saved.accuracyPercent)
+        assertEquals(1, saved.attemptedCount)
+        assertTrue(saved.mistakes.isEmpty())
+        assertTrue(saved.missedItems.isEmpty())
+        assertTrue("three stars need every question", saved.starsEarned < 3)
+    }
+
+    @Test
+    fun `a skipped question shows its answer and comes back in the missed ones`() = runTest {
+        val store = FakeStudyStore()
+        val tts = FakeStudyTtsEngine()
+        val vm = startedQuiz(FakeStudyAsrEngine(), store, tts)
+
+        vm.skipQuestion()
+        advanceUntilIdle()
+        assertEquals(1L, vm.uiState.value.displayedItem?.id)
+        assertEquals("Fish live in water 1.", tts.spokenTexts.last().first)
+
+        vm.finishSession()
+        advanceUntilIdle()
+        assertEquals(listOf(1L), store.savedSummaries.single().missedItems.map { it.id })
+    }
+
     private class FakeStudyTtsEngine : TtsEngine {
         val spokenTexts = mutableListOf<Pair<String, String>>()
+        var speakingMs = 0L
         override suspend fun speak(text: String, languageTag: String) {
             spokenTexts += (text to languageTag)
+            delay(speakingMs)
         }
         override fun stop() = Unit
         override fun release() = Unit
@@ -520,12 +642,10 @@ class StudyPhase3bTests {
                 SubjectEntity(id = 2L, profileId = 1L, name = "Hindi", languageTag = "hi"),
             ),
         )
-        private val chapters = mutableListOf<TopicEntity>()
+        private val chapters = mutableListOf<Chapter>()
         private val questions = MutableStateFlow<List<StudyQuestionEntity>>(emptyList())
         val savedSummaries = mutableListOf<StudyQuizSummary>()
-
-        override fun observeStudyQuestions(profileId: Long): Flow<List<StudyQuestionEntity>> =
-            questions.map { list -> list.filter { it.profileId == profileId } }
+        var savedUnder: Pair<Long?, Long?>? = null
 
         override fun observeSubjects(profileId: Long): Flow<List<SubjectEntity>> =
             subjects.map { list -> list.filter { it.profileId == profileId } }
@@ -541,38 +661,37 @@ class StudyPhase3bTests {
             return created
         }
 
-        override suspend fun updateSubjectLanguage(subjectId: Long, languageTag: String) {
-            subjects.value = subjects.value.map { if (it.id == subjectId) it.copy(languageTag = languageTag) else it }
-        }
-
-        override suspend fun ensureChapter(subjectId: Long, chapterTitle: String): TopicEntity {
+        override suspend fun ensureChapter(subjectId: Long, chapterTitle: String, bookId: Long?): Chapter {
             val existing = chapters.firstOrNull { it.subjectId == subjectId && it.title.equals(chapterTitle, ignoreCase = true) }
             if (existing != null) return existing
-            val created = TopicEntity(id = seq++, subjectId = subjectId, title = chapterTitle)
+            val created = Chapter(id = seq++, subjectId = subjectId, title = chapterTitle)
             chapters += created
             return created
         }
 
-        override suspend fun getTopicsForProfile(profileId: Long): List<TopicEntity> = chapters.toList()
-        override suspend fun getTopicById(topicId: Long): TopicEntity? = chapters.firstOrNull { it.id == topicId }
+        override suspend fun getBooksOf(subjectId: Long): List<BookEntity> = emptyList()
+        override suspend fun getChaptersOfKid(profileId: Long): List<Chapter> = chapters.toList()
+        override suspend fun getChapter(topicId: Long): Chapter? = chapters.firstOrNull { it.id == topicId }
 
         override suspend fun getStudyQuestionsForTopic(topicId: Long, questionType: StudyQuestionType?): List<StudyQuestionEntity> =
             questions.value.filter {
                 it.topicId == topicId && (questionType == null || it.questionType == questionType.name)
             }
 
+        override suspend fun getMixedQuestions(subjectId: Long, bookId: Long?, limit: Int): List<StudyQuestionEntity> {
+            val inSubject = chapters.filter { it.subjectId == subjectId }.map { it.id }
+            return questions.value.filter { it.topicId in inSubject }.take(limit)
+        }
+
         override suspend fun saveStudyQuestions(
-            profileId: Long,
             topicId: Long,
             drafts: List<StudyQuestionDraft>,
             defaultLanguageTag: String,
             sourceType: String,
-            replaceExistingForType: StudyQuestionType?,
         ): Int {
             val inserted = drafts.map { d ->
                 StudyQuestionEntity(
                     id = seq++,
-                    profileId = profileId,
                     topicId = topicId,
                     questionType = d.type.name,
                     promptText = d.promptText,
@@ -599,9 +718,12 @@ class StudyPhase3bTests {
             questions.value = questions.value.filterNot { it.topicId == topicId }
         }
 
-        override suspend fun saveStudySummary(profileId: Long, summary: StudyQuizSummary, topicId: Long?): Long {
+        override suspend fun saveStudySummary(profileId: Long, summary: StudyQuizSummary, topicId: Long?, subjectId: Long?): Long {
             savedSummaries += summary
+            savedUnder = topicId to subjectId
             return savedSummaries.size.toLong()
         }
+
+        override suspend fun saveTimesTableSummary(profileId: Long, summary: StudyQuizSummary): Long = error("not for chapters")
     }
 }

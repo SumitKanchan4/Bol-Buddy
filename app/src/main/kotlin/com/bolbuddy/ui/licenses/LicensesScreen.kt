@@ -64,6 +64,12 @@ private val openSourceAttributions = listOf(
         notice = "On-device Hindi Conformer CTC speech recognition model by AI4Bharat (MIT License); quantized ONNX export via sherpa-onnx.",
     ),
     LicenseEntry(
+        name = "Kokoro-82M (ONNX)",
+        author = "hexgrad",
+        license = "Apache License 2.0",
+        notice = "Mithu's own voice, with the English word list of the misaki project. Licensed under the Apache License, Version 2.0; converted to ONNX via k2-fsa/sherpa-onnx.",
+    ),
+    LicenseEntry(
         name = "Google ML Kit Text Recognition v2 (Latin & Devanagari)",
         author = "Google LLC",
         license = "Google APIs Terms of Service / Apache License 2.0",
@@ -82,7 +88,7 @@ private val openSourceAttributions = listOf(
         notice = "Cross-platform inference engine licensed under the MIT License.",
     ),
     LicenseEntry(
-        name = "AndroidX Jetpack (Compose, Room, DataStore, Lifecycle, Navigation)",
+        name = "AndroidX Jetpack (AppCompat, Compose, Room, DataStore, Lifecycle, Navigation)",
         author = "The Android Open Source Project",
         license = "Apache License 2.0",
         notice = "Copyright (C) The Android Open Source Project. Licensed under Apache 2.0.",
@@ -104,6 +110,12 @@ private val openSourceAttributions = listOf(
         author = "Girish Dalvi, Ek Type",
         license = FONT_LICENSE,
         notice = "Copyright (c) 2014, Girish Dalvi, Ek Type. All rights reserved. Licence text: https://openfontlicense.org.",
+    ),
+    LicenseEntry(
+        name = "Kalam (font)",
+        author = "Indian Type Foundry",
+        license = FONT_LICENSE,
+        notice = "Copyright (c) 2014, Indian Type Foundry (info@indiantypefoundry.com). Licence text: https://openfontlicense.org.",
     ),
 )
 

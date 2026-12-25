@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.BolBuddy" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.BolBuddy" parent="Theme.AppCompat.Light.NoActionBar">
+        <!-- The phone's own dialogs, such as the clock: BolBuddyColors.PrimaryBlue, which XML cannot read. -->
+        <item name="colorAccent">#2546D0</item>
+    </style>
 </resources>

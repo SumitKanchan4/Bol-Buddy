@@ -40,12 +40,12 @@ data class PoemSessionSummary(
     val languageTag: String,
     val totalLines: Int,
     val linesCompletedCount: Int,
+    /** Lines said right. [linesCompletedCount] also counts the ones said wrong. */
+    val correctCount: Int,
     val redCount: Int,
     val mistakes: List<PoemMistake>,
     val starsEarned: Int,
 ) {
-    val isCleanRun: Boolean
-        get() = totalLines > 0 && redCount == 0 && linesCompletedCount >= ((totalLines * 3 + 3) / 4)
 }
 
 /**
@@ -148,10 +148,10 @@ object PoemTextNormalizer {
             else -> 0
         }
         if (allowedEdits == 0 || maxLen - minLen > allowedEdits) return false
-        return levenshteinDistance(expected, spoken) <= allowedEdits
+        return editDistance(expected, spoken) <= allowedEdits
     }
 
-    private fun levenshteinDistance(a: String, b: String): Int {
+    internal fun editDistance(a: String, b: String): Int {
         val m = a.length
         val n = b.length
         var prev = IntArray(n + 1) { it }
@@ -489,6 +489,7 @@ class PoemMatcher(
             languageTag = state.languageTag,
             totalLines = state.lines.size,
             linesCompletedCount = completed,
+            correctCount = state.lines.count { it.status == PoemLineStatus.CORRECT },
             redCount = state.redFlashCount,
             mistakes = state.mistakes,
             starsEarned = stars,

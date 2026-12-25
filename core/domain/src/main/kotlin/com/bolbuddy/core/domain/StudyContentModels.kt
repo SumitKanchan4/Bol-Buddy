@@ -1,15 +1,18 @@
 package com.bolbuddy.core.domain
 
 /**
- * Supported study item types in Slice 3B alongside Tables and Poems.
+ * What can be practised in a chapter, besides its poems.
  */
 enum class StudyQuestionType(
     val label: String,
     val shortLabel: String,
+    /** A dictation word is its own answer, so it is saved once, as the prompt. */
+    val hasAnswer: Boolean = true,
 ) {
     QA(label = "Question & Answer", shortLabel = "Q&A"),
     FILL_BLANK(label = "Fill in the Blanks", shortLabel = "Blanks"),
     WORD_MEANING(label = "Word Meanings", shortLabel = "Meanings"),
+    DICTATION(label = "Dictation", shortLabel = "Dictation", hasAnswer = false),
     ;
 
     companion object {
@@ -26,7 +29,13 @@ data class StudyQuestionDraft(
     val answerText: String,
     val type: StudyQuestionType,
     val languageOverrideTag: String? = null,
-)
+) {
+    /** Trimmed and ready to save, or `null` while something is missing. */
+    fun completed(): StudyQuestionDraft? {
+        val draft = copy(promptText = promptText.trim(), answerText = if (type.hasAnswer) answerText.trim() else "")
+        return draft.takeIf { it.promptText.isNotEmpty() && (it.answerText.isNotEmpty() || !type.hasAnswer) }
+    }
+}
 
 /**
  * Shared 3-tier accuracy badge color rule (`>=80%` Green, `50–79%` Amber, `<50%` Red).

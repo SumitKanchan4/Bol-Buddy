@@ -7,10 +7,11 @@ package com.bolbuddy.core.domain
 object StudyTextParser {
 
     private val leadingNumberPrefixRegex = Regex("""^\s*(?:Q\.?\s*\d+|\d+|[a-zA-Z])\s*[.):\-]\s+""")
+    private val questionNumberRegex = Regex("""^\s*(\d{1,2})\s*[.):]\s*\S.*""")
     private val blankMarkerRegex = Regex("""_{2,}|\.{3,}|\[blank]|\(\s*\)""", RegexOption.IGNORE_CASE)
     private val inlineBracketAnswerRegex = Regex("""\[([^\[\]]+)]""")
     private val trailingParenAnswerRegex = Regex("""^(.*?(?:_{2,}|\.{3,}|\[blank]|\(\s*\))\S*(?:\s+\S+)*?)\s*\(([^()]{1,48})\)\s*[.।?!]*$""", RegexOption.IGNORE_CASE)
-    private val inlineSeparatorRegex = Regex("""\s+(?:-|—|–|:|=|->|→)\s+|\t+""")
+    private val inlineSeparatorRegex = Regex("""\s+(?:-|—|–|:|=|->|→)\s+|:\s+|\t+""")
     private val trailingAnswerHintRegex = Regex("""^(.*?)\s+(?:->|→|\bAns\.?:|\bAnswer:|\bउत्तर:)\s*(.+)$""", RegexOption.IGNORE_CASE)
 
     private val qaQuestionPrefixRegex = Regex(
@@ -25,51 +26,44 @@ object StudyTextParser {
     private val indexedKeyItemRegex = Regex("""^\s*(?:\(?\d+\)?[.):]?)\s*(.+)$""")
 
     private val sectionHeaderIgnoreRegex = Regex(
-        """^\s*(?:word\s+meanings?|words?\s*[-:/]\s*meanings?|fill\s+in\s+the\s+blanks?|questions?\s*(?:&|and)\s*answers?|vocabulary|शब्द\s*[-:/]?\s*अर्थ|प्रश्न\s*[-:/]?\s*उत्तर|रिक्त\s+स्थान)\s*[:\-]*\s*$""",
+        """^\s*(?:word\s+meanings?|words?\s*[-:/]\s*meanings?|fill\s+in\s+the\s+blanks?|questions?\s*(?:&|and)\s*answers?|vocabulary|dictation(?:\s+words?)?|spellings?(?:\s+words?)?|श्रुतलेख|शब्द\s*[-:/]?\s*अर्थ|प्रश्न\s*[-:/]?\s*उत्तर|रिक्त\s+स्थान)\s*[:\-]*\s*$""",
         RegexOption.IGNORE_CASE,
     )
 
-    /**
-     * Infers the best matching [StudyQuestionType] from raw multi-line text heuristics.
-     */
-    fun detectQuestionType(rawText: String): StudyQuestionType {
-        val lines = nonBlankLines(rawText).filterNot { sectionHeaderIgnoreRegex.matches(it) }
-        if (lines.isEmpty()) return StudyQuestionType.QA
+    private val wordListSeparatorRegex = Regex("""[,;|/\t]|\s{2,}""")
 
-        val blankCount = lines.count { blankMarkerRegex.containsMatchIn(it) || inlineBracketAnswerRegex.containsMatchIn(it) }
-        if (blankCount > 0 && blankCount * 2 >= lines.size.coerceAtMost(4)) {
-            return StudyQuestionType.FILL_BLANK
-        }
-
-        val qaCueCount = lines.count {
-            qaQuestionPrefixRegex.matches(it) || qaAnswerPrefixRegex.matches(it) || it.trimEnd().endsWith('?')
-        }
-        if (qaCueCount > 0) return StudyQuestionType.QA
-
-        val pairLines = lines.count { inlineSeparatorRegex.containsMatchIn(stripLeadingBullet(it)) }
-        if (pairLines > 0 && pairLines * 2 >= lines.size) {
-            return StudyQuestionType.WORD_MEANING
-        }
-        return StudyQuestionType.QA
-    }
+    /** Up to this many words on one line are one item ("ice cream"); more are a list. */
+    private const val MAX_WORDS_IN_ITEM = 2
 
     /**
-     * Parses [rawText] according to [targetType] (or auto-detects when `null`).
+     * Parses [rawText] according to [targetType].
      */
     fun parse(
         rawText: String,
-        targetType: StudyQuestionType? = null,
+        targetType: StudyQuestionType,
     ): List<StudyQuestionDraft> {
-        val type = targetType ?: detectQuestionType(rawText)
         val lines = nonBlankLines(rawText).filterNot { sectionHeaderIgnoreRegex.matches(it) }
         if (lines.isEmpty()) return emptyList()
 
-        return when (type) {
+        return when (targetType) {
             StudyQuestionType.WORD_MEANING -> parseWordMeanings(lines)
             StudyQuestionType.FILL_BLANK -> parseFillBlanks(lines)
             StudyQuestionType.QA -> parseQa(lines)
+            StudyQuestionType.DICTATION -> parseDictation(lines)
         }
     }
+
+    /** One word on a line, or several with commas or spaces between them. A word given twice is asked once. */
+    private fun parseDictation(lines: List<String>): List<StudyQuestionDraft> = lines
+        .flatMap { stripLeadingBullet(it).split(wordListSeparatorRegex) }
+        .flatMap { part -> part.trim().split(' ').let { words -> if (words.size > MAX_WORDS_IN_ITEM) words else listOf(part) } }
+        .map { word -> word.trim { !it.isLetter() && it.category !in vowelSigns } }
+        .filter { it.isNotEmpty() }
+        .distinctBy { it.lowercase() }
+        .map { StudyQuestionDraft(promptText = it, answerText = "", type = StudyQuestionType.DICTATION) }
+
+    /** A Hindi word can end with one of these; they are not letters by themselves. */
+    private val vowelSigns = setOf(CharCategory.COMBINING_SPACING_MARK, CharCategory.NON_SPACING_MARK)
 
     private fun parseWordMeanings(lines: List<String>): List<StudyQuestionDraft> {
         val drafts = mutableListOf<StudyQuestionDraft>()
@@ -208,6 +202,7 @@ object StudyTextParser {
     private fun parseQa(lines: List<String>): List<StudyQuestionDraft> {
         val drafts = mutableListOf<StudyQuestionDraft>()
         var currentQuestion: String? = null
+        var currentNumber: Int? = null
         val answerParts = mutableListOf<String>()
 
         fun flushPair() {
@@ -245,13 +240,17 @@ object StudyTextParser {
                 ?: qaQuestionPrefixRegex.matchEntire(normalizedLine)
             val explicitA = qaAnswerPrefixRegex.matchEntire(trimmed)
                 ?: qaAnswerPrefixRegex.matchEntire(normalizedLine)
-            val looksLikeNewQuestion = explicitQ != null ||
-                (trimmed.endsWith('?') && (currentQuestion == null || answerParts.isNotEmpty()))
+            val number = questionNumberRegex.matchEntire(trimmed)?.groupValues?.get(1)?.toInt()
+            // "2. Describe the tree." after question 1, unless the answer to question 1 is itself a numbered list.
+            val isNextNumber = number != null && number == currentNumber?.plus(1) && answerParts.none(questionNumberRegex::matches)
+            val looksLikeNewQuestion = isNextNumber ||
+                (trimmed.endsWith('?') && (currentQuestion?.endsWith('?') != false || answerParts.isNotEmpty()))
 
             when {
                 explicitQ != null -> {
                     flushPair()
                     currentQuestion = explicitQ.groupValues[1].trim()
+                    currentNumber = null
                 }
                 explicitA != null -> {
                     val text = explicitA.groupValues[1].trim()
@@ -264,9 +263,11 @@ object StudyTextParser {
                 looksLikeNewQuestion -> {
                     flushPair()
                     currentQuestion = normalizedLine
+                    currentNumber = number
                 }
                 currentQuestion == null -> {
                     currentQuestion = normalizedLine
+                    currentNumber = number
                 }
                 else -> {
                     answerParts += trimmed

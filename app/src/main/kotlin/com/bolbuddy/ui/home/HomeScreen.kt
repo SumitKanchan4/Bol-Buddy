@@ -1,22 +1,13 @@
 package com.bolbuddy.ui.home
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -24,159 +15,251 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
 import com.bolbuddy.R
-import com.bolbuddy.core.data.KidProfileEntity
 import com.bolbuddy.core.data.PoemItemEntity
 import com.bolbuddy.core.data.SubjectEntity
-import com.bolbuddy.core.data.TopicEntity
-import com.bolbuddy.core.domain.ChapterShiftHighlight
-import com.bolbuddy.core.domain.ParentLockChallenge
-import com.bolbuddy.core.domain.ParentLockGenerator
+import com.bolbuddy.core.domain.ClassCatalog
+import com.bolbuddy.core.domain.LittleKind
+import com.bolbuddy.core.domain.PageLook
+import com.bolbuddy.core.domain.PlanTarget
 import com.bolbuddy.core.domain.ReportPeriod
 import com.bolbuddy.core.domain.StudyQuestionType
 import com.bolbuddy.core.speech.TtsEngine
+import com.bolbuddy.ui.add.AddLessonSheet
+import com.bolbuddy.ui.add.AddWay
+import com.bolbuddy.ui.components.StatusBarIcons
 import com.bolbuddy.ui.components.rememberPageReader
+import com.bolbuddy.ui.components.rememberParentCheck
+import com.bolbuddy.ui.little.LittleHomeContent
+import com.bolbuddy.ui.plan.PlanContent
+import com.bolbuddy.ui.plan.tableTitle
+import com.bolbuddy.ui.reports.BookReportContent
+import com.bolbuddy.ui.reports.ItemsReportContent
+import com.bolbuddy.ui.reports.ReportPage
+import com.bolbuddy.ui.reports.ReportsContent
 import com.bolbuddy.ui.theme.BolBuddyColors
+import java.time.LocalDate
 
 /**
- * Main 4-tab shell (`Home`, `Books`, `Reports`, `Settings`) with the dialogs and the parent lock they share.
- * `Home` and `Books` bring their own header (ADR-017). The other pages keep the top bar until they are redesigned.
+ * The four tabs (`Home`, `Books`, `Plan`, `Reports`) with the dialogs and the parent lock they share.
+ * Every page brings its own header, which also colours the space behind the status bar (ADR-017).
  */
 @Composable
 fun HomeScreen(
     uiState: HomeUiState,
     onSelectTab: (HomeTab) -> Unit = {},
     onMarkParentUnlocked: () -> Unit = {},
-    onSelectProfile: (Long) -> Unit = {},
-    onCreateProfile: (name: String, avatarKey: String, ageYears: Int?, initialClass: String) -> Unit = { _, _, _, _ -> },
-    onUpdateProfile: (name: String, avatarKey: String, ageYears: Int?) -> Unit = { _, _, _ -> },
-    onSwitchActiveClass: (String) -> Unit = {},
-    onPromoteClass: (targetClass: String, deleteOldAssets: Boolean) -> Unit = { _, _ -> },
-    onOpenTables: (fromLabel: String) -> Unit = {},
+    onChangeKid: () -> Unit = {},
+    onOpenParents: () -> Unit = {},
+    onOpenTables: () -> Unit = {},
     onStartLesson: (topicId: Long) -> Unit = {},
     onStartTable: (tableNumber: Int) -> Unit = {},
+    onStartPlanned: (PlanTarget, minutes: Int?) -> Unit = { _, _ -> },
+    onAddToPlan: (topicId: Long?, weekday: Int?) -> Unit = { _, _ -> },
+    onRemoveFromPlan: (lessonId: Long) -> Unit = {},
+    onAddExam: (subjectId: Long, day: LocalDate) -> Unit = { _, _ -> },
+    onRemoveExam: (examId: Long) -> Unit = {},
+    onStartTableQuiz: (fromTable: Int, toTable: Int) -> Unit = { _, _ -> },
     onFixMissed: () -> Unit = {},
     onViewClass: (String) -> Unit = {},
     onOpenSubject: (Long) -> Unit = {},
+    onOpenBook: (bookId: Long) -> Unit = {},
+    onAddBook: (subjectId: Long, title: String, firstTitle: String?) -> Unit = { _, _, _ -> },
+    onRenameBook: (bookId: Long, title: String) -> Unit = { _, _ -> },
+    onDeleteBook: (bookId: Long) -> Unit = {},
     onOpenChapter: (Long) -> Unit = {},
     onBackToSubjectsGrid: () -> Unit = {},
     onBackToSubjectChapters: () -> Unit = {},
     onCreateSubject: (name: String, languageTag: String) -> Unit = { _, _ -> },
     onCreateChapter: (subjectId: Long, title: String) -> Unit = { _, _ -> },
     onPracticeSubjectMix: (SubjectEntity) -> Unit = {},
-    onPracticeChapterMix: (TopicEntity) -> Unit = {},
     onSelectPoem: (PoemItemEntity) -> Unit = {},
+    onStartLittle: (LittleKind) -> Unit = {},
     onEditPoem: (PoemItemEntity) -> Unit = {},
     onDeletePoem: (Long) -> Unit = {},
-    onCaptureStudyPhoto: (subjectId: Long?, topicId: Long?) -> Unit = { _, _ -> },
-    onPickStudyFromGallery: (subjectId: Long?, topicId: Long?) -> Unit = { _, _ -> },
-    onAddManualStudy: (subjectId: Long?, topicId: Long?, openDictate: Boolean) -> Unit = { _, _, _ -> },
+    onAddLesson: (topicId: Long, AddWay) -> Unit = { _, _ -> },
     onStartStudyQuiz: (topicId: Long, filterType: StudyQuestionType?) -> Unit = { _, _ -> },
     onEditStudyChapter: (Long) -> Unit = {},
     onDeleteStudyChapter: (Long) -> Unit = {},
     onSelectReportPeriod: (ReportPeriod) -> Unit = {},
-    onPracticeReportHighlight: (ChapterShiftHighlight) -> Unit = {},
-    onToggleParentLock: (Boolean) -> Unit = {},
-    onToggleCloudBackup: (Boolean) -> Unit = {},
-    onToggleAutoReadMistakes: (Boolean) -> Unit = {},
-    onToggleWaitOnMistake: (Boolean) -> Unit = {},
-    onToggleHaptics: (Boolean) -> Unit = {},
-    onToggleNoisyRoomFilter: (Boolean) -> Unit = {},
-    onToggleDebugTranscript: (Boolean) -> Unit = {},
-    onDownloadHindiPack: () -> Unit = {},
-    onCancelHindiPack: () -> Unit = {},
-    onOpenLicenses: () -> Unit = {},
+    onOpenReport: (ReportPage) -> Unit = {},
+    onSayQuestion: (topicId: Long, questionId: Long) -> Unit = { _, _ -> },
     ttsEngine: TtsEngine? = null,
 ) {
     val profile = uiState.profile
     val reader = rememberPageReader(ttsEngine)
     val isInsideBook = uiState.isInsideBook
-    val hasOwnHeader = !isInsideBook && (uiState.selectedTab == HomeTab.HOME || uiState.selectedTab == HomeTab.BOOKS)
+    val report = uiState.openReport
 
-    var editingProfileTarget by remember { mutableStateOf<KidProfileEntity?>(null) }
-    var showProfileDialog by remember { mutableStateOf(false) }
-    var showClassPickerDialog by remember { mutableStateOf(false) }
     var showCreateSubjectDialog by remember { mutableStateOf(false) }
     var chapterDialogSubject by remember { mutableStateOf<SubjectEntity?>(null) }
-    var addMaterialContext by remember { mutableStateOf<Pair<Long?, Long?>?>(null) }
-    var showAddMaterialModal by remember { mutableStateOf(false) }
+    var addToTopic by remember { mutableStateOf<Long?>(null) }
 
-    var pendingGateActionLabel by remember { mutableStateOf<String?>(null) }
-    var pendingGateChallenge by remember { mutableStateOf<ParentLockChallenge?>(null) }
-    var pendingGateCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val parentCheck = rememberParentCheck()
 
-    /** [alwaysAsk] is for choices only a parent may make, even when the lock is off. */
-    fun guardWithParentLock(actionLabel: String, alwaysAsk: Boolean = false, action: () -> Unit) {
-        val needsParent = uiState.preferences.parentLockEnabled || alwaysAsk
-        if (!needsParent || uiState.parentUnlockedUntilTabChange) {
+    /** One right answer is enough until the child goes to another tab. */
+    fun guardWithParentLock(what: String, action: () -> Unit) {
+        val isNeeded = uiState.preferences.parentLockEnabled && !uiState.parentUnlockedUntilTabChange
+        parentCheck.ask(what, isNeeded) {
+            if (isNeeded) onMarkParentUnlocked()
             action()
-        } else {
-            pendingGateActionLabel = actionLabel
-            pendingGateChallenge = ParentLockGenerator.generate()
-            pendingGateCallback = {
-                onMarkParentUnlocked()
-                action()
-            }
         }
     }
 
-    val kidSwitcher = @Composable {
-        KidSwitcher(
-            profiles = uiState.profiles,
-            activeProfile = profile,
-            onSelectProfile = onSelectProfile,
-            onAddNewProfile = {
-                editingProfileTarget = null
-                showProfileDialog = true
-            },
-        )
-    }
+    val kidSwitcher = @Composable { KidSwitcher(profile, onChangeKid) }
+    val parentsText = stringResource(R.string.kid_parents)
     val addBookGateLabel = stringResource(R.string.books_add)
-    val backupGateLabel = stringResource(R.string.settings_backup)
-    val homeLabel = stringResource(R.string.tab_home)
-    val booksLabel = stringResource(R.string.tab_books)
+    val addChapterLabel = stringResource(R.string.subject_add_chapter)
+    val addMaterialLabel = stringResource(R.string.chapter_add_first)
+    val changeChapterLabel = stringResource(R.string.chapter_menu)
+    val changeSubjectLabel = stringResource(R.string.subject_menu)
+
+    @Composable
+    fun InsideBooks() {
+        val subject = uiState.selectedSubject
+        val chapter = uiState.selectedChapter
+        if (uiState.subjectsDrillLevel == SubjectsDrillLevel.TABLES) {
+            TablesContent(
+                masteredTables = uiState.masteredTableNumbers,
+                nextTable = uiState.nextTable,
+                reader = reader,
+                onBack = onBackToSubjectsGrid,
+                onSayInOrder = onStartTable,
+                onAnyOrder = onStartTableQuiz,
+            )
+        } else if (uiState.subjectsDrillLevel == SubjectsDrillLevel.CHAPTER_DETAIL && subject != null && chapter != null) {
+            ChapterContent(
+                subject = subject,
+                chapter = chapter,
+                number = uiState.openBookChapters?.indexOfFirst { it.topicId == chapter.id }?.takeIf { it >= 0 }?.plus(1),
+                summary = uiState.openBookChapters?.firstOrNull { it.topicId == chapter.id },
+                questionGroups = uiState.openChapterQuestions,
+                poems = uiState.openChapterPoems,
+                reader = reader,
+                onBack = onBackToSubjectChapters,
+                onPractise = { type -> onStartStudyQuiz(chapter.id, type) },
+                onPractisePoem = onSelectPoem,
+                onAddMore = { guardWithParentLock(addMaterialLabel) { addToTopic = chapter.id } },
+                onPlan = { onAddToPlan(chapter.id, null) },
+                editing = ChapterEditing(
+                    onEditQuestions = { guardWithParentLock(changeChapterLabel) { onEditStudyChapter(chapter.id) } },
+                    onEditPoem = { poem -> guardWithParentLock(changeChapterLabel) { onEditPoem(poem) } },
+                    onDeletePoem = { poem -> guardWithParentLock(changeChapterLabel) { onDeletePoem(poem.id) } },
+                    onDeleteChapter = { guardWithParentLock(changeChapterLabel) { onDeleteStudyChapter(chapter.id) } },
+                ),
+            )
+        } else if (subject != null) {
+            SubjectContent(
+                subject = subject,
+                chapters = uiState.openBookChapters,
+                shelf = uiState.shelf,
+                openBook = uiState.openBook,
+                isPlain = ClassCatalog.lookOf(subject.classLabel) == PageLook.SENIOR,
+                reader = reader,
+                onBack = onBackToSubjectsGrid,
+                onOpenTables = onOpenTables,
+                onPracticeMix = { onPracticeSubjectMix(subject) },
+                onOpenChapter = onOpenChapter,
+                onAddChapter = { guardWithParentLock(addChapterLabel) { chapterDialogSubject = subject } },
+                editing = BookEditing(
+                    onOpen = onOpenBook,
+                    onAdd = { title, firstTitle -> guardWithParentLock(changeSubjectLabel) { onAddBook(subject.id, title, firstTitle) } },
+                    onRename = { book, title -> guardWithParentLock(changeSubjectLabel) { onRenameBook(book.id, title) } },
+                    onDelete = { book -> guardWithParentLock(changeSubjectLabel) { onDeleteBook(book.id) } },
+                ),
+            )
+        }
+    }
+
+    @Composable
+    fun Reports(page: ReportPage) {
+        val reports = uiState.reports
+        val onBack = { onOpenReport(uiState.reportAbove) }
+        when (page) {
+            ReportPage.Overview -> ReportsContent(
+                kidName = uiState.kidName,
+                state = reports,
+                subjects = uiState.activeClassSubjects,
+                reader = reader,
+                onSelectPeriod = onSelectReportPeriod,
+                onOpen = onOpenReport,
+                onPractise = onStartStudyQuiz,
+            )
+            is ReportPage.Book -> BookReportContent(
+                kidName = uiState.kidName,
+                subjectName = uiState.allSubjects.firstOrNull { it.id == page.subjectId }?.name,
+                period = reports.period,
+                report = reports.book,
+                today = uiState.today,
+                reader = reader,
+                onBack = onBack,
+                onOpen = onOpenReport,
+            )
+            is ReportPage.Chapter -> ItemsReportContent(
+                title = uiState.chapters.first { it.id == page.topicId }.title,
+                items = reports.items,
+                today = uiState.today,
+                reader = reader,
+                onBack = onBack,
+                onSay = { item ->
+                    if (item.kind == PlanTarget.POEM) {
+                        onStartPlanned(PlanTarget(topicId = page.topicId, kind = PlanTarget.POEM), null)
+                    } else {
+                        onSayQuestion(page.topicId, item.id)
+                    }
+                },
+            )
+            is ReportPage.Table -> ItemsReportContent(
+                title = tableTitle(page.number),
+                items = reports.items,
+                today = uiState.today,
+                reader = reader,
+                onBack = onBack,
+                onSay = { onStartTable(page.number) },
+            )
+        }
+    }
+
+    val isPlainSubject = uiState.subjectsDrillLevel == SubjectsDrillLevel.SUBJECT_CHAPTERS &&
+        uiState.selectedSubject?.let { ClassCatalog.lookOf(it.classLabel) } == PageLook.SENIOR
+    val isDarkTop = if (uiState.selectedTab == HomeTab.HOME) uiState.look == PageLook.NOTEBOOK else isInsideBook && !isPlainSubject
 
     // The voice stops when the child moves to another page.
-    LaunchedEffect(uiState.selectedTab, uiState.subjectsDrillLevel) { reader.stop() }
-    StatusBarIcons(isLight = uiState.selectedTab == HomeTab.HOME)
+    LaunchedEffect(uiState.selectedTab, uiState.subjectsDrillLevel, report) { reader.stop() }
+    StatusBarIcons(isLight = isDarkTop || report is ReportPage.Book)
     BackHandler(enabled = uiState.selectedTab != HomeTab.HOME) {
         when {
+            report != null && report != ReportPage.Overview -> onOpenReport(uiState.reportAbove)
             !isInsideBook -> onSelectTab(HomeTab.HOME)
             uiState.subjectsDrillLevel == SubjectsDrillLevel.CHAPTER_DETAIL -> onBackToSubjectChapters()
             else -> onBackToSubjectsGrid()
         }
     }
 
+    val isLittleHome = uiState.selectedTab == HomeTab.HOME && uiState.look == PageLook.LITTLE
     Scaffold(
-        containerColor = BolBuddyColors.PageBackground,
-        topBar = {
-            if (!hasOwnHeader) KidTopBar(uiState, kidSwitcher)
-        },
+        containerColor = if (isLittleHome) BolBuddyColors.CardSurface else BolBuddyColors.PageBackground,
         bottomBar = {
-            NavigationBar(containerColor = BolBuddyColors.CardSurface) {
+            // A child who cannot read yet has no use for four small tabs. The page itself leads to them.
+            if (!isLittleHome) NavigationBar(containerColor = BolBuddyColors.CardSurface) {
                 HomeTab.entries.forEach { tab ->
                     NavigationBarItem(
                         selected = uiState.selectedTab == tab,
                         onClick = {
                             when {
-                                tab == HomeTab.SETTINGS -> guardWithParentLock("Open Settings") { onSelectTab(tab) }
                                 tab == HomeTab.BOOKS && isInsideBook -> onBackToSubjectsGrid()
+                                tab == HomeTab.REPORTS && report != null -> onOpenReport(ReportPage.Overview)
                                 else -> onSelectTab(tab)
                             }
                         },
@@ -196,28 +279,22 @@ fun HomeScreen(
         },
     ) { innerPadding ->
         val direction = LocalLayoutDirection.current
-        val bodyPadding = if (hasOwnHeader) {
-            // These pages colour the space behind the status bar themselves.
-            PaddingValues(
-                start = innerPadding.calculateStartPadding(direction),
-                end = innerPadding.calculateEndPadding(direction),
-                bottom = innerPadding.calculateBottomPadding(),
-            )
-        } else {
-            innerPadding
-        }
+        val bodyPadding = PaddingValues(
+            start = innerPadding.calculateStartPadding(direction),
+            end = innerPadding.calculateEndPadding(direction),
+            bottom = innerPadding.calculateBottomPadding(),
+        )
         Column(modifier = Modifier.fillMaxSize().padding(bodyPadding)) {
             when (uiState.selectedTab) {
                 HomeTab.HOME -> {
-                    HomeContent(
-                        uiState = uiState,
-                        reader = reader,
-                        kidSwitcher = kidSwitcher,
-                        onStartLesson = onStartLesson,
-                        onStartTable = onStartTable,
-                        onOpenTables = { onOpenTables(homeLabel) },
-                        onFixMistakes = onFixMissed,
-                    )
+                    val books = todaysBooks(uiState, onStartLesson, onStartTable, onStartPlanned)
+                    val onOpenSettings = { parentCheck.ask(parentsText, isNeeded = true, onOpenParents) }
+                    when (uiState.look) {
+                        PageLook.LITTLE -> LittleHomeContent(uiState, reader, onChangeKid, onOpenSettings, onStartLittle, onSelectPoem, onSelectTab)
+                        PageLook.NOTEBOOK -> HomeContent(uiState, books, reader, kidSwitcher, onOpenTables, onFixMissed, onOpenSettings)
+                        PageLook.SENIOR ->
+                            SeniorHomeContent(uiState, books, reader, onChangeKid, onOpenSettings, onOpenPlan = { onSelectTab(HomeTab.PLAN) }, onOpenChapter)
+                    }
                 }
 
                 HomeTab.BOOKS -> if (!isInsideBook) {
@@ -225,116 +302,29 @@ fun HomeScreen(
                         uiState = uiState,
                         reader = reader,
                         onSelectClass = onViewClass,
-                        onOpenTables = { onOpenTables(booksLabel) },
+                        onOpenTables = onOpenTables,
                         onOpenBook = onOpenSubject,
                         onAddBook = { guardWithParentLock(addBookGateLabel) { showCreateSubjectDialog = true } },
                     )
                 } else {
-                    SubjectsTabContent(
-                        uiState = uiState,
-                        onOpenChapter = onOpenChapter,
-                        onBackToSubjectsGrid = onBackToSubjectsGrid,
-                        onBackToSubjectChapters = onBackToSubjectChapters,
-                        onOpenCreateChapterDialog = { subject ->
-                            guardWithParentLock("New Chapter") { chapterDialogSubject = subject }
-                        },
-                        onOpenTablesScreenFromMaths = { onOpenTables(uiState.selectedSubject?.name ?: booksLabel) },
-                        onOpenAddMaterial = { subjectId, topicId ->
-                            guardWithParentLock("Add Content") {
-                                addMaterialContext = subjectId to topicId
-                                showAddMaterialModal = true
-                            }
-                        },
-                        onPracticeChapterMix = onPracticeChapterMix,
-                        onPracticeSubjectMix = onPracticeSubjectMix,
-                        onPracticePoem = onSelectPoem,
-                        onEditPoem = { poem ->
-                            guardWithParentLock("Edit Poem") { onEditPoem(poem) }
-                        },
-                        onDeletePoem = { poem ->
-                            guardWithParentLock("Delete Poem") { onDeletePoem(poem.id) }
-                        },
-                        onPracticeStudyType = onStartStudyQuiz,
-                        onEditChapterQuestions = { topicId ->
-                            guardWithParentLock("Edit Chapter") { onEditStudyChapter(topicId) }
-                        },
-                        onDeleteChapter = { chapter ->
-                            guardWithParentLock("Delete Chapter") { onDeleteStudyChapter(chapter.id) }
-                        },
-                    )
+                    InsideBooks()
                 }
 
-                HomeTab.REPORTS -> {
-                    ReportsTabContent(
-                        uiState = uiState,
-                        onSelectPeriod = onSelectReportPeriod,
-                        onPracticeHighlight = onPracticeReportHighlight,
-                    )
-                }
+                HomeTab.PLAN -> PlanContent(
+                    today = uiState.today,
+                    plan = uiState.plan,
+                    subjects = uiState.activeClassSubjects,
+                    reader = reader,
+                    onOpenLesson = { lesson -> lesson.target.topicId?.let(onOpenChapter) ?: onOpenTables() },
+                    onAdd = { weekday -> onAddToPlan(null, weekday) },
+                    onRemoveLesson = onRemoveFromPlan,
+                    onAddExam = onAddExam,
+                    onRemoveExam = onRemoveExam,
+                )
 
-                HomeTab.SETTINGS -> {
-                    SettingsTabContent(
-                        uiState = uiState,
-                        onEditProfile = {
-                            editingProfileTarget = profile
-                            showProfileDialog = true
-                        },
-                        onAddProfile = {
-                            editingProfileTarget = null
-                            showProfileDialog = true
-                        },
-                        onOpenClassPicker = { showClassPickerDialog = true },
-                        onToggleParentLock = onToggleParentLock,
-                        onToggleCloudBackup = { enabled ->
-                            guardWithParentLock(backupGateLabel, alwaysAsk = true) { onToggleCloudBackup(enabled) }
-                        },
-                        onToggleAutoReadMistakes = onToggleAutoReadMistakes,
-                        onToggleWaitOnMistake = onToggleWaitOnMistake,
-                        onToggleHaptics = onToggleHaptics,
-                        onToggleNoisyRoomFilter = onToggleNoisyRoomFilter,
-                        onToggleDebugTranscript = onToggleDebugTranscript,
-                        onDownloadHindiPack = onDownloadHindiPack,
-                        onCancelHindiPack = onCancelHindiPack,
-                        onOpenLicenses = onOpenLicenses,
-                    )
-                }
+                HomeTab.REPORTS -> Reports(uiState.openReport!!)
             }
         }
-    }
-
-    if (showProfileDialog) {
-        KidProfileEditorDialog(
-            initialProfile = editingProfileTarget,
-            onDismiss = { showProfileDialog = false },
-            onSave = { name, avatarKey, ageYears, initialClass ->
-                val target = editingProfileTarget
-                if (target != null) {
-                    onUpdateProfile(name, avatarKey, ageYears)
-                } else {
-                    onCreateProfile(name, avatarKey, ageYears, initialClass)
-                }
-                showProfileDialog = false
-            },
-        )
-    }
-
-    if (showClassPickerDialog) {
-        val existingClasses = uiState.allSubjects.map { it.classLabel }.distinct()
-        ClassPickerDialog(
-            profileName = profile?.name ?: "Learner",
-            activeClass = uiState.activeClass,
-            highestClass = uiState.highestClass,
-            existingClasses = existingClasses,
-            onDismiss = { showClassPickerDialog = false },
-            onSelectExistingClass = { cls ->
-                onSwitchActiveClass(cls)
-                showClassPickerDialog = false
-            },
-            onPromoteWithConfirm = { targetClass, deleteOld ->
-                onPromoteClass(targetClass, deleteOld)
-                showClassPickerDialog = false
-            },
-        )
     }
 
     if (showCreateSubjectDialog) {
@@ -359,96 +349,13 @@ fun HomeScreen(
         )
     }
 
-    if (showAddMaterialModal) {
-        val (subjId, topicId) = addMaterialContext ?: (uiState.selectedSubjectId to uiState.selectedChapterId)
-        AddMaterialMethodDialog(
-            title = "Add Study Material",
-            onDismiss = { showAddMaterialModal = false },
-            onCameraScan = {
-                showAddMaterialModal = false
-                onCaptureStudyPhoto(subjId, topicId)
-            },
-            onPickImage = {
-                showAddMaterialModal = false
-                onPickStudyFromGallery(subjId, topicId)
-            },
-            onPasteOrType = {
-                showAddMaterialModal = false
-                onAddManualStudy(subjId, topicId, false)
-            },
-            onVoiceDictate = {
-                showAddMaterialModal = false
-                onAddManualStudy(subjId, topicId, true)
+    addToTopic?.let { topicId ->
+        AddLessonSheet(
+            onDismiss = { addToTopic = null },
+            onChoose = { way ->
+                addToTopic = null
+                onAddLesson(topicId, way)
             },
         )
-    }
-
-    val gateLabel = pendingGateActionLabel
-    val gateChallenge = pendingGateChallenge
-    if (gateLabel != null && gateChallenge != null) {
-        ParentLockDialog(
-            actionLabel = gateLabel,
-            challenge = gateChallenge,
-            onUnlockSuccess = {
-                val callback = pendingGateCallback
-                pendingGateActionLabel = null
-                pendingGateChallenge = null
-                pendingGateCallback = null
-                callback?.invoke()
-            },
-            onDismiss = {
-                pendingGateActionLabel = null
-                pendingGateChallenge = null
-                pendingGateCallback = null
-            },
-        )
-    }
-}
-
-/** Top bar of the pages that are not redesigned yet: who is studying, their stars and the parent lock. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun KidTopBar(uiState: HomeUiState, kidSwitcher: @Composable () -> Unit) {
-    TopAppBar(
-        title = { kidSwitcher() },
-        actions = {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(end = 12.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Star,
-                    contentDescription = null,
-                    tint = BolBuddyColors.StarGold,
-                    modifier = Modifier.size(20.dp),
-                )
-                Text(
-                    text = "${uiState.profile?.totalStars ?: 0}",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = BolBuddyColors.NeutralInk,
-                    modifier = Modifier.testTag("stars_value"),
-                )
-                if (uiState.preferences.parentLockEnabled) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = "Parent Lock enabled",
-                        tint = BolBuddyColors.AmberAccent,
-                        modifier = Modifier.size(18.dp).testTag("top_parent_lock_badge"),
-                    )
-                }
-            }
-        },
-    )
-}
-
-/** White clock and battery over the blue Home header, dark ones over every light page. */
-@Composable
-private fun StatusBarIcons(isLight: Boolean) {
-    val window = LocalActivity.current?.window ?: return
-    DisposableEffect(window, isLight) {
-        val bars = WindowCompat.getInsetsController(window, window.decorView)
-        bars.isAppearanceLightStatusBars = !isLight
-        onDispose { bars.isAppearanceLightStatusBars = true }
     }
 }

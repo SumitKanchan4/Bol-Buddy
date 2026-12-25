@@ -19,7 +19,6 @@ class StudyTextParserTest {
             उत्तर: सूर्य पूर्व दिशा में उगता है।
         """.trimIndent()
 
-        assertEquals(StudyQuestionType.QA, StudyTextParser.detectQuestionType(raw))
         val parsed = StudyTextParser.parse(raw, StudyQuestionType.QA)
         assertEquals(3, parsed.size)
 
@@ -42,7 +41,6 @@ class StudyTextParserTest {
             3. We breathe in ____ -> oxygen
         """.trimIndent()
 
-        assertEquals(StudyQuestionType.FILL_BLANK, StudyTextParser.detectQuestionType(inlineAndParen))
         val firstPass = StudyTextParser.parse(inlineAndParen, StudyQuestionType.FILL_BLANK)
         assertEquals(3, firstPass.size)
         assertEquals("Plants make food in their ____.", firstPass[0].promptText)
@@ -76,7 +74,6 @@ class StudyTextParserTest {
             3. आश्चर्य — हैरानी
         """.trimIndent()
 
-        assertEquals(StudyQuestionType.WORD_MEANING, StudyTextParser.detectQuestionType(raw))
         val parsed = StudyTextParser.parse(raw, StudyQuestionType.WORD_MEANING)
         assertEquals(3, parsed.size)
         assertEquals("Enormous", parsed[0].promptText)

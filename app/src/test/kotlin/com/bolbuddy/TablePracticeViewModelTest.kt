@@ -7,7 +7,6 @@ import com.bolbuddy.core.speech.AsrConfig
 import com.bolbuddy.core.speech.AsrEngine
 import com.bolbuddy.core.speech.AsrEvent
 import com.bolbuddy.ui.practice.TablePracticeViewModel
-import com.bolbuddy.ui.practice.resolveVisualFeedback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -90,9 +89,27 @@ class TablePracticeViewModelTest {
     }
 
     @Test
-    fun `resolveVisualFeedback overrides signal with RED while pulse is active`() {
-        assertEquals(FeedbackSignal.RED, resolveVisualFeedback(FeedbackSignal.GREEN, isRedPulseActive = true))
-        assertEquals(FeedbackSignal.GREEN, resolveVisualFeedback(FeedbackSignal.GREEN, isRedPulseActive = false))
+    fun `the tenth line ends the table and saves it, and an untouched table is not saved`() = runTest {
+        val fakeAsr = FakeAsrEngine()
+        val fakeRepo = FakePracticeHistoryStore()
+        val vm = TablePracticeViewModel(2, waitOnMistake = false, profileId = 1L, modelDirPath = "/tmp/model", asrEngine = fakeAsr, dataRepository = fakeRepo)
+        vm.startListening()
+        assertTrue(vm.uiState.value.isStarting)
+        advanceUntilIdle()
+        vm.finishSession()
+        advanceUntilIdle()
+        assertTrue(fakeRepo.savedSummaries.isEmpty())
+
+        vm.resetAndRestart()
+        advanceUntilIdle()
+        for (step in 1..10) fakeAsr.emit(AsrEvent.FinalText("2 $step ja ${2 * step}"))
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.session.isFinished)
+        assertEquals(3, fakeRepo.savedSummaries.single().starsEarned)
+
+        fakeAsr.emit(AsrEvent.FinalText("2 3 ja 7")) // a late word must not change a finished table
+        advanceUntilIdle()
+        assertEquals(0, vm.uiState.value.session.redFlashCount)
     }
 
     private class FakeAsrEngine : AsrEngine {

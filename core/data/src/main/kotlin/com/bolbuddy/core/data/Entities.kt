@@ -1,10 +1,17 @@
 package com.bolbuddy.core.data
 
+import androidx.room.DatabaseView
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.bolbuddy.core.domain.ACCURACY_GREEN_THRESHOLD
+import com.bolbuddy.core.domain.MissedPart
+import com.bolbuddy.core.domain.PlanTarget
+import com.bolbuddy.core.domain.StudyQuestionType
+import com.bolbuddy.core.domain.StudyQuizItem
+import java.time.LocalDate
 
 /**
  * Profile entity for an individual child practicing on BolBuddy.
@@ -13,14 +20,9 @@ import androidx.room.PrimaryKey
 data class KidProfileEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
-    val streakCount: Int = 0,
-    val totalStars: Int = 0,
     val isDefault: Boolean = false,
     val createdAtEpochMs: Long = 0L,
-    val avatarKey: String = "ASTRONAUT",
-    val ageYears: Int? = null,
     val activeClass: String = "Class 1",
-    val highestClass: String = "Class 1",
 )
 
 /**
@@ -47,10 +49,10 @@ data class SubjectEntity(
 )
 
 /**
- * Topic container (e.g., Tables, Rhymes, Science Ch.1) scoped under a [SubjectEntity].
+ * One book of a subject. Most subjects have a single book without a [title], and the app then never mentions books.
  */
 @Entity(
-    tableName = "topics",
+    tableName = "books",
     foreignKeys = [
         ForeignKey(
             entity = SubjectEntity::class,
@@ -61,10 +63,46 @@ data class SubjectEntity(
     ],
     indices = [Index("subjectId")],
 )
-data class TopicEntity(
+data class BookEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val subjectId: Long,
+    val title: String = "",
+)
+
+/**
+ * A chapter as it is stored: in one book. It is read as [Chapter], which also knows the subject.
+ */
+@Entity(
+    tableName = "topics",
+    foreignKeys = [
+        ForeignKey(
+            entity = BookEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["bookId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("bookId")],
+)
+data class TopicEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bookId: Long,
     val title: String,
+)
+
+/** Also written by the migration to version 9. */
+internal const val CHAPTERS_VIEW =
+    "SELECT t.id, b.subjectId, t.title, t.bookId, b.title AS bookTitle FROM topics t INNER JOIN books b ON b.id = t.bookId"
+
+/** A chapter with the book and the subject it belongs to. */
+@DatabaseView(CHAPTERS_VIEW, viewName = "chapters")
+data class Chapter(
+    val id: Long,
+    val subjectId: Long,
+    val title: String,
+    val bookId: Long = 0L,
+    /** Empty while the subject has only one book. */
+    val bookTitle: String = "",
 )
 
 /**
@@ -73,8 +111,59 @@ data class TopicEntity(
 data class SubjectBook(
     @Embedded val subject: SubjectEntity,
     val chapterCount: Int,
-    /** Chapters answered at least once with a good score. */
+    /** Chapters where most of what is saved was right the last time. */
     val learntChapterCount: Int,
+)
+
+/**
+ * A chapter as one line on its subject's page, counted by the database.
+ */
+data class ChapterSummary(
+    val topicId: Long,
+    val title: String,
+    /** Saved questions, blanks and meanings. */
+    val questionCount: Int,
+    val poemCount: Int,
+    /** Questions and poems the child got right the last time. */
+    val learntCount: Int,
+    /** `false` while the child has not answered anything in it. */
+    val isStarted: Boolean,
+    /** The latest practice, or `null`. The newest one marks where the child stopped. */
+    val lastPractisedAtEpochMs: Long?,
+    /** How many times it was practised, in any way. */
+    val practiceCount: Int = 0,
+    val bookId: Long = 0L,
+    val bookTitle: String = "",
+) {
+    val itemCount: Int
+        get() = questionCount + poemCount
+
+    /** `null` when there is nothing to show a percentage of yet. */
+    val learntPercent: Int?
+        get() = if (isStarted && itemCount > 0) learntCount * 100 / itemCount else null
+
+    val isLearnt: Boolean
+        get() = (learntPercent ?: 0) >= ACCURACY_GREEN_THRESHOLD
+}
+
+/**
+ * All questions of one kind in a chapter, with how the child did the last time each was asked.
+ */
+data class QuestionGroup(
+    val questionType: String,
+    val itemCount: Int,
+    val triedCount: Int,
+    val learntCount: Int,
+    /** How closely the spoken answers matched, or `null` when none was tried. */
+    val averageMatchPercent: Int?,
+)
+
+/**
+ * A saved poem with the score of the last time it was said, or `null`.
+ */
+data class PoemWithScore(
+    @Embedded val poem: PoemItemEntity,
+    val lastAccuracyPercent: Int?,
 )
 
 /**
@@ -121,17 +210,16 @@ data class PracticeSessionEntity(
     val targetLabel: String,
     val redCount: Int,
     val starsEarned: Int,
-    val isCleanRun: Boolean,
     val completedAtEpochMs: Long,
+    /** Kept beside [topicId] for a mix of chapters and tables, which have none, and for chapters deleted later. */
     val subjectId: Long? = null,
     val accuracyPercent: Int = 0,
     val totalQuestions: Int = 0,
     val correctCount: Int = 0,
-    val classLabel: String? = null,
 )
 
 /**
- * Individual missed or incorrect step logged during a [PracticeSessionEntity].
+ * A missed line of a table or poem, or a missed sum. Questions of a chapter have an [ItemAttemptEntity] instead.
  */
 @Entity(
     tableName = "mistake_records",
@@ -154,7 +242,7 @@ data class MistakeRecordEntity(
 )
 
 /**
- * Saved poem or recitation text scoped under a [KidProfileEntity] and optional [TopicEntity].
+ * Saved poem or recitation text of a chapter. The child is kept here because poems from version 2 may have no chapter.
  */
 @Entity(
     tableName = "poem_items",
@@ -192,6 +280,65 @@ data class PoemItemEntity(
     tableName = "study_questions",
     foreignKeys = [
         ForeignKey(
+            entity = TopicEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["topicId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("topicId")],
+)
+data class StudyQuestionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val topicId: Long,
+    val questionType: String,
+    val promptText: String,
+    val answerText: String,
+    val languageTag: String,
+    val sourceType: String,
+    val updatedAtEpochMs: Long,
+)
+
+/**
+ * How one question was answered in one practice. The time and the child are reached through the session.
+ * What the child has learnt is always counted from the newest attempt of each question.
+ */
+@Entity(
+    tableName = "item_attempts",
+    foreignKeys = [
+        ForeignKey(
+            entity = PracticeSessionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["sessionId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = StudyQuestionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["questionId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("sessionId"), Index("questionId")],
+)
+data class ItemAttemptEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sessionId: Long,
+    val questionId: Long,
+    val isCorrect: Boolean,
+    val matchPercent: Int,
+    /** What the child said or spelled, so that Reports can tell what is still missed. `null` before version 7. */
+    val heardText: String? = null,
+)
+
+/**
+ * One lesson of the weekly timetable, on one weekday. It repeats every week.
+ * The child is kept here because a times table belongs to no book. Whether a lesson was done is read from the practice.
+ */
+@Entity(
+    tableName = "plan_items",
+    foreignKeys = [
+        ForeignKey(
             entity = KidProfileEntity::class,
             parentColumns = ["id"],
             childColumns = ["profileId"],
@@ -206,14 +353,167 @@ data class PoemItemEntity(
     ],
     indices = [Index("profileId"), Index("topicId")],
 )
-data class StudyQuestionEntity(
+data class PlanItemEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val profileId: Long,
-    val topicId: Long,
-    val questionType: String,
-    val promptText: String,
-    val answerText: String,
-    val languageTag: String,
-    val sourceType: String,
-    val updatedAtEpochMs: Long,
+    /** Monday is 1, as in [java.time.DayOfWeek]. */
+    val weekday: Int,
+    val minuteOfDay: Int,
+    /** After this many minutes the practice ends with the question being asked. `null`: it goes on to the last question. */
+    val minutes: Int? = null,
+    @Embedded val target: PlanTarget,
 )
+
+/**
+ * The day of an exam in one subject.
+ */
+@Entity(
+    tableName = "exams",
+    foreignKeys = [
+        ForeignKey(
+            entity = SubjectEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["subjectId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["subjectId", "epochDay"], unique = true)],
+)
+data class ExamEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val subjectId: Long,
+    val epochDay: Long,
+)
+
+/**
+ * A lesson of the timetable with what is needed to show it.
+ */
+data class PlannedLesson(
+    val id: Long,
+    val weekday: Int,
+    val minuteOfDay: Int,
+    @Embedded val target: PlanTarget,
+    /** The chapter and its subject, or `null` for a times table. */
+    val title: String?,
+    val subjectName: String?,
+    /** Saved questions of the planned kind. `0` means there are only poems. */
+    val questionCount: Int,
+    /** The [StudyQuestionEntity.questionType] when all of them are of one kind, else `null`. */
+    val onlyQuestionType: String?,
+    val minutes: Int? = null,
+)
+
+data class PlannedExam(val id: Long, val subjectName: String, val epochDay: Long, val subjectId: Long = 0L) {
+    val day: LocalDate get() = LocalDate.ofEpochDay(epochDay)
+}
+
+/** One kind of practice that a chapter offers. */
+data class PlanChoice(val topicId: Long, val title: String, val subjectName: String, val kind: String, val bookTitle: String = "")
+
+/** What a child needs help with most: the kind of practice in one chapter with the most answers wrong the last time. */
+data class WeakSpot(
+    val topicId: Long,
+    val title: String,
+    val subjectName: String,
+    /** The name of a [StudyQuestionType]. */
+    val kind: String,
+    val wrongCount: Int,
+)
+
+/** All answers of one kind in a period. */
+data class KindScore(
+    /** The name of a [StudyQuestionType], or the mode of a poem or table practice. */
+    val kind: String,
+    val answers: Int,
+    val rightCount: Int,
+    /** How closely the answers matched. Only long answers can be nearly right. */
+    val averageMatchPercent: Int?,
+)
+
+/** One time a poem or a table was said. */
+data class Recital(val id: Long, val targetLabel: String, val accuracyPercent: Int, val completedAtEpochMs: Long)
+
+/** One answer to one question, with the time it was given. */
+data class QuestionTry(
+    val questionId: Long,
+    val isCorrect: Boolean,
+    val matchPercent: Int,
+    val heardText: String?,
+    val completedAtEpochMs: Long,
+)
+
+/** One book, or all tables, as Reports shows it. */
+data class BookReport(val parts: List<PartReport>, val kinds: List<KindScore>)
+
+/** One chapter or one table: how much is learnt, and how much it was before the period. */
+data class PartReport(
+    val target: PlanTarget,
+    /** The chapter, or `null` for a table. */
+    val title: String?,
+    /** `null` while nothing in it was answered. */
+    val percent: Int?,
+    /** `null` for a report that goes back to the beginning. */
+    val percentBefore: Int?,
+    /** Questions and poems not learnt yet. For a table this is not counted. */
+    val leftToLearn: Int?,
+    val lastPractisedAtEpochMs: Long?,
+    val bookTitle: String = "",
+)
+
+/** One question, poem or table with its newest tries, the oldest first. */
+data class ItemReport(
+    /** The question, the poem, or the number of the table. */
+    val id: Long,
+    /** The name of a [StudyQuestionType], [PlanTarget.POEM] or [TABLE]. */
+    val kind: String,
+    val title: String,
+    val answer: String = "",
+    val tries: List<ItemTry> = emptyList(),
+    val missed: List<MissedPart> = emptyList(),
+) {
+    companion object {
+        const val TABLE = "TABLE"
+    }
+}
+
+data class ItemTry(val percent: Int, val isRight: Boolean, val completedAtEpochMs: Long)
+
+/** The saved question as one question of a round. */
+fun StudyQuestionEntity.toQuizItem(index: Int): StudyQuizItem {
+    val type = StudyQuestionType.fromStorage(questionType)
+    return StudyQuizItem(
+        id = id,
+        index = index,
+        type = type,
+        promptText = promptText,
+        expectedAnswer = if (type.hasAnswer) answerText else promptText,
+        languageTag = languageTag,
+    )
+}
+
+/** One thing practised in one sitting, as the database counts it. */
+data class PracticeRecord(
+    val completedAtEpochMs: Long,
+    val topicId: Long?,
+    val mode: String,
+    val targetLabel: String,
+    val questionType: String?,
+)
+
+/**
+ * The timetable of one child in one class.
+ */
+data class StudyPlan(
+    /** In the order of the week and the clock. */
+    val lessons: List<PlannedLesson> = emptyList(),
+    val exams: List<PlannedExam> = emptyList(),
+    /** What was practised on which day of this week. */
+    val practised: Set<Pair<LocalDate, PlanTarget>> = emptySet(),
+) {
+    fun lessonsOn(day: LocalDate): List<PlannedLesson> = lessons.filter { it.weekday == day.dayOfWeek.value }
+
+    fun examsOn(day: LocalDate): List<PlannedExam> = exams.filter { it.epochDay == day.toEpochDay() }
+
+    fun isDone(lesson: PlannedLesson, day: LocalDate): Boolean =
+        practised.any { (practisedOn, what) -> practisedOn == day && lesson.target.isDoneBy(what) }
+}

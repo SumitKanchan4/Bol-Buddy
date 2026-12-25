@@ -1,10 +1,9 @@
 package com.bolbuddy
 
+import com.bolbuddy.core.data.Chapter
 import com.bolbuddy.core.data.PoemItemEntity
 import com.bolbuddy.core.data.PoemStore
 import com.bolbuddy.core.data.SubjectEntity
-import com.bolbuddy.core.data.TopicEntity
-import com.bolbuddy.core.domain.FeedbackSignal
 import com.bolbuddy.core.domain.ModelPackInfo
 import com.bolbuddy.core.domain.PoemSessionSummary
 import com.bolbuddy.core.models.ModelPackStatus
@@ -13,12 +12,9 @@ import com.bolbuddy.core.speech.AsrEngine
 import com.bolbuddy.core.speech.AsrEvent
 import com.bolbuddy.ocr.ImageCropMath
 import com.bolbuddy.ocr.NormalizedCropRect
-import com.bolbuddy.ocr.PoemOcrTextCleaner
-import com.bolbuddy.ocr.ShareIntentParser
 import com.bolbuddy.ui.poems.PoemPracticeViewModel
-import com.bolbuddy.ui.poems.PoemReviewViewModel
-import com.bolbuddy.ui.poems.maskPoemLineForBlur
 import com.bolbuddy.voice.VoicePackState
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -32,12 +28,9 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PoemPhase2Tests {
@@ -55,27 +48,6 @@ class PoemPhase2Tests {
     }
 
     @Test
-    fun `ocr cleaner chooses Devanagari when present and Latin otherwise`() {
-        val hiResult = PoemOcrTextCleaner.chooseBestOcrResult(
-            latinText = "garbled latin ###",
-            devanagariText = "  मछली   जल की रानी है  \n\n  जीवन उसका पानी है \r\n",
-        )
-        assertEquals("hi", hiResult.detectedLanguageTag)
-        assertEquals("मछली जल की रानी है\nजीवन उसका पानी है", hiResult.cleanedBody)
-        assertEquals("मछली जल की रानी है", hiResult.suggestedTitle)
-
-        val enResult = PoemOcrTextCleaner.chooseBestOcrResult(
-            latinText = "Twinkle, twinkle, little star!\nHow I wonder what you are",
-            devanagariText = "Twinkle twinkle",
-        )
-        assertEquals("en", enResult.detectedLanguageTag)
-        assertEquals("Twinkle, twinkle, little star", enResult.suggestedTitle)
-
-        val blankResult = PoemOcrTextCleaner.chooseBestOcrResult("", "   \n  ")
-        assertEquals("", blankResult.cleanedBody)
-    }
-
-    @Test
     fun `crop math clamps bounds, translates safely, and computes aspect fit box`() {
         val inverted = NormalizedCropRect(left = 0.8f, top = 0.9f, right = 0.81f, bottom = 0.91f).normalized()
         assertTrue(inverted.right - inverted.left >= NormalizedCropRect.MIN_FRACTION - 0.0001f)
@@ -87,12 +59,6 @@ class PoemPhase2Tests {
         assertEquals(0.6f, moved.top, 0.001f)
         assertEquals(1.0f, moved.bottom, 0.001f)
 
-        val px = ImageCropMath.toPixelCropRect(NormalizedCropRect(0.25f, 0.5f, 0.75f, 1.0f), 1000, 800)
-        assertEquals(250, px.x)
-        assertEquals(400, px.y)
-        assertEquals(500, px.width)
-        assertEquals(400, px.height)
-
         val fitLandscape = ImageCropMath.computeFitBounds(1600, 800, 800f, 800f)
         assertEquals(0f, fitLandscape.offsetX, 0.5f)
         assertEquals(200f, fitLandscape.offsetY, 0.5f)
@@ -101,52 +67,7 @@ class PoemPhase2Tests {
     }
 
     @Test
-    fun `share parser cleans shared text and detects Hindi vs empty shares`() {
-        assertNull(ShareIntentParser.parseSharedText(null, "   \n "))
-
-        val parsed = ShareIntentParser.parseSharedText(
-            subject = null,
-            extraText = "चंदा मामा दूर के\nपुए पकाएं बूर के",
-        )
-        assertNotNull(parsed)
-        assertEquals("hi", parsed!!.languageTag)
-        assertEquals("चंदा मामा दूर के", parsed.suggestedTitle)
-    }
-
-    @Test
-    fun `poem review viewmodel validates blank poem, auto-detects script, and saves`() = runTest {
-        val store = FakePoemStore()
-        val vm = PoemReviewViewModel(
-            profileId = 1L,
-            poemId = null,
-            initialTitle = "",
-            initialBody = "",
-            initialLanguageTag = null,
-            sourceType = "MANUAL",
-            poemStore = store,
-        )
-        advanceUntilIdle()
-
-        var savedId = -1L
-        vm.savePoem { savedId = it }
-        advanceUntilIdle()
-        assertEquals(-1L, savedId)
-        assertNotNull(vm.uiState.value.validationError)
-
-        vm.updateBodyText("मछली जल की रानी है\nजीवन उसका पानी है")
-        assertEquals("hi", vm.uiState.value.languageTag)
-        vm.createTopic("Class 2 Kavita")
-        advanceUntilIdle()
-
-        vm.savePoem { savedId = it }
-        advanceUntilIdle()
-        assertTrue(savedId > 0L)
-        assertEquals("मछली जल की रानी है", store.savedPoems.single().title)
-        assertEquals("hi", store.savedPoems.single().languageTag)
-    }
-
-    @Test
-    fun `poem practice viewmodel handles Blur Peek, Hindi on-demand download, and ASR session logging`() = runTest {
+    fun `poem practice viewmodel hides the lines, asks for the Hindi download, and saves a finished round`() = runTest {
         val store = FakePoemStore()
         val hiId = store.savePoem(
             profileId = 1L,
@@ -196,28 +117,57 @@ class PoemPhase2Tests {
         assertEquals("hi", fakeAsr.lastConfig?.languageCode)
         assertEquals(File("/tmp/hi").absolutePath, fakeAsr.lastConfig?.modelDirPath)
 
-        // Test Blur + Peek flags
-        assertTrue(vm.uiState.value.linesVisible)
-        vm.toggleBlurMode()
-        assertFalse(vm.uiState.value.linesVisible)
-        vm.setPeeking(true)
-        assertTrue(vm.uiState.value.linesVisible)
-        vm.setPeeking(false)
-        assertFalse(vm.uiState.value.linesVisible)
-
-        // Test live transcript -> Green progress -> Finish persistence
+        assertFalse(vm.uiState.value.areLinesShown)
         fakeAsr.emit(AsrEvent.FinalText("मछली जल की रानी है"))
         advanceUntilIdle()
-        assertEquals(FeedbackSignal.GREEN, vm.uiState.value.session?.feedbackSignal)
         assertEquals(1, vm.uiState.value.session?.currentLineIndex)
+        assertFalse(vm.uiState.value.hasPeeked)
 
-        vm.finishSession()
+        // The last line ends the round by itself
+        fakeAsr.emit(AsrEvent.FinalText("जीवन उसका पानी है"))
         advanceUntilIdle()
         assertTrue(vm.uiState.value.session?.isFinished == true)
-        assertEquals(1, store.savedSummaries.size)
-        assertEquals(1, store.savedSummaries.single().starsEarned)
+        assertEquals(2, store.savedSummaries.single().correctCount)
+        assertEquals(3, store.savedSummaries.single().starsEarned)
+    }
 
-        assertEquals("••• ••••", maskPoemLineForBlur("one four"))
+    @Test
+    fun `looking at the lines counts only while the poem is being said, and an untouched poem is not saved`() = runTest {
+        val store = FakePoemStore()
+        val id = store.savePoem(1L, null, "Rain", "Rain rain go away\nCome again another day", "en", "MANUAL", 2L)
+        val asr = FakeAsrEngine()
+        val english = MutableStateFlow(VoicePackState(isLoading = false, englishStatus = ModelPackStatus.Ready(File("/tmp/en"))))
+        val vm = PoemPracticeViewModel(id, false, 1L, asr, store, english)
+        advanceUntilIdle()
+
+        vm.toggleLines() // reading it first is learning, not looking
+        assertFalse(vm.uiState.value.hasPeeked)
+        vm.startListening()
+        assertTrue(vm.uiState.value.isStarting)
+        assertFalse(vm.uiState.value.areLinesShown)
+        advanceUntilIdle()
+        vm.finishSession()
+        advanceUntilIdle()
+        assertTrue(store.savedSummaries.isEmpty())
+
+        vm.resetAndRestart()
+        advanceUntilIdle()
+        asr.emit(AsrEvent.FinalText("twinkle twinkle little star"))
+        advanceUntilIdle()
+        vm.toggleLines()
+        assertTrue(vm.uiState.value.hasPeeked)
+        asr.emit(AsrEvent.FinalText("come again another day"))
+        advanceUntilIdle()
+        assertEquals(1, store.savedSummaries.single().correctCount)
+        assertEquals(2, store.savedSummaries.single().linesCompletedCount)
+    }
+
+    @Test
+    fun `a deleted poem says so instead of waiting for ever`() = runTest {
+        val vm = PoemPracticeViewModel(99L, false, 1L, FakeAsrEngine(), FakePoemStore(), MutableStateFlow(VoicePackState()))
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.isMissing)
+        assertFalse(vm.uiState.value.isLoadingPoem)
     }
 
     private fun dummyPack(lang: String) = ModelPackInfo(
@@ -255,23 +205,17 @@ class PoemPhase2Tests {
         val savedPoems = mutableListOf<PoemItemEntity>()
         val savedSummaries = mutableListOf<PoemSessionSummary>()
         private val topics = mutableListOf(
-            TopicEntity(id = 1L, subjectId = 1L, title = "Rhymes"),
-            TopicEntity(id = 2L, subjectId = 2L, title = "Poems"),
+            Chapter(id = 1L, subjectId = 1L, title = "Rhymes"),
+            Chapter(id = 2L, subjectId = 2L, title = "Poems"),
         )
         private var nextPoemId = 1L
-        private var nextTopicId = 3L
 
         override fun observePoems(profileId: Long): Flow<List<PoemItemEntity>> = MutableStateFlow(savedPoems.toList())
         override fun observeSubjects(profileId: Long): Flow<List<SubjectEntity>> = MutableStateFlow(emptyList())
-        override fun observeTopics(subjectId: Long): Flow<List<TopicEntity>> = MutableStateFlow(topics.toList())
         override suspend fun getPoemById(poemId: Long): PoemItemEntity? = savedPoems.firstOrNull { it.id == poemId }
-        override suspend fun ensureDefaultPoemTopics(profileId: Long): List<TopicEntity> = topics.toList()
-        override suspend fun ensureTopic(profileId: Long, subjectName: String, topicTitle: String): TopicEntity {
-            return topics.firstOrNull { it.title.equals(topicTitle, ignoreCase = true) }
-                ?: TopicEntity(id = nextTopicId++, subjectId = 1L, title = topicTitle).also { topics += it }
-        }
-        override suspend fun getTopicsForProfile(profileId: Long): List<TopicEntity> = topics.toList()
-        override suspend fun getTopicById(topicId: Long): TopicEntity? = topics.firstOrNull { it.id == topicId }
+        override suspend fun ensureDefaultPoemTopics(profileId: Long): List<Chapter> = topics.toList()
+        override suspend fun getChaptersOfKid(profileId: Long): List<Chapter> = topics.toList()
+        override suspend fun getChapter(topicId: Long): Chapter? = topics.firstOrNull { it.id == topicId }
         override suspend fun savePoem(
             profileId: Long,
             poemId: Long?,

@@ -19,8 +19,19 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ADR-013 | Noisy-Room Front-End Filtering | `95 Hz` HPF + percentile `AdaptiveVadGate` + windowed AGC + 6s overlap + optional hardware `Noisy Room Filter` toggle | Active |
 | ADR-014 | Phase 3 Quiz & Grading Model | Hands-free TTS→ASR turn-taking, 3-tier word-by-word `%` colors (`>=80%` Green, `50–79%` Amber, `<50%` Red), Subject language default + per-item override | Active |
 | ADR-015 | Phase 4 Student-First UX, Class Scoping & Trend Reports | 4 tabs (`Home`, `Subjects`, `Reports`, `Settings`), dedicated `Tables` screen (`2–5`..`16–20` bands), privacy-safe Kid Profiles (`Avatar Style`, `Active/Highest Class`, no `Sex`), `MIGRATION_3_4`, spoken mistake review, Voice Dictate & `Parent Lock` | Active |
-| ADR-016 | App Voice | `Kokoro-82M` (`Apache 2.0`) voice `hf_alpha` from DeskBuddy as an optional download behind `TtsEngine`; Android TTS stays as fallback | Accepted, not built |
+| ADR-016 | App Voice | `Kokoro-82M` (`Apache 2.0`) voice `hf_beta` as an optional download behind `TtsEngine`; Android TTS stays as fallback | Active |
 | ADR-017 | Notebook UI | Build every screen from the agreed notebook-and-parrot prototype; fonts `Baloo 2`, `Mukta`, `Kalam` (`SIL OFL 1.1`, user-approved) | Active |
+| ADR-018 | Backup to Google | Content, progress and settings only; off until the parent turns it on | Active |
+| ADR-019 | App Language and Phone Voice | English / Hindi switch through `AppCompat`; Google's female voices, slower, with the phone's own engine as fallback | Active |
+| ADR-020 | Saved Answers | One row per answer; "learnt" is the newest answer to each question, calculated, never stored | Active |
+| ADR-021 | Practice Pages | A right answer goes on by itself; after a miss the page waits for the child; silence is never marked wrong | Active |
+| ADR-022 | Dictation | Mithu says the word, the child spells it aloud or by tapping | Active |
+| ADR-023 | Timetable | Lessons repeat every week; "done" is read from the practice, never stored | Active |
+| ADR-024 | Children and Parents' Page | A child is a name and a class; a new class keeps the old books; the parents' page always asks a sum | Active |
+| ADR-025 | Reports | From the whole child down to one question, always with the change; calculated from the answers, never stored; the words heard are kept | Active |
+| ADR-026 | App icon, adding, settings | Mithu on a notebook page; one floating add button; gear on Home | Active |
+| ADR-027 | Length of a planned lesson, status line | Ends with the question being asked when the time is over; weak questions first | Active |
+| ADR-028 | Adding a lesson | Any way in, no question about the kind; the app sorts a mixed page and a person corrects it on one page | Active |
 
 ---
 
@@ -84,10 +95,14 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **Decision:** Reorganize top-level navigation to `Home`, `Subjects`, `Reports`, and `Settings` (with Name+Avatar dropdown header, optional `Parent Lock` math check, and no `Sex` field). Scope subjects/chapters per active Class while keeping Multiplication Tables universal across all classes on a dedicated `Tables` screen (`2–5`..`16–20` bands + stepper), merge Poems + Study Q&A/Blanks/Meanings inside Chapters with offline Voice Dictate, compute `7D`/`30D`/`All` improved-vs-declined deltas in pure Kotlin, and read Finish-screen mistakes aloud via `TtsEngine`.
 * **Reason:** Matches kid/parent usability without redundant `(EN)`/`(HI)` clutter, complies strictly with Play Store Families privacy rules, avoids external chart/TTS license risks, and preserves Slice 2/3 data safely across Room `MIGRATION_3_4`.
 
-### ADR-016: Kokoro Voice from DeskBuddy
-* **Decision:** Add a `TtsEngine` that speaks with `Kokoro-82M` voice `hf_alpha` (Hindi and Indian-accent English), reusing DeskBuddy's `KokoroVoice`, `Phonemes.kt` and `Hindi.kt`. It is an optional Wi-Fi download (~360 MB full size; the ~132 MB INT8 pack is to be compared on a phone first). `AndroidOfflineTtsEngine` stays as the fallback.
-* **Reason:** `Kokoro` is `Apache 2.0`, and DeskBuddy's own pronunciation rules avoid the `GPL` `espeak-ng`. Checked Dec 2026: `Supertonic 3` speaks Hindi but is `OpenRAIL` (use restrictions), and `Phonon` Hindi is `CC BY-NC` (no paid apps). The current `Sherpa-ONNX 2.0.3` already includes the Kokoro classes, so no library upgrade is expected.
-* **Check while building:** Kokoro mumbles very short text, so single dictation words need a carrier sentence or a repeat; DeskBuddy needs Android 13 while BolBuddy supports Android 8, so `AudioTrack.setStartThresholdInFrames` (API 31) needs a guard; speed and memory on low-cost phones are untested.
+### ADR-016: Kokoro Voice for Mithu
+* **Decision:** `KokoroTtsEngine` speaks with `Kokoro-82M` voice `hf_beta` (speaker 32, Hindi and Indian-accent English) at 0.85 of normal speed, chosen by ear over DeskBuddy's `hf_alpha`. It is an optional download (`tts-kokoro-v1`, 329 MB) offered in `Settings`. The phone's own voice (ADR-019) speaks until it is there, and wherever it cannot run.
+* **Reason:** `Kokoro` is `Apache 2.0`, sounds the same on every phone, and our own pronunciation rules avoid the `GPL` `espeak-ng`; `Sherpa-ONNX` dropped it in 2.0.0, and we ship 2.0.3 (checked in the library itself). `Supertonic 3` is `OpenRAIL` (use restrictions) and `Phonon` Hindi is `CC BY-NC` (no paid apps).
+* **Every phone:** Not offered below about 3 GB of memory. Each start measures how fast this phone makes speech; above 0.9 s of work per second of speech, after three tries, the phone's own voice speaks. No model names anywhere.
+* **Speed:** Lines are cut at commas and each piece is kept in the cache folder (the app's own voice, never a recording). The words of an open page are made ahead, so the speaker button answers at once. The dictionary is sorted in the pack and searched in place: loading it took 11 of 17 seconds on the emulator.
+* **Hindi sounds:** The usual sign for ड़ (`ɽ`) made पहाड़ा come out as पहादा. The voice learned `r.` for ड़ and `r.ʰ` for ढ़. Checked with our Hindi recogniser on 13 common words: 12 right instead of 3 (`hf_alpha` 12 instead of 1), and all numbers from 0 to 100. Still weak: सीढ़ी, and ड़ at the end of a word before another word. The INT8 model got 11 and was slower on a PC; not measured on a phone.
+* **Published:** `models-v5` on 24 Dec 2026; downloaded and spoken with by the app on the emulator, which needs 0.72 to 0.74 s of work per second of speech. While the emulator was busy it measured 1.17 s and the phone's own voice spoke until the next start.
+* **Before release:** measure on real low-cost phones.
 
 ### ADR-017: Notebook UI from the Agreed Prototype
 * **Decision:** Replace the Phase 4 look screen by screen with the clickable prototype (https://claude.ai/artifact/9vYUP6uXN8XidZFEVZdGGR): subjects as covered notebooks, Tables as a slate, and Mithu the parrot who listens and speaks. Tabs become `Home`, `Books`, `Plan`, `Reports`; `Settings` keeps its tab until `Plan` is built. Past classes are an archive behind a dropdown. Dictation is spoken by the app and spelled by the child. The Phase 4 screens stay in use until their replacement is ready.
@@ -98,3 +113,109 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **Decision:** Use Android's own Google backup, off until the parent turns it on in `Settings` (the parent check always asks, even with `Parent Lock` off). `StudyBackupAgent` reads that switch; `res/xml/backup_rules.xml` and `data_extraction_rules.xml` limit the copy to the database and the settings. Turning it off replaces the cloud copy with an empty file at the next backup. A direct phone-to-phone copy always works, because it never reaches the cloud.
 * **Reason:** A lost or broken phone must not lose a child's work. Before this, backup was on but never worked: the voice packs went over Android's 25 MB limit, so Android skipped all of it (`Size quota exceeded`, seen on the emulator). Voice packs are downloaded again at start.
 * **Limits:** Android decides when to back up (about once a day, idle, on Wi-Fi) and only if backup is on in the phone's own settings, which an app cannot read. A new database file must be added to both lists.
+
+### ADR-019: App Language Switch and a Female Phone Voice
+* **Decision:** One switch in `Settings` (English / हिंदी) changes the pages and what the speaker button says, using Android's own app language through `AppCompat` (`Apache 2.0`). Without a choice, the app follows the phone. Pages built from the prototype are translated in `values-hi`; the older pages stay in English until they are replaced. Until Kokoro (ADR-016), the app prefers Google's female Indian voices.
+* **Reason:** Many parents and children read Hindi, not English. Android does not say which voices are female, and the app had picked a male one by name, so their pitch was measured: 233 to 273 Hz for the ones now preferred, 134 to 169 Hz for the others.
+* **Every phone:** The app asks for Google's speech engine, so phones of all brands sound alike, and Android falls back to the phone's own engine where Google's is missing. It speaks at 0.8 of normal speed for children.
+* **Limits:** A phone's own engine (such as Samsung's) is not measured, so there the voice may still sound male. Language splitting is off in the app bundle, or Google Play would leave Hindi out on an English phone.
+
+### ADR-020: Every Answer Is Saved, and "Learnt" Is the Newest Answer to Each Question
+* **Decision:** Database version 5 adds `item_attempts` (one row per question answered or skipped, `MIGRATION_4_5`). A question is learnt when its newest answer was right, a poem when its last recital was at least 80%, and a chapter on the shelf when 80% of it is learnt. Chapter and book percentages are calculated from these rows, never stored.
+* **Reason:** "Retry missed only" saves a round with just the missed questions, so a chapter judged by its last round would jump to 100% half-learnt. The same rows will feed Reports down to a single item.
+* **Limits:** Practice done before version 5 has no single answers, so those chapters show "New" until they are practised again. Their history stays in Reports.
+* **Changes to the prototype:** Changing and deleting moved into a "⋮" menu on the Chapter page, behind the parent check. The table ranges (`2–5`..`16–20`) and the 15 or 20 question choice of ADR-015 are replaced by "Any order" (the picked table) and "Mix 2 to N", 10 questions each.
+
+### ADR-021: After a Miss the Page Waits for the Child
+* **Decision:** One frame (`PracticePage`) and one result page (`ResultPage`) for all practice. Mithu asks and listening starts by itself, as before. A right answer goes on by itself: after 1.2 seconds, or 2.5 for a long answer, where the child may want to see which words were left out. After a wrong or skipped one Mithu says the answer and the page waits for "Say again" or "Next question". A repeated answer replaces the first one.
+* **Silence:** If nobody speaks, the microphone rests and the page says so. It used to be marked as missed.
+* **Long answers:** 80% is still enough to pass, but the answer now closes after a short silence, or at once when every word was said. It used to close in the middle of a sentence, so the child never saw 100%.
+* **Stopping early:** Only questions that were answered count in the percentage. A round without any answer is not saved. Three stars need every question.
+* **Tables:** "Any order" is asked by the same quiz (`StudyQuizItem.tableStep`); the second copy of engine, view model and screen is gone. The number rules moved unchanged to `TimesTableQuestions`. A table said in order ends by itself after the tenth line and shows its result on the slate.
+* **Poem:** The lines are hidden from the start and appear as they are said; the round ends by itself after the last line. Phones before Android 12 cannot blur, so the letters become dots there. Only lines said right count in the score; before, a line said wrong counted too. The badges ("Super Star Cup") are gone: no page shows them.
+* **Reason:** The agreed prototype lets the child look at a mistake before going on, and the app must never mark a child wrong on a guess. Speech recognition, matching rules and pass marks are unchanged.
+
+### ADR-022: Dictation Is Heard, Spelled, and Checked Only When the Child Says So
+* **Decision:** Mithu says the word twice. The child says the letters or taps them, sees them on the copybook lines, can fix them, and then taps "Check it". Nothing is marked before that, because the recogniser can mishear a letter. `Spelling` turns speech into letters and compares them; a missing letter does not spoil the ones after it.
+* **Measured:** 185 recordings of words spelled by computer voices with our English recogniser. Letters right: 96% said in one flow, 94% with short pauses, 92% with long pauses. Whole words right: 80%, 66%, 56%. Most slips are letters that sound alike (B/P, K/G, A/E). So fixing by tapping is part of the page, not an extra.
+* **Hindi:** Letters are tapped only. The Hindi recogniser writes whole words, so spoken Hindi letters were not tried.
+* **Storage:** The word is saved once, as the question; `answerText` stays empty (`StudyQuestionType.hasAnswer`). No database change. Dictation is left out of "Practice all" and the book mix, because it has its own page.
+* **Limits:** Not measured with real children, whose voices and accents differ. The list of sound-alike words was made from part of these same recordings, so new voices may do a little worse (without the list: 96%, 91%, 88%).
+
+### ADR-023: The Timetable Repeats Every Week, and "Done" Is Read from the Practice
+* **Decision:** Database version 6 adds `plan_items` (one row per lesson and weekday) and `exams` (subject and day), `MIGRATION_5_6`. A lesson is a chapter, one kind of practice in it, or a table (`PlanTarget`). It counts as done when it was practised that day, however little. Nothing about "done" is stored.
+* **Home:** On a day with a plan, the pile shows that plan with the times, and what is done moves to the end. On a day without one, it stays as before: the most neglected chapters and the next table.
+* **Settings:** `Plan` takes its tab (ADR-017). Settings opens from "For parents" under the child's name, still behind the parent check.
+* **Changes to the prototype:** Exams are added by tapping a day in the month, because the prototype showed exams but no way to enter them. Later months can be opened. Every lesson and exam has a remove button that asks first. "Another time" opens the phone's own clock.
+* **Not included:** Reminders (they need the notification permission) and lessons for one single date.
+
+### ADR-024: "Who Is Studying?" and "For Parents"
+* **Decision:** Tapping the child's name opens one notebook per child. `Settings` and the menu under the name are gone: "For parents" holds the language, the children, the switches, the downloads, and privacy. Its door always asks a sum, so nothing inside asks again, not even the backup switch (ADR-018). `Parent lock` adds the same sum before books are changed or a child is added. A wrong answer brings a new sum.
+* **A child is a name and a class.** Avatar and age are not asked any more, because nothing used them. Their columns, and `highestClass`, leave the database in the planned clean-up.
+* **A new class never deletes anything.** The choice "delete the old class" (ADR-015) is gone: past classes are the archive the user asked for. Removing a child deletes all their work after a clear question. The only child cannot be removed.
+* **Read every page aloud:** Off at first. When on, each page and each result is read once as it opens. It replaces "Auto-Read Mistakes on Finish".
+* **Changes to the prototype:** Added the list of children with "Change", the backup switch, Mithu's voice, vibration, "Show what Mithu hears" and the licences. Left out "Remove" for the Hindi download.
+
+### ADR-025: Reports from the Whole Child Down to One Question
+* **Decision:** Four pages replace the old report: overview, one book (or all tables), one chapter or table, and in it every question, poem and table with its last 7 tries. All numbers are calculated from the saved practice when a page opens (`StudyReport`, `ReportDao`); none is stored. `ProgressReportEngine` is gone.
+* **What the percent means:** Overview: how much was right in that time, where a lesson with more answers counts for more. Book page: how much is learnt now (ADR-020), and how much it was before the period.
+* **What it is compared with:** The same number of days just before. If nothing was practised then, the first day of the period. Today is compared with the last day of practice, and All with the first month. The page always says which one it is.
+* **Percent or right and wrong:** Only questions and answers, poems and tables can be nearly right, so only they show a percent and a chart. Blanks, meanings and dictation show a tick or a cross for the last 4 tries.
+* **Storage:** Database version 7 adds `item_attempts.heardText` (`MIGRATION_6_7`): the words the app heard, never the sound. They show which part of an answer is missed most often, in the last 7 tries. Older answers have none. `mistake_records` is now written for tables and poems only, because the answers to questions are already in `item_attempts`.
+* **"Needs help":** The kind of practice in one chapter with the most questions not right yet, at least 2. Its button starts exactly that practice. "Say it now" asks only that one question.
+* **Changes to the prototype:** Bars are a darker blue, because the pale one had too little contrast (2.0:1, now above 3:1). Blanks show the missing word as the title and the sentence below it.
+* **Speed:** Three years of made-up practice (52,608 answers), measured on a PC: 29 ms for the overview, 5 ms or less for every other query. With little practice, the optimised build on the emulator opens the page in 0.6 s the first time and 0.26 s after that. Not measured on a phone.
+* **Limits:** Only the class the child is in now is shown, with the tables, which belong to every class.
+
+### ADR-026: App Icon, and One Place for Adding and for Settings
+* **Icon:** Mithu's head on a ruled notebook page, chosen by the user from three drawings. Drawn from `mithu_talk`, so there is no licence to track. One adaptive icon with a single-colour version for themed icons. The Play Store picture is `docs/store/play-icon-512.png`.
+* **Adding:** Every page that can grow has the same gold button floating at the bottom right (`AddButton`). It replaces the buttons at the end of each page, which had to be scrolled to.
+* **Settings:** A gear on Home opens "For parents", behind the same sum as before (ADR-024). The way through "Who is studying?" stays.
+
+### ADR-027: Planned Lessons Have a Length, and the Status of a Chapter Is One Line
+* **Choosing:** Subject, then chapter, then what in it, as three dropdowns, so a longer list needs no more room. The start opens the phone's own clock and the length has − and +. The small timetable shows the result and what is already planned. Only whole day columns can be tapped in it.
+* **Length:** Database version 8 adds `plan_items.minutes` (`MIGRATION_7_8`), 5 to 120, 20 at first. Older lessons have none and go on to the last question. When the time is over the question being asked is finished and the result is shown (`LessonTime`). Such a lesson begins with new and weak questions, so ending early never leaves out the same ones. Tables and poems are said once through, whatever the length.
+* **Status:** Percent learnt, times practised and the last day, on one line of the book's and the chapter's cover, counted from the saved practice. A mix of all chapters is not counted, because it belongs to no chapter.
+
+### ADR-028: Adding a Lesson Never Asks What It Is
+* **Flow:** Photo, gallery, voice, paste and shares all end on one page, "Is this right?". Each kind has its own form there, anything can be tapped and corrected, and the heading of a group is the dropdown to change its kind. When the app is not sure, the same page says so. A new kind needs one more entry in `LessonKinds`, not more room.
+* **Sorting:** `LessonSorter` looks at every line by itself, helped by headings, numbers and punctuation. No model: it is quick, works offline and can be tested line by line. What it does not use is listed as "left out", never dropped silently. Speech is first written down as in a notebook (`SpokenLesson`), so there is one set of rules.
+* **Photo:** The whole photo is read once. The frame only chooses which lines count, so moving it needs no second reading. ML Kit does not report the printed line of a blank and reads tables column by column. So `OcrLines.text` puts pieces beside each other back into one line, also on a tilted photo, and marks the gap (`LessonSorter.HOLE`).
+* **Saving:** Only complete questions are saved, and the page says how many are not. A shared text has no chapter until someone chooses one. The language of an answer comes from its letters.
+* **Replaces:** the crop, line-checkbox, poem-review and study-review screens of Phases 2 to 4.
+* **Handwriting:** see ADR-031.
+
+### ADR-029: Books inside a Subject, and Nothing Stored Twice
+* **Levels:** Kid > Class > Subject > Book > Chapter > Item, as the idea asks. Database version 9 adds `books`; a chapter points to its book, and the view `chapters` gives its subject. The migration gives every subject one book without a title.
+* **No extra step:** A single untitled book is never mentioned. Only "Add another book" in the menu of the Subject page divides a subject. It then also asks for the name of the book that holds the chapters so far. From then on the books stand on a shelf at the top, and "Mix all the chapters" means the open book.
+* **Exams and reports** stay with the subject. Where a chapter is chosen or listed outside its book, the book's name stands in front of it.
+* **Removed from the database:** stars total, streak, avatar, age, highest class, "clean run", the class of a practice, and the child of a question. They were not shown any more, or can be reached through the parent. No answer, mistake, poem, plan or exam is lost. The migration test builds real databases of version 6 and 8 and compares every row.
+* **Not merged:** `poem_items.profileId` and `practice_sessions.subjectId` stay. A poem may have no chapter, and a mix of chapters belongs only to the subject.
+
+### ADR-030: Three Looks by Class
+* **Decision:** KG gets picture pages, Class 1 to 8 the notebook pages, Class 9 to 12 the calm pages of the prototype. The class alone decides (`ClassCatalog.lookOf`); there is no setting.
+* **Senior Home:** the next exam of the plan with the days left and how many chapters of that subject are learnt (80% as in ADR-020), today's lessons by the clock, and the three practised chapters with the least learnt. A chapter with nothing in it is not counted.
+* **Senior Subject page:** the same page as for the other classes, without notebook paper.
+* **KG Home:** Mithu and four pictures (words, poems, letters, numbers), up to five stars for what was finished today, no bottom bar. Books, Plan and Reports are small links for grown-ups.
+* **KG practice:** Mithu says the word, the microphone opens by itself, three cards make a round. Nothing is marked wrong: a word not understood is said again, the arrow comes after two tries, and after three Mithu waits. Only cards that were heard are saved, so an unheard word lowers no report.
+* **KG content:** 42 words, 26 English and 45 Hindi letters and the numbers 1 to 20, in `LittleLessons` and not in `strings.xml`, because both languages are taught whatever the language of the app. Pictures are the phone's own emoji (version 5 or older, for Android 8), or drawings of our own.
+* **KG matching compares sounds, not spelling** (`SoundsAlike`), because a single short word is often written down as another ("Son" for "Sun", "घरी" for "घड़ी"). Measured with computer voices, one try each: English words 79% (56% by spelling), letter with its word 89%, numbers 90%; Hindi words 68%, letter with its word 70%, numbers 90%. Another card was taken for the right one in at most 3%. A letter alone is heard too rarely (Hindi 6%), so its word is enough. Not measured with children yet.
+
+### ADR-031: Handwriting Is Read Aloud by a Person
+* **Decision:** The photo page also offers "Handwriting? Read it aloud". The photo stays on top of the speaking page; the question and its answer are said one at a time. It ends on "Is this right?" like every other way in. Pages scanned before it in the same batch are kept.
+* **Turns:** "Questions and answers" is always said in turns now, also without a photo. Before, a long pause inside a question could shift every answer after it. The app moves on only after the last words are written down.
+* **Language:** Chosen on the page, starting with that of the subject.
+* **Measured** on 11 real notebook pages (5 English, 6 Hindi, probably one child), words exactly right:
+
+| Reader | English | Hindi | Size |
+|---|---|---|---|
+| ML Kit, as in the app | 1-2% | 6-8% | in the app |
+| PP-OCRv6 medium | 59% | - | 85 MB |
+| PP-OCRv5 Devanagari | - | 5% | 18 MB |
+| Qwen3.5 0.8B, looking at the photo | 81% | 17% | 0.7 GB |
+| Qwen3.5 2B, looking at the photo | 93% | 48% | 2 GB |
+| PaddleOCR-VL 1.8 | 91% | 58% | 1.8 GB |
+
+* **On a Pixel 7a**, one page: 0.8B 41 s with 1.5 GB of memory, 2B 197 s with 3.2 GB.
+* **Rejected:** repairing the scanned text with a small language model (English 59% to 67%, Hindi hardly better), and letting any model apply the teacher's red corrections. Their mistakes read like real sentences, so a child would learn them.
+* **Later:** an optional English reader (0.8B) that writes a draft to correct, only on phones with enough memory.

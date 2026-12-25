@@ -5,22 +5,33 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.bolbuddy.core.domain.LittleKind
+import com.bolbuddy.core.domain.MissedPart
 import com.bolbuddy.core.domain.MistakeType
+import com.bolbuddy.core.domain.PlanTarget
 import com.bolbuddy.core.domain.PoemMistake
 import com.bolbuddy.core.domain.PoemSessionSummary
+import com.bolbuddy.core.domain.PracticeDay
+import com.bolbuddy.core.domain.QuizQuestionStatus
 import com.bolbuddy.core.domain.StudyMistake
 import com.bolbuddy.core.domain.StudyQuestionDraft
 import com.bolbuddy.core.domain.StudyQuestionType
+import com.bolbuddy.core.domain.StudyQuizEngine
 import com.bolbuddy.core.domain.StudyQuizItem
 import com.bolbuddy.core.domain.StudyQuizSummary
 import com.bolbuddy.core.domain.TableMistake
 import com.bolbuddy.core.domain.TableSessionSummary
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -48,7 +59,7 @@ class BolBuddyDatabaseTest {
     }
 
     @Test
-    fun seedsDefaultProfileAndRecordsSessionMistakesAndRewards() = runTest {
+    fun seedsDefaultProfileAndRecordsSessionMistakes() = runTest {
         val profile = repository.ensureDefaultProfile(defaultName = "Aarav")
         assertEquals("Aarav", profile.name)
         assertTrue(profile.isDefault)
@@ -56,7 +67,7 @@ class BolBuddyDatabaseTest {
         val subjects = db.syllabusDao().observeSubjects(profile.id).first()
         assertEquals(listOf("Maths", "English", "Hindi"), subjects.map { it.name })
 
-        // Clean run -> 3 stars, streak 1
+        // A round without a mistake
         val cleanSummary = TableSessionSummary(
             tableNumber = 2,
             totalSteps = 10,
@@ -67,11 +78,8 @@ class BolBuddyDatabaseTest {
         )
         repository.saveTableSummary(profile.id, cleanSummary)
 
-        val afterClean = db.kidProfileDao().getProfileById(profile.id)!!
-        assertEquals(3, afterClean.totalStars)
-        assertEquals(1, afterClean.streakCount)
 
-        // Session with 1 mistake -> 2 stars, streak resets to 0, mistake persisted
+        // One mistake is kept
         val dirtySummary = TableSessionSummary(
             tableNumber = 5,
             totalSteps = 10,
@@ -87,16 +95,12 @@ class BolBuddyDatabaseTest {
             ),
             starsEarned = 2,
         )
-        val dirtyId = repository.saveTableSummary(profile.id, dirtySummary)
+        repository.saveTableSummary(profile.id, dirtySummary)
 
-        val afterDirty = db.kidProfileDao().getProfileById(profile.id)!!
-        assertEquals(5, afterDirty.totalStars)
-        assertEquals(0, afterDirty.streakCount)
 
-        val loggedMistakes = repository.getMistakesForSession(dirtyId)
-        assertEquals(1, loggedMistakes.size)
-        assertEquals("5 × 3 = 15", loggedMistakes.single().expectedText)
-        assertEquals("5 × 3 = 16", loggedMistakes.single().heardText)
+        val five = repository.observeTableReport(profile.id, 5).first()
+        assertEquals(listOf(90), five.tries.map { it.percent })
+        assertEquals(listOf(MissedPart("5 × 3 = 15", 1)), five.missed)
     }
 
     @Test
@@ -109,9 +113,12 @@ class BolBuddyDatabaseTest {
         repository.ensureChapter(english.id, "Not started")
         val oldEnglish = repository.ensureSubjectForClass(aarav.id, "Class 3", "English", "en")
         repository.ensureChapter(oldEnglish.id, "Old chapter")
-        practise(aarav.id, learnt.id, percent = 40)
-        practise(aarav.id, learnt.id, percent = 80)
-        practise(aarav.id, weak.id, percent = 79)
+        for (chapter in listOf(learnt, weak)) addQuestions(chapter.id, *Array(5) { StudyQuestionType.QA })
+        val easy = repository.getStudyQuestionsForTopic(learnt.id)
+        val hard = repository.getStudyQuestionsForTopic(weak.id)
+        answer(aarav.id, learnt.id, *easy.mapIndexed { index, question -> question to if (index == 0) 0 else 100 }.toTypedArray())
+        answer(aarav.id, weak.id, *hard.map { it to 0 }.toTypedArray())
+        answer(aarav.id, weak.id, hard.first() to 100) // a perfect round with one question is not a learnt chapter
 
         val shelf = repository.observeBooks(aarav.id, "Class 4").first().associateBy { it.subject.name }
         assertEquals(setOf("Maths", "English", "Hindi"), shelf.keys)
@@ -131,8 +138,8 @@ class BolBuddyDatabaseTest {
         val recent = repository.ensureChapter(english.id, "Practised just now")
         val poemOnly = repository.ensureChapter(english.id, "Only a poem")
         repository.ensureChapter(english.id, "Nothing inside")
-        addQuestions(kid.id, older.id, StudyQuestionType.QA, StudyQuestionType.QA)
-        addQuestions(kid.id, recent.id, StudyQuestionType.QA, StudyQuestionType.WORD_MEANING)
+        addQuestions(older.id, StudyQuestionType.QA, StudyQuestionType.QA)
+        addQuestions(recent.id, StudyQuestionType.QA, StudyQuestionType.WORD_MEANING)
         repository.savePoem(kid.id, null, "Rain", "Rain on the green grass", "en", "MANUAL", poemOnly.id)
         practise(kid.id, older.id, percent = 55)
         practise(kid.id, recent.id, percent = 90)
@@ -144,6 +151,29 @@ class BolBuddyDatabaseTest {
         assertEquals(listOf(null, 55, 90), lessons.map { it.lastAccuracyPercent })
         assertEquals(1, repository.observeNextLessons(kid.id, "Class 4", limit = 1).first().size)
         assertTrue(repository.observeNextLessons(kid.id, "Class 3", limit = 5).first().isEmpty())
+    }
+
+    @Test
+    fun pictureRoundsAreCountedByKindLanguageAndDayAndLowerNoReport() = runTest {
+        val kid = repository.createProfile(name = "Meera", initialClass = "KG")
+        val other = repository.createProfile(name = "Aarav", initialClass = "KG")
+        repository.saveLittleRound(kid.id, LittleKind.WORDS, "hi", heardCount = 1)
+        repository.saveLittleRound(kid.id, LittleKind.WORDS, "en", heardCount = 3)
+        repository.saveLittleRound(kid.id, LittleKind.NUMBERS, "en", heardCount = 2)
+        repository.saveLittleRound(other.id, LittleKind.WORDS, "en", heardCount = 3)
+
+        assertEquals(1, repository.countLittleRounds(kid.id, LittleKind.WORDS, "en"))
+        assertEquals(1, repository.countLittleRounds(kid.id, LittleKind.WORDS, "hi"))
+        assertEquals(0, repository.countLittleRounds(kid.id, LittleKind.LETTERS, "en"))
+        val day = Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()).toLocalDate()
+        assertEquals(3, repository.observeLittleStars(kid.id, day).first())
+        assertEquals(0, repository.observeLittleStars(kid.id, day.plusDays(1)).first())
+        assertNull(repository.observeSessionToFix(kid.id).first())
+
+        val practised = db.reportDao().observePracticeDays(kid.id, "KG", listOf("TABLES")).first()
+        val names = db.syllabusDao().observeSubjects(kid.id).first().associate { it.id to it.name }
+        assertEquals(mapOf("Hindi" to 1, "English" to 3, "Maths" to 2), practised.associate { names[it.subjectId] to it.answers })
+        assertTrue("words that were not heard are no mistakes", practised.all { it.points == it.answers * 100 })
     }
 
     @Test
@@ -161,6 +191,513 @@ class BolBuddyDatabaseTest {
         sayTable(kid.id, table = 8, mistakes = 0)
         assertNull(repository.observeSessionToFix(kid.id).first())
         assertEquals(setOf(7, 8, 9), repository.observeMasteredTables(kid.id).first())
+    }
+
+    @Test
+    fun aChapterCountsAsLearntFromTheNewestAnswerToEachQuestion() = runTest {
+        val kid = repository.createProfile(name = "Aarav", initialClass = "Class 4")
+        val english = repository.ensureSubjectForClass(kid.id, "Class 4", "English", "en")
+        val chapter = repository.ensureChapter(english.id, "The Banyan Tree")
+        val empty = repository.ensureChapter(english.id, "Night at the Station")
+        addQuestions(chapter.id, StudyQuestionType.QA, StudyQuestionType.QA, StudyQuestionType.WORD_MEANING)
+        val poemId = repository.savePoem(kid.id, null, "Rain", "Rain on the green grass", "en", "MANUAL", chapter.id)
+        val (first, second, word) = repository.getStudyQuestionsForTopic(chapter.id)
+
+        assertEquals(listOf(null, null), repository.observeChapters(english.id).first().map { it.learntPercent })
+
+        answer(kid.id, chapter.id, first to 90, second to 30, word to 0)
+        var line = repository.observeChapters(english.id).first().first()
+        assertEquals(4, line.itemCount)
+        assertEquals(25, line.learntPercent)
+        assertEquals(1, line.practiceCount)
+        // A lesson that may end early begins with what is not known: wrong ones first, the known one last.
+        assertEquals(listOf(second, word, first).map { it.id }, repository.getWeakestQuestionsFirst(chapter.id).map { it.id })
+        assertEquals(listOf(second, first).map { it.id }, repository.getWeakestQuestionsFirst(chapter.id, StudyQuestionType.QA).map { it.id })
+        var questions = repository.observeQuestionGroups(chapter.id).first().associateBy { it.questionType }
+        assertEquals(60, questions.getValue("QA").averageMatchPercent)
+        assertEquals(1, questions.getValue("QA").learntCount)
+
+        // Repeating only the missed ones must not make the rest count as learnt or forgotten.
+        answer(kid.id, chapter.id, second to 85)
+        line = repository.observeChapters(english.id).first().first()
+        assertEquals(50, line.learntPercent)
+        assertEquals(2, line.practiceCount)
+        questions = repository.observeQuestionGroups(chapter.id).first().associateBy { it.questionType }
+        assertEquals(88, questions.getValue("QA").averageMatchPercent)
+        assertEquals(0, questions.getValue("WORD_MEANING").learntCount)
+        assertEquals(1, questions.getValue("WORD_MEANING").triedCount)
+
+        assertNull(repository.observePoemsInChapter(chapter.id).first().single().lastAccuracyPercent)
+        repository.savePoemSummary(kid.id, PoemSessionSummary("Rain", "en", 1, 1, 1, 0, emptyList(), 3), chapter.id)
+        assertEquals(100, repository.observePoemsInChapter(chapter.id).first().single().lastAccuracyPercent)
+        assertEquals(75, repository.observeChapters(english.id).first().first().learntPercent)
+
+        // Forgetting shows too.
+        answer(kid.id, chapter.id, first to 10)
+        assertEquals(50, repository.observeChapters(english.id).first().first().learntPercent)
+        assertNull(repository.observeChapters(english.id).first().last().lastPractisedAtEpochMs)
+
+        assertNull(repository.findOnlyPoem(chapter.id)) // it has questions, so the poem is not all there is
+        assertNull(repository.findOnlyPoem(empty.id))
+        repository.getStudyQuestionsForTopic(chapter.id).forEach { repository.deleteStudyQuestion(it.id) }
+        assertEquals(poemId, repository.findOnlyPoem(chapter.id))
+    }
+
+    @Test
+    fun aMixAsksFromAllChaptersOfOneBookAndIsSavedUnderTheBook() = runTest {
+        val kid = repository.createProfile(name = "Aarav", initialClass = "Class 4")
+        val english = repository.ensureSubjectForClass(kid.id, "Class 4", "English", "en")
+        val hindi = repository.ensureSubjectForClass(kid.id, "Class 4", "Hindi", "hi")
+        val chapters = List(3) { repository.ensureChapter(english.id, "Chapter $it") }
+        chapters.forEach { addQuestions(it.id, StudyQuestionType.QA, StudyQuestionType.FILL_BLANK) }
+        addQuestions(repository.ensureChapter(hindi.id, "Other book").id, StudyQuestionType.QA)
+
+        val mix = repository.getMixedQuestions(english.id, bookId = null, limit = 10)
+        assertEquals(chapters.map { it.id }.toSet(), mix.map { it.topicId }.toSet())
+        assertEquals(6, mix.distinctBy { it.id }.size)
+        assertEquals(4, repository.getMixedQuestions(english.id, bookId = null, limit = 4).size)
+
+        // One question is deleted before the result is saved: the others are still kept.
+        repository.deleteStudyQuestion(mix.first().id)
+        answer(kid.id, topicId = null, *mix.map { it to 100 }.toTypedArray(), subjectId = english.id)
+        val practised = repository.observePracticeDays(kid.id, "Class 4").first().single()
+        assertEquals(english.id to 5, practised.subjectId to practised.answers)
+        assertEquals(5, repository.observeChapters(english.id).first().sumOf { it.learntCount })
+    }
+
+    @Test
+    fun dictationWordsAreStoredOnceCountedInTheirChapterAndLeftOutOfAMix() = runTest {
+        val kid = repository.createProfile(name = "Aarav", initialClass = "Class 4")
+        val english = repository.ensureSubjectForClass(kid.id, "Class 4", "English", "en")
+        val chapter = repository.ensureChapter(english.id, "The Banyan Tree")
+        addQuestions(chapter.id, StudyQuestionType.QA)
+        val drafts = listOf("branch", " shelter ", "").map { StudyQuestionDraft(it, "", StudyQuestionType.DICTATION) }
+        assertEquals(2, repository.saveStudyQuestions(chapter.id, drafts, "en", "MANUAL"))
+
+        val words = repository.getStudyQuestionsForTopic(chapter.id, StudyQuestionType.DICTATION)
+        assertEquals(listOf("branch" to "", "shelter" to ""), words.map { it.promptText to it.answerText })
+        assertEquals(listOf("QA"), repository.getMixedQuestions(english.id, bookId = null, limit = 10).map { it.questionType })
+
+        val items = words.map { StudyQuizItem(id = it.id, type = StudyQuestionType.DICTATION, promptText = it.promptText, expectedAnswer = it.promptText) }
+        val engine = StudyQuizEngine("English", chapter.title, items = items)
+        engine.onTranscript("branch", isFinal = true)
+        engine.onTranscript("sheltar", isFinal = true)
+        repository.saveStudySummary(kid.id, engine.finish().summary!!, chapter.id)
+        val tries = db.reportDao().observeQuestionTries(chapter.id, limit = 7).first()
+        assertEquals(listOf("branch" to true, "sheltar" to false), tries.map { it.heardText to it.isCorrect })
+        val group = repository.observeQuestionGroups(chapter.id).first().single { it.questionType == "DICTATION" }
+        assertEquals(listOf(2, 2, 1), listOf(group.itemCount, group.triedCount, group.learntCount))
+    }
+
+    @Test
+    fun deletingAChapterDeletesEverythingInItButKeepsTheHistory() = runTest {
+        val kid = repository.createProfile(name = "Aarav", initialClass = "Class 4")
+        val english = repository.ensureSubjectForClass(kid.id, "Class 4", "English", "en")
+        val chapter = repository.ensureChapter(english.id, "The Banyan Tree")
+        addQuestions(chapter.id, StudyQuestionType.QA)
+        repository.savePoem(kid.id, null, "Rain", "Rain on the green grass", "en", "MANUAL", chapter.id)
+        answer(kid.id, chapter.id, repository.getStudyQuestionsForTopic(chapter.id).single() to 100)
+
+        repository.deleteChapter(chapter.id)
+
+        assertTrue(repository.observeChapters(english.id).first().isEmpty())
+        assertTrue(repository.observePoems(kid.id).first().isEmpty())
+        assertEquals(1, repository.observePracticeDays(kid.id, "Class 4").first().single().lessons)
+    }
+
+    @Test
+    fun aReportAddsUpPracticeByDayAndBookInOneClass() = runTest {
+        val kid = repository.createProfile(name = "Aarav", initialClass = "Class 4")
+        val english = repository.ensureSubjectForClass(kid.id, "Class 4", "English", "en")
+        val oldEnglish = repository.ensureSubjectForClass(kid.id, "Class 3", "English", "en")
+        val chapter = repository.ensureChapter(english.id, "The Banyan Tree")
+        val oldChapter = repository.ensureChapter(oldEnglish.id, "Old chapter")
+        for (topic in listOf(chapter, oldChapter)) addQuestions(topic.id, *Array(3) { StudyQuestionType.QA })
+        val questions = repository.getStudyQuestionsForTopic(chapter.id)
+        val monday = LocalDate.of(2026, 1, 12)
+
+        nowMs = noon(monday)
+        answer(kid.id, chapter.id, questions[0] to 100, questions[1] to 100, questions[2] to 0) // 66%
+        answer(kid.id, chapter.id, questions[2] to 100)
+        answer(kid.id, oldChapter.id, repository.getStudyQuestionsForTopic(oldChapter.id).first() to 0)
+        sayTable(kid.id, table = 7, mistakes = 2)
+        nowMs = noon(monday.plusDays(1))
+        sayTable(kid.id, table = 7, mistakes = 0)
+
+        assertEquals(
+            setOf(
+                PracticeDay(monday.toEpochDay(), english.id, lessons = 2, answers = 4, points = 66 * 3 + 100),
+                PracticeDay(monday.toEpochDay(), null, lessons = 1, answers = 10, points = 800),
+                PracticeDay(monday.plusDays(1).toEpochDay(), null, lessons = 1, answers = 10, points = 1000),
+            ),
+            repository.observePracticeDays(kid.id, "Class 4").first().toSet(),
+        )
+        assertEquals(setOf(null, oldEnglish.id), repository.observePracticeDays(kid.id, "Class 3").first().map { it.subjectId }.toSet())
+        val other = repository.createProfile(name = "Meera", initialClass = "Class 4")
+        assertTrue(repository.observePracticeDays(other.id, "Class 4").first().isEmpty())
+    }
+
+    @Test
+    fun aBookReportShowsWhatChangedSinceTheFirstDayOfThePeriod() = runTest {
+        val kid = repository.createProfile(name = "Aarav", initialClass = "Class 4")
+        val english = repository.ensureSubjectForClass(kid.id, "Class 4", "English", "en")
+        val chapter = repository.ensureChapter(english.id, "The Banyan Tree")
+        val newChapter = repository.ensureChapter(english.id, "A Letter to Nani")
+        repository.ensureChapter(english.id, "Nothing in it")
+        addQuestions(chapter.id, StudyQuestionType.QA, StudyQuestionType.QA, StudyQuestionType.WORD_MEANING)
+        addQuestions(newChapter.id, StudyQuestionType.FILL_BLANK)
+        repository.savePoem(kid.id, null, "Rain", "Rain on the green grass", "en", "MANUAL", chapter.id)
+        val (first, second, word) = repository.getStudyQuestionsForTopic(chapter.id)
+        val monday = LocalDate.of(2026, 1, 12)
+        fun report(subjectId: Long?, from: LocalDate?) = repository.observeBookReport(kid.id, subjectId, from)
+
+        nowMs = noon(monday.minusDays(1))
+        answer(kid.id, chapter.id, first to 100, second to 40, word to 100)
+        sayTable(kid.id, table = 7, mistakes = 6)
+        nowMs = noon(monday)
+        answer(kid.id, chapter.id, second to 90, word to 0)
+        repository.savePoemSummary(kid.id, PoemSessionSummary("Rain", "en", 1, 1, 1, 0, emptyList(), 3), chapter.id)
+        sayTable(kid.id, table = 7, mistakes = 1)
+        sayTable(kid.id, table = 12, mistakes = 0)
+
+        val week = report(english.id, monday).first()
+        assertEquals(listOf("The Banyan Tree", "A Letter to Nani"), week.parts.map { it.title })
+        assertEquals(listOf(75, 50, 1), week.parts.first().run { listOf(percent, percentBefore, leftToLearn) })
+        assertEquals(listOf(null, 0, 1), week.parts.last().run { listOf(percent, percentBefore, leftToLearn) })
+        assertEquals(
+            setOf(KindScore("QA", 1, 1, 90), KindScore("WORD_MEANING", 1, 0, 0), KindScore("POEMS", 1, 1, null)),
+            week.kinds.toSet(),
+        )
+        // From the beginning there is nothing before. From tomorrow, everything is.
+        assertEquals(listOf(null, null), report(english.id, null).first().parts.map { it.percentBefore })
+        assertEquals(3, report(english.id, null).first().kinds.single { it.kind == "QA" }.answers)
+        val tomorrow = report(english.id, monday.plusDays(1)).first()
+        assertEquals(75 to 75, tomorrow.parts.first().run { percent to percentBefore })
+        assertTrue(tomorrow.kinds.isEmpty())
+
+        val tables = report(null, monday).first()
+        assertEquals(listOf(7, 12), tables.parts.map { it.target.tableNumber })
+        assertEquals(listOf(90 to 40, 100 to 0), tables.parts.map { it.percent to it.percentBefore })
+        assertEquals(listOf(KindScore("TABLES", 20, 19, null)), tables.kinds)
+    }
+
+    @Test
+    fun aChapterReportShowsTheNewestTriesOfEveryQuestionAndWhatIsMissed() = runTest {
+        val kid = repository.createProfile(name = "Aarav", initialClass = "Class 4")
+        val english = repository.ensureSubjectForClass(kid.id, "Class 4", "English", "en")
+        val chapter = repository.ensureChapter(english.id, "The Banyan Tree")
+        repository.saveStudyQuestions(
+            chapter.id,
+            listOf(
+                StudyQuestionDraft("Why do birds love the banyan tree?", "They eat its red fruits and make safe nests.", StudyQuestionType.QA),
+                StudyQuestionDraft("shelter", "", StudyQuestionType.DICTATION),
+            ),
+            "en",
+            "MANUAL",
+        )
+        repository.savePoem(kid.id, null, "Rain", "Rain on the green grass\nRain on the tree", "en", "MANUAL", chapter.id)
+        val (question, word) = repository.getStudyQuestionsForTopic(chapter.id)
+        fun say(vararg answers: Pair<StudyQuestionEntity, String>) = StudyQuizEngine(
+            "English", chapter.title, items = answers.mapIndexed { index, (saved) -> saved.toQuizItem(index) },
+        ).run {
+            answers.forEach { (_, heard) -> onTranscript(heard, isFinal = true) }
+            finish().summary!!
+        }
+
+        repository.observeChapterReport(kid.id, chapter.id).first().let { new ->
+            assertEquals(listOf("QA", "DICTATION", "POEM"), new.map { it.kind })
+            assertTrue(new.all { it.tries.isEmpty() && it.missed.isEmpty() })
+        }
+        assertNull(repository.observeWeakSpot(kid.id, "Class 4").first())
+
+        repeat(6) { repository.saveStudySummary(kid.id, say(question to "They eat red fruits"), chapter.id) }
+        repository.saveStudySummary(kid.id, say(question to "They eat its red fruits and make nests", word to "shelter"), chapter.id)
+        repository.saveStudySummary(kid.id, say(question to "They eat its red fruits and make safe nests"), chapter.id)
+        val missedLine = PoemMistake(1, "Rain on the tree", "(skipped)", MistakeType.MISSED_STEP)
+        repository.savePoemSummary(kid.id, PoemSessionSummary("Rain", "en", 2, 2, 1, 1, listOf(missedLine), 1), chapter.id)
+
+        val (qa, dictation, poem) = repository.observeChapterReport(kid.id, chapter.id).first()
+        assertEquals(listOf(44, 44, 44, 44, 44, 88, 100), qa.tries.map { it.percent }) // the newest seven, the oldest first
+        assertEquals(listOf(MissedPart("safe", 6), MissedPart("and make", 5)), qa.missed)
+        assertEquals(listOf(true), dictation.tries.map { it.isRight })
+        assertTrue(dictation.missed.isEmpty())
+        assertEquals(listOf(50) to listOf(MissedPart("Rain on the tree", 1)), poem.tries.map { it.percent } to poem.missed)
+
+        // An answer from before version 7 has no text. It is a try, but tells nothing about what was missed.
+        db.openHelper.writableDatabase.execSQL("UPDATE item_attempts SET heardText = NULL")
+        assertEquals(7 to 0, repository.observeChapterReport(kid.id, chapter.id).first().first().run { tries.size to missed.size })
+    }
+
+    @Test
+    fun helpIsOfferedWhereMostAnswersWereWrongTheLastTime() = runTest {
+        val kid = repository.createProfile(name = "Aarav", initialClass = "Class 4")
+        val hindi = repository.ensureSubjectForClass(kid.id, "Class 4", "Hindi", "hi")
+        val chapter = repository.ensureChapter(hindi.id, "Nadi")
+        addQuestions(chapter.id, *Array(3) { StudyQuestionType.WORD_MEANING }, StudyQuestionType.QA, StudyQuestionType.QA)
+        val questions = repository.getStudyQuestionsForTopic(chapter.id)
+        val words = questions.filter { it.questionType == "WORD_MEANING" }
+        fun spot(classLabel: String = "Class 4") = repository.observeWeakSpot(kid.id, classLabel)
+
+        answer(kid.id, chapter.id, words[0] to 0) // one slip is not "needs help"
+        assertNull(spot().first())
+        answer(kid.id, chapter.id, *questions.map { it to 0 }.toTypedArray())
+        assertEquals(WeakSpot(chapter.id, "Nadi", "Hindi", "WORD_MEANING", 3), spot().first())
+        assertNull(spot("Class 3").first())
+        answer(kid.id, chapter.id, words[0] to 100, words[1] to 100)
+        assertEquals("QA" to 2, spot().first()?.run { kind to wrongCount })
+    }
+
+    @Test
+    fun migratesV8KeepingEveryRow() = migratesKeepingEveryRow(from = 8)
+
+    @Test
+    fun migratesV6KeepingEveryRow() = migratesKeepingEveryRow(from = 6)
+
+    /** Builds an old database with work of two children, opens it with this version, and looks for every row. */
+    private fun migratesKeepingEveryRow(from: Int) = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "bolbuddy_v${from}_test.db"
+        context.deleteDatabase(dbName)
+        val file = context.getDatabasePath(dbName).apply { parentFile?.mkdirs() }
+        val isNewest = from == 8
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+            InstrumentationRegistry.getInstrumentation().context.assets.open("schema_v8.sql").bufferedReader().useLines { lines ->
+                lines.filter { it.isNotBlank() }.forEach { line ->
+                    old.execSQL(if (isNewest) line else line.replace(" `heardText` TEXT DEFAULT NULL,", "").replace(" `minutes` INTEGER DEFAULT NULL,", ""))
+                }
+            }
+            listOf(
+                "INSERT INTO kid_profiles VALUES (1, 'Aarav', 4, 15, 1, 1000, 'ASTRONAUT', NULL, 'Class 4', 'Class 4'), (2, 'Meera', 0, 0, 0, 1001, 'ROCKET', NULL, 'KG', 'KG')",
+                "INSERT INTO subjects VALUES (3, 1, 'English', 'en', 'Class 4'), (7, 1, 'Science', 'en', 'Class 4'), (8, 2, 'Hindi', 'hi', 'KG')",
+                "INSERT INTO topics VALUES (5, 3, 'The Banyan Tree'), (6, 7, 'Light')",
+                "INSERT INTO practice_sessions VALUES (11, 1, 5, 'STUDY_QA', 'x', 1, 2, 0, 5000, 3, 50, 2, 1, 'Class 4'), (12, 1, NULL, 'TABLES', '7', 0, 3, 1, 6000, NULL, 100, 10, 10, 'Class 4')",
+                "INSERT INTO mistake_records VALUES (1, 11, 'nest', 'best', 'WRONG_ANSWER')",
+                "INSERT INTO study_questions VALUES (21, 1, 5, 'QA', 'Q1', 'A1', 'en', 'MANUAL', 100), (22, 1, 5, 'QA', 'Q2', 'A2', 'en', 'OCR', 101)",
+                "INSERT INTO poem_items VALUES (1, 1, 5, 'Rain', 'Rain rain', 'en', 'MANUAL', 100)",
+                "INSERT INTO item_attempts (id, sessionId, questionId, isCorrect, matchPercent) VALUES (1, 11, 21, 1, 90), (2, 11, 22, 0, 30)",
+                "INSERT INTO plan_items (id, profileId, weekday, minuteOfDay, topicId, kind, tableNumber) VALUES (1, 1, 1, 1020, 5, 'QA', NULL), (2, 1, 2, 900, NULL, NULL, 7)",
+                "INSERT INTO exams VALUES (1, 7, 20000)",
+            ).forEach(old::execSQL)
+            old.version = from
+        }
+        val migrated = Room.databaseBuilder(context, BolBuddyDatabase::class.java, dbName)
+            .addMigrations(*BolBuddyDatabase.ALL_MIGRATIONS).allowMainThreadQueries().build()
+        try {
+            fun rows(sql: String) = migrated.query(sql, null).use { rows ->
+                generateSequence { if (rows.moveToNext()) (0 until rows.columnCount).joinToString { rows.getString(it) ?: "-" } else null }.toList()
+            }
+            assertEquals(listOf("1, Aarav, 1, 1000, Class 4", "2, Meera, 0, 1001, KG"), rows("SELECT id, name, isDefault, createdAtEpochMs, activeClass FROM kid_profiles"))
+            assertEquals(listOf("3, 3, ", "7, 7, ", "8, 8, "), rows("SELECT id, subjectId, title FROM books ORDER BY id"))
+            assertEquals(listOf("5, 3, The Banyan Tree, 3, ", "6, 7, Light, 7, "), rows("SELECT id, subjectId, title, bookId, bookTitle FROM chapters ORDER BY id"))
+            assertEquals(
+                listOf("11, 1, 5, STUDY_QA, x, 1, 2, 5000, 3, 50, 2, 1", "12, 1, -, TABLES, 7, 0, 3, 6000, -, 100, 10, 10"),
+                rows("SELECT id, profileId, topicId, mode, targetLabel, redCount, starsEarned, completedAtEpochMs, subjectId, accuracyPercent, totalQuestions, correctCount FROM practice_sessions"),
+            )
+            assertEquals(listOf("11, nest, best, WRONG_ANSWER"), rows("SELECT sessionId, expectedText, heardText, mistakeType FROM mistake_records"))
+            assertEquals(
+                listOf("21, 5, QA, Q1, A1, en, MANUAL, 100", "22, 5, QA, Q2, A2, en, OCR, 101"),
+                rows("SELECT id, topicId, questionType, promptText, answerText, languageTag, sourceType, updatedAtEpochMs FROM study_questions"),
+            )
+            assertEquals(listOf("5, Rain"), rows("SELECT topicId, title FROM poem_items"))
+            assertEquals(listOf("11, 21, 1, 90, -", "11, 22, 0, 30, -"), rows("SELECT sessionId, questionId, isCorrect, matchPercent, heardText FROM item_attempts"))
+            assertEquals(listOf("1, 1, 1020, 5, QA, -, -", "1, 2, 900, -, -, 7, -"), rows("SELECT profileId, weekday, minuteOfDay, topicId, kind, tableNumber, minutes FROM plan_items"))
+            assertEquals(listOf("7, 20000"), rows("SELECT subjectId, epochDay FROM exams"))
+            assertEquals(emptyList<String>(), rows("PRAGMA foreign_key_check"))
+
+            // Deleting still reaches everything inside, and new numbers do not repeat old ones.
+            val repo = PracticeDataRepository(migrated)
+            assertTrue(repo.ensureChapter(7L, "Sound").id > 6L)
+            repo.deleteChapter(5L)
+            assertEquals(listOf("0, 0, 0"), rows("SELECT (SELECT COUNT(*) FROM study_questions), (SELECT COUNT(*) FROM item_attempts), (SELECT COUNT(*) FROM poem_items)"))
+            assertEquals(listOf("2"), rows("SELECT COUNT(*) FROM practice_sessions"))
+        } finally {
+            migrated.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun aSubjectCanHaveSeveralBooksWithTheirOwnChapters() = runTest {
+        val kid = repository.createProfile(name = "Riya", initialClass = "Class 10")
+        val science = repository.ensureSubjectForClass(kid.id, "Class 10", "Science", "en")
+        val light = repository.ensureChapter(science.id, "Light")
+        val untitled = repository.observeBooksOf(science.id).first().single()
+        assertEquals("" to light.bookId, untitled.title to untitled.id)
+
+        val chemistry = repository.addBook(science.id, " Chemistry ", firstTitle = "Physics")
+        assertEquals(listOf("Physics", "Chemistry"), repository.observeBooksOf(science.id).first().map { it.title })
+        assertEquals("Physics", repository.getChapter(light.id)?.bookTitle)
+        val introduction = repository.ensureChapter(science.id, "Introduction", chemistry)
+        val other = repository.ensureChapter(science.id, "Introduction", light.bookId)
+        assertTrue("the same title in two books is two chapters", introduction.id != other.id)
+        assertEquals(introduction.id, repository.ensureChapter(science.id, "introduction", chemistry).id)
+
+        addQuestions(light.id, StudyQuestionType.QA)
+        addQuestions(introduction.id, StudyQuestionType.QA)
+        repository.savePoem(kid.id, null, "Atoms", "Atoms are small", "en", "MANUAL", introduction.id)
+        assertEquals(listOf(introduction.id), repository.getMixedQuestions(science.id, chemistry, limit = 10).map { it.topicId })
+        assertEquals(2, repository.getMixedQuestions(science.id, bookId = null, limit = 10).size)
+        assertEquals(1, repository.observeBooks(kid.id, "Class 10").first().count { it.subject.id == science.id })
+
+        repository.renameBook(chemistry, "Chemistry 1")
+        assertEquals("Chemistry 1", repository.getChapter(introduction.id)?.bookTitle)
+        repository.deleteBook(chemistry)
+        assertEquals(setOf(light.id, other.id), repository.observeChapters(science.id).first().map { it.topicId }.toSet())
+        assertTrue(repository.observePoems(kid.id).first().isEmpty())
+    }
+
+    @Test
+    fun theFirstNamedBookOfASubjectWithoutChaptersLeavesNoEmptyBookBehind() = runTest {
+        val kid = repository.createProfile(name = "Riya", initialClass = "Class 10")
+        val maths = repository.getSubjectsForProfile(kid.id).first { it.name == "Maths" }
+        repository.addBook(maths.id, "Algebra", firstTitle = null)
+        repository.addBook(maths.id, "Geometry", firstTitle = null)
+        assertEquals(listOf("Algebra", "Geometry"), repository.observeBooksOf(maths.id).first().map { it.title })
+        assertEquals("Algebra", repository.ensureChapter(maths.id, "Sets").bookTitle)
+    }
+
+    @Test
+    fun theWeakestPractisedChaptersOfTheClassComeFirst() = runTest {
+        val kid = repository.createProfile(name = "Riya", initialClass = "Class 10")
+        val maths = repository.ensureSubjectForClass(kid.id, "Class 10", "Maths", "en")
+        val chapters = List(4) { repository.ensureChapter(maths.id, "Chapter $it") }
+        chapters.forEach { addQuestions(it.id, *Array(5) { StudyQuestionType.QA }) }
+        // 3, 5 and 1 of 5 right. The last chapter was never practised.
+        for ((chapter, right) in chapters.zip(listOf(3, 5, 1))) {
+            val asked = repository.getStudyQuestionsForTopic(chapter.id).mapIndexed { index, question -> question to if (index < right) 100 else 0 }
+            answer(kid.id, chapter.id, *asked.toTypedArray())
+        }
+        fun weakest(classLabel: String, limit: Int = 3) = repository.observeWeakestChapters(kid.id, classLabel, limit)
+        assertEquals(listOf("Chapter 2" to 20, "Chapter 0" to 60), weakest("Class 10").first().map { it.title to it.learntPercent })
+        assertEquals(1, weakest("Class 10", limit = 1).first().size)
+        assertTrue(weakest("Class 9").first().isEmpty())
+    }
+
+    private fun noon(day: LocalDate) = day.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    @Test
+    fun theTimetableIsKeptPerWeekdayAndKnowsWhatWasDoneToday() = runTest {
+        val monday = LocalDate.of(2026, 1, 12)
+        fun at(day: LocalDate) = day.atTime(17, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+        fun plan(kidId: Long) = repository.observePlan(kidId, "Class 4", monday, ZoneOffset.UTC)
+
+        val kid = repository.createProfile(name = "Aarav", initialClass = "Class 4")
+        val english = repository.ensureSubjectForClass(kid.id, "Class 4", "English", "en")
+        val chapter = repository.ensureChapter(english.id, "The Banyan Tree")
+        val empty = repository.ensureChapter(english.id, "Not started")
+        addQuestions(chapter.id, StudyQuestionType.QA, StudyQuestionType.QA, StudyQuestionType.WORD_MEANING)
+        repository.savePoem(kid.id, null, "Rain", "Rain on the green grass", "en", "MANUAL", chapter.id)
+        assertEquals(listOf("POEM", "QA", "WORD_MEANING"), repository.getPlanChoices(kid.id, "Class 4").map { it.kind }.sorted())
+        assertTrue(repository.getPlanChoices(kid.id, "Class 4").none { it.topicId == empty.id })
+        assertTrue(repository.getPlanChoices(kid.id, "Class 3").isEmpty())
+
+        val words = PlanTarget(topicId = chapter.id, kind = "WORD_MEANING")
+        repository.addToPlan(kid.id, words, setOf(1, 3), 17 * 60)
+        repository.addToPlan(kid.id, PlanTarget(topicId = chapter.id), setOf(1), 18 * 60)
+        repository.addToPlan(kid.id, PlanTarget(tableNumber = 7), setOf(1), 16 * 60)
+        repository.addToPlan(kid.id, words, setOf(1), 15 * 60, minutes = 20) // planned again: only the time changes
+        val lessons = plan(kid.id).first().lessonsOn(monday)
+        assertEquals(listOf(15 * 60, 16 * 60, 18 * 60), lessons.map { it.minuteOfDay })
+        assertEquals(listOf(20, null, null), lessons.map { it.minutes })
+        assertEquals(listOf("The Banyan Tree" to 1, null to 0, "The Banyan Tree" to 3), lessons.map { it.title to it.questionCount })
+        assertEquals(listOf("WORD_MEANING", null, null), lessons.map { it.onlyQuestionType })
+        assertEquals(4, plan(kid.id).first().lessons.size)
+
+        // Questions said on Monday finish "everything", not the word meanings. Sunday before this week does not count.
+        val questions = repository.getStudyQuestionsForTopic(chapter.id, StudyQuestionType.QA)
+        nowMs = at(monday.minusDays(1))
+        sayTable(kid.id, table = 7, mistakes = 0)
+        nowMs = at(monday)
+        answer(kid.id, chapter.id, questions.first() to 20)
+        assertEquals(listOf(false, false, true), plan(kid.id).first().let { p -> lessons.map { p.isDone(it, monday) } })
+        sayTable(kid.id, table = 7, mistakes = 3)
+        assertTrue(plan(kid.id).first().isDone(lessons[1], monday))
+        assertFalse(plan(kid.id).first().isDone(lessons[1], monday.plusDays(1)))
+
+        repository.addExam(english.id, monday.plusDays(9))
+        repository.addExam(english.id, monday.plusDays(9)) // twice is once
+        assertEquals(listOf("English" to monday.plusDays(9)), plan(kid.id).first().exams.map { it.subjectName to it.day })
+
+        // Another child and another class see nothing of it. A table belongs to every class.
+        val other = repository.createProfile(name = "Meera", initialClass = "Class 4")
+        assertEquals(StudyPlan(), plan(other.id).first())
+        val nextClass = repository.observePlan(kid.id, "Class 5", monday, ZoneOffset.UTC).first()
+        assertEquals(listOf(7), nextClass.lessons.map { it.target.tableNumber })
+        assertTrue(nextClass.exams.isEmpty())
+
+        repository.removeFromPlan(lessons[1].id)
+        repository.removeExam(plan(kid.id).first().exams.single().id)
+        repository.deleteChapter(chapter.id)
+        assertTrue(plan(kid.id).first().run { this.lessons.isEmpty() && exams.isEmpty() })
+    }
+
+    @Test
+    fun removingAChildTakesOnlyTheirWorkAndNeverTheLastChild() = runTest {
+        val aarav = repository.ensureDefaultProfile("Aarav")
+        val meera = repository.createProfile(name = "Meera", initialClass = "KG")
+        for (kid in listOf(aarav, meera)) {
+            val english = repository.ensureSubjectForClass(kid.id, kid.activeClass, "English", "en")
+            val chapter = repository.ensureChapter(english.id, "Rhymes of ${kid.name}")
+            addQuestions(chapter.id, StudyQuestionType.QA)
+            repository.savePoem(kid.id, null, "Rain", "Rain on the green grass", "en", "MANUAL", chapter.id)
+            answer(kid.id, chapter.id, repository.getStudyQuestionsForTopic(chapter.id, StudyQuestionType.QA).single() to 20)
+            repository.addToPlan(kid.id, PlanTarget(topicId = chapter.id), setOf(1), 17 * 60)
+            repository.addExam(english.id, LocalDate.of(2026, 1, 22))
+        }
+        val tables = listOf(
+            "subjects", "books", "topics", "study_questions", "poem_items", "practice_sessions", "mistake_records", "item_attempts", "plan_items", "exams",
+        )
+        fun rows() = tables.associateWith { table ->
+            db.query("SELECT COUNT(*) FROM $table", null).use { it.moveToFirst(); it.getInt(0) }
+        }
+        val both = rows()
+
+        repository.deleteProfile(aarav.id) // the first child, which the app falls back to
+        assertEquals(both.mapValues { it.value / 2 }, rows())
+        val left = repository.observeProfiles().first().single()
+        assertEquals("Meera" to true, left.name to left.isDefault)
+        assertEquals("Meera", repository.ensureDefaultProfile("Learner").name) // no new child appears at the next start
+
+        repository.deleteProfile(meera.id)
+        assertEquals(listOf("Meera"), repository.observeProfiles().first().map { it.name })
+    }
+
+    /** Saves one practice with the given match for each question; 80 percent and more is right. */
+    private suspend fun answer(
+        kidId: Long,
+        topicId: Long?,
+        vararg answers: Pair<StudyQuestionEntity, Int>,
+        subjectId: Long? = null,
+    ) {
+        val right = answers.count { it.second >= 80 }
+        repository.saveStudySummary(
+            kidId,
+            StudyQuizSummary(
+                subjectName = "English",
+                chapterTitle = "Chapter",
+                languageTag = "en",
+                totalQuestions = answers.size,
+                attemptedCount = answers.size,
+                correctCount = right,
+                redCount = answers.size - right,
+                accuracyPercent = right * 100 / answers.size,
+                mistakes = emptyList(),
+                missedItems = emptyList(),
+                starsEarned = 1,
+                answeredItems = answers.map { (question, match) ->
+                    StudyQuizItem(
+                        id = question.id,
+                        type = StudyQuestionType.fromStorage(question.questionType),
+                        promptText = question.promptText,
+                        expectedAnswer = question.answerText,
+                        status = if (match >= 80) QuizQuestionStatus.CORRECT else QuizQuestionStatus.WRONG,
+                        lastAccuracyPercent = match,
+                    )
+                },
+            ),
+            topicId,
+            subjectId,
+        )
     }
 
     private suspend fun sayTable(kidId: Long, table: Int, mistakes: Int) {
@@ -186,16 +723,14 @@ class BolBuddyDatabaseTest {
                 targetLabel = "Chapter",
                 redCount = if (percent == 100) 0 else 1,
                 starsEarned = 1,
-                isCleanRun = percent == 100,
                 completedAtEpochMs = nowMs++,
                 accuracyPercent = percent,
             ),
         )
     }
 
-    private suspend fun addQuestions(kidId: Long, topicId: Long, vararg types: StudyQuestionType) {
+    private suspend fun addQuestions(topicId: Long, vararg types: StudyQuestionType) {
         repository.saveStudyQuestions(
-            profileId = kidId,
             topicId = topicId,
             drafts = types.mapIndexed { index, type -> StudyQuestionDraft("Question $index", "Answer $index", type) },
             defaultLanguageTag = "en",
@@ -204,12 +739,12 @@ class BolBuddyDatabaseTest {
     }
 
     @Test
-    fun poemCrudTopicsAndSessionRewardsPersistCleanly() = runTest {
+    fun poemsAndTheirPracticeAreSaved() = runTest {
         val profile = repository.ensureDefaultProfile(defaultName = "Aanya")
         val defaultTopics = repository.ensureDefaultPoemTopics(profile.id)
         assertEquals(listOf("Rhymes", "Poems"), defaultTopics.map { it.title })
 
-        val customTopic = repository.ensureTopic(profile.id, "Hindi", "Class 2 Kavita")
+        val customTopic = repository.ensureChapter(repository.ensureSubject(profile.id, "Hindi", "hi").id, "Class 2 Kavita")
         val enId = repository.savePoem(
             profileId = profile.id,
             poemId = null,
@@ -247,14 +782,15 @@ class BolBuddyDatabaseTest {
         val updated = repository.getPoemById(enId)!!
         assertEquals("Twinkle Little Star", updated.title)
 
-        // Log poem session summary & verify stars + mistakes
-        val sessionId = repository.savePoemSummary(
+        // Saying it is saved with the lines that were missed
+        repository.savePoemSummary(
             profileId = profile.id,
             summary = PoemSessionSummary(
                 poemTitle = "Twinkle Little Star",
                 languageTag = "en",
                 totalLines = 4,
                 linesCompletedCount = 3,
+                correctCount = 2,
                 redCount = 1,
                 mistakes = listOf(
                     PoemMistake(
@@ -268,13 +804,10 @@ class BolBuddyDatabaseTest {
             ),
             topicId = defaultTopics.first().id,
         )
-        val loggedMistakes = repository.getMistakesForSession(sessionId)
-        assertEquals(1, loggedMistakes.size)
-        assertEquals("How I wonder what you are", loggedMistakes.single().expectedText)
-
-        val updatedProfile = db.kidProfileDao().getProfileById(profile.id)!!
-        assertEquals(2, updatedProfile.totalStars)
-        assertEquals(0, updatedProfile.streakCount)
+        val said = repository.observeChapterReport(profile.id, defaultTopics.first().id).first().single { it.id == enId }
+        assertEquals(listOf(MissedPart("How I wonder what you are", 1)), said.missed)
+        // Three of four lines were said, one of them wrong: only two count.
+        assertEquals(50, said.tries.single().percent)
 
         // Delete poem
         repository.deletePoem(hiId)
@@ -284,7 +817,7 @@ class BolBuddyDatabaseTest {
     }
 
     @Test
-    fun migratesV1DatabaseToV2PreservingRewardsAndValidatingSchema() = runTest {
+    fun migratesV1KeepingTheChildAndSubjects() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dbName = "bolbuddy_migration_test.db"
         context.deleteDatabase(dbName)
@@ -368,15 +901,13 @@ class BolBuddyDatabaseTest {
 
         // Opening with Room v4 runs MIGRATION_1_2 + MIGRATION_2_3 + MIGRATION_3_4 and Room's compile-time schema validation!
         val migratedDb = Room.databaseBuilder(context, BolBuddyDatabase::class.java, dbName)
-            .addMigrations(BolBuddyDatabase.MIGRATION_1_2, BolBuddyDatabase.MIGRATION_2_3, BolBuddyDatabase.MIGRATION_3_4)
+            .addMigrations(*BolBuddyDatabase.ALL_MIGRATIONS)
             .allowMainThreadQueries()
             .build()
         try {
             val migratedRepo = PracticeDataRepository(migratedDb, clockMs = { 9_000L })
             val profile = migratedRepo.ensureDefaultProfile()
             assertEquals("Advik", profile.name)
-            assertEquals(15, profile.totalStars)
-            assertEquals(4, profile.streakCount)
 
             val poemId = migratedRepo.savePoem(
                 profileId = profile.id,
@@ -496,7 +1027,7 @@ class BolBuddyDatabaseTest {
         v2.close()
 
         val migratedDb = Room.databaseBuilder(context, BolBuddyDatabase::class.java, dbName)
-            .addMigrations(BolBuddyDatabase.MIGRATION_1_2, BolBuddyDatabase.MIGRATION_2_3, BolBuddyDatabase.MIGRATION_3_4)
+            .addMigrations(*BolBuddyDatabase.ALL_MIGRATIONS)
             .allowMainThreadQueries()
             .build()
         try {
@@ -509,7 +1040,6 @@ class BolBuddyDatabaseTest {
             val science = repo.ensureSubject(1L, "Science", "en")
             val plants = repo.ensureChapter(science.id, "Chapter 1: Plants")
             val savedCount = repo.saveStudyQuestions(
-                profileId = 1L,
                 topicId = plants.id,
                 drafts = listOf(
                     StudyQuestionDraft("Why do leaves look green?", "Chlorophyll makes leaves green", StudyQuestionType.QA),
@@ -540,10 +1070,17 @@ class BolBuddyDatabaseTest {
                     StudyQuizItem(loaded[1].id, 1, StudyQuestionType.FILL_BLANK, loaded[1].promptText, loaded[1].answerText, "en"),
                 ),
                 starsEarned = 1,
+                answeredItems = loaded.mapIndexed { index, question ->
+                    StudyQuizItem(
+                        question.id, index, StudyQuestionType.fromStorage(question.questionType), question.promptText, question.answerText,
+                        status = if (index == 0) QuizQuestionStatus.CORRECT else QuizQuestionStatus.WRONG,
+                    )
+                },
             )
             repo.saveStudySummary(1L, summary, topicId = plants.id)
+            assertEquals(50, repo.observeChapters(science.id).first().single().learntPercent)
 
-            val recent = repo.observeRecentSessions(1L).first().single()
+            val recent = repo.observeSessionToFix(1L).first()!!
             assertEquals(PracticeDataRepository.MODE_STUDY_QA, recent.mode)
             assertEquals(science.id, recent.subjectId)
             assertEquals(50, recent.accuracyPercent)
@@ -682,46 +1219,33 @@ class BolBuddyDatabaseTest {
         v3.close()
 
         val migratedDb = Room.databaseBuilder(context, BolBuddyDatabase::class.java, dbName)
-            .addMigrations(
-                BolBuddyDatabase.MIGRATION_1_2,
-                BolBuddyDatabase.MIGRATION_2_3,
-                BolBuddyDatabase.MIGRATION_3_4,
-            )
+            .addMigrations(*BolBuddyDatabase.ALL_MIGRATIONS)
             .allowMainThreadQueries()
             .build()
         try {
             val repo = PracticeDataRepository(migratedDb, clockMs = { 90_000L })
             val aarav = repo.ensureDefaultProfile()
             assertEquals("Class 1", aarav.activeClass)
-            assertEquals("Class 1", aarav.highestClass)
-            assertEquals("ASTRONAUT", aarav.avatarKey)
 
-            // Promote keeping archive
-            val promotedKeep = repo.promoteProfileClass(aarav.id, "Class 2", deletePreviousClassAssets = false)!!
-            assertEquals("Class 2", promotedKeep.activeClass)
-            assertEquals("Class 2", promotedKeep.highestClass)
-            assertTrue("Expected archived poem to remain accessible", repo.getPoemById(1L) != null)
+            // A new class keeps the books of the old one. Going back to it and up again changes nothing in them.
+            repo.saveTableSummary(aarav.id, TableSessionSummary(2, 10, 10, 0, emptyList(), 3))
+            for (label in listOf("Class 2", "Class 1", "Class 3")) {
+                repo.updateProfile(aarav.id, " Aarav S ", label)
+                val changed = repo.observeProfiles().first().single { it.id == aarav.id }
+                assertEquals("Aarav S" to label, changed.name to changed.activeClass)
+                assertTrue("Expected the old poem to stay", repo.getPoemById(1L) != null)
+                assertEquals(1, repo.getSubjectsForProfile(aarav.id).count { it.classLabel == label && it.name == "Maths" })
+            }
+            assertTrue(repo.observePracticeDays(aarav.id, "Class 3").first().isNotEmpty())
 
-            // Switch back to older Class 1: remembers activeClass=Class 1 while preserving highestClass=Class 2
-            val switchedBack = repo.switchActiveClass(aarav.id, "Class 1")!!
-            assertEquals("Class 1", switchedBack.activeClass)
-            assertEquals("Class 2", switchedBack.highestClass)
+            // The timetable, new in version 6, works in a database that came from an old version.
+            repo.addToPlan(aarav.id, PlanTarget(tableNumber = 7), setOf(1), 17 * 60)
+            repo.addExam(repo.getSubjectsForProfile(aarav.id).last().id, LocalDate.of(2026, 1, 22))
+            val plan = repo.observePlan(aarav.id, "Class 3", LocalDate.of(2026, 1, 12)).first()
+            assertEquals(1 to 1, plan.lessons.size to plan.exams.size)
 
-            // Record universal table session, then promote deleting Class 1 assets
-            repo.saveTableSummary(
-                aarav.id,
-                TableSessionSummary(2, 10, 10, 0, emptyList(), 3),
-            )
-            val promotedDelete = repo.promoteProfileClass(aarav.id, "Class 3", deletePreviousClassAssets = true)!!
-            assertEquals("Class 3", promotedDelete.activeClass)
-            assertEquals("Class 3", promotedDelete.highestClass)
-            assertNull(repo.getPoemById(1L))
-            assertTrue(repo.observeRecentSessions(aarav.id).first().isNotEmpty())
-
-            // Create secondary profile with OWL avatar & Class 2
-            val aanya = repo.createProfile("Aanya", avatarKey = "OWL", ageYears = 6, initialClass = "Class 2")
-            assertEquals("OWL", aanya.avatarKey)
-            assertEquals(6, aanya.ageYears)
+            // A second child starts with the usual books of their class.
+            val aanya = repo.createProfile("Aanya", initialClass = "Class 2")
             assertEquals("Class 2", aanya.activeClass)
             assertEquals(listOf("Maths", "English", "Hindi"), repo.getSubjectsForProfile(aanya.id).map { it.name })
         } finally {

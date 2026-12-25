@@ -6,10 +6,13 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import com.bolbuddy.core.domain.MissedPart
+import com.bolbuddy.core.domain.PlanTarget
+import com.bolbuddy.core.domain.PracticeDay
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Data access operations for child profiles and reward counters.
+ * Data access operations for child profiles.
  */
 @Dao
 interface KidProfileDao {
@@ -25,21 +28,54 @@ interface KidProfileDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertProfile(profile: KidProfileEntity): Long
 
-    @Query("UPDATE kid_profiles SET name = :newName WHERE id = :profileId")
-    suspend fun renameProfile(profileId: Long, newName: String)
+    @Query("UPDATE kid_profiles SET name = :name, activeClass = :activeClass WHERE id = :profileId")
+    suspend fun updateProfile(profileId: Long, name: String, activeClass: String)
 
-    @Query("UPDATE kid_profiles SET name = :name, avatarKey = :avatarKey, ageYears = :ageYears WHERE id = :profileId")
-    suspend fun updateProfileDetails(profileId: Long, name: String, avatarKey: String, ageYears: Int?)
+    /** Everything of this child goes with it. The last child stays: the app cannot work without one. */
+    @Query("DELETE FROM kid_profiles WHERE id = :profileId AND (SELECT COUNT(*) FROM kid_profiles) > 1")
+    suspend fun deleteProfile(profileId: Long)
 
-    @Query("UPDATE kid_profiles SET activeClass = :activeClass, highestClass = :highestClass WHERE id = :profileId")
-    suspend fun updateProfileClasses(profileId: Long, activeClass: String, highestClass: String)
-
-    @Query("UPDATE kid_profiles SET totalStars = :totalStars, streakCount = :streakCount WHERE id = :profileId")
-    suspend fun updateRewards(profileId: Long, totalStars: Int, streakCount: Int)
+    @Query(
+        "UPDATE kid_profiles SET isDefault = 1 WHERE id = (SELECT MIN(id) FROM kid_profiles) " +
+            "AND NOT EXISTS (SELECT 1 FROM kid_profiles WHERE isDefault = 1)",
+    )
+    suspend fun ensureOneIsDefault()
 }
 
+private const val QUESTIONS_IN_CHAPTER = "(SELECT COUNT(*) FROM study_questions q WHERE q.topicId = t.id)"
+private const val POEMS_IN_CHAPTER = "(SELECT COUNT(*) FROM poem_items m WHERE m.topicId = t.id)"
+
+/** For [SyllabusDao.observeChapters]: count every practice up to now. */
+internal const val NO_LIMIT = Long.MAX_VALUE
+
 /**
- * Data access operations for the scalable Profile → Subject → Topic hierarchy.
+ * A question is learnt when its newest answer was right, a poem when it was last said well.
+ * Only practice before `:beforeSession` counts. Its ids grow with time, so this also tells what was learnt at an earlier day.
+ */
+private const val LEARNT_IN_CHAPTER = """
+    ((SELECT COUNT(*) FROM study_questions q
+        INNER JOIN item_attempts a ON a.id = (SELECT id FROM item_attempts
+            WHERE questionId = q.id AND sessionId < :beforeSession ORDER BY id DESC LIMIT 1)
+        WHERE q.topicId = t.id AND a.isCorrect = 1)
+    + (SELECT COUNT(*) FROM poem_items m WHERE m.topicId = t.id AND (
+        SELECT p.accuracyPercent FROM practice_sessions p
+        WHERE p.topicId = t.id AND p.mode = :poemMode AND p.targetLabel = m.title AND p.id < :beforeSession
+        ORDER BY p.id DESC LIMIT 1) >= :learntPercent))"""
+
+/** Everything a [ChapterSummary] shows, for a query over `chapters t`. */
+private const val CHAPTER_SUMMARY = """
+    SELECT t.id AS topicId, t.title AS title,
+        $QUESTIONS_IN_CHAPTER AS questionCount,
+        $POEMS_IN_CHAPTER AS poemCount,
+        $LEARNT_IN_CHAPTER AS learntCount,
+        EXISTS (SELECT 1 FROM item_attempts a INNER JOIN study_questions q ON q.id = a.questionId WHERE q.topicId = t.id)
+            OR EXISTS (SELECT 1 FROM practice_sessions p WHERE p.topicId = t.id AND p.mode = :poemMode) AS isStarted,
+        (SELECT MAX(p.completedAtEpochMs) FROM practice_sessions p WHERE p.topicId = t.id) AS lastPractisedAtEpochMs,
+        (SELECT COUNT(*) FROM practice_sessions p WHERE p.topicId = t.id) AS practiceCount,
+        t.bookId, t.bookTitle"""
+
+/**
+ * Data access operations for the scalable Profile → Subject → Book → Chapter hierarchy.
  */
 @Dao
 interface SyllabusDao {
@@ -49,18 +85,25 @@ interface SyllabusDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSubject(subject: SubjectEntity): Long
 
+    /** A chapter is learnt when at least [learntPercent] of what is saved in it is learnt. */
     @Query(
         """
         SELECT s.*, COUNT(t.id) AS chapterCount,
-            COUNT(CASE WHEN EXISTS (
-                SELECT 1 FROM practice_sessions p WHERE p.topicId = t.id AND p.accuracyPercent >= :learntPercent
-            ) THEN 1 END) AS learntChapterCount
-        FROM subjects s LEFT JOIN topics t ON t.subjectId = s.id
+            COUNT(CASE WHEN $QUESTIONS_IN_CHAPTER + $POEMS_IN_CHAPTER > 0
+                AND $LEARNT_IN_CHAPTER * 100 >= :learntPercent * ($QUESTIONS_IN_CHAPTER + $POEMS_IN_CHAPTER)
+            THEN 1 END) AS learntChapterCount
+        FROM subjects s LEFT JOIN books b ON b.subjectId = s.id LEFT JOIN topics t ON t.bookId = b.id
         WHERE s.profileId = :profileId AND s.classLabel = :classLabel
         GROUP BY s.id ORDER BY s.id ASC
         """,
     )
-    fun observeBooks(profileId: Long, classLabel: String, learntPercent: Int): Flow<List<SubjectBook>>
+    fun observeBooks(
+        profileId: Long,
+        classLabel: String,
+        poemMode: String,
+        learntPercent: Int,
+        beforeSession: Long = NO_LIMIT,
+    ): Flow<List<SubjectBook>>
 
     /** Chapters with something to practise: never practised first, then the one left alone the longest. */
     @Query(
@@ -70,7 +113,7 @@ interface SyllabusDao {
             CASE WHEN MIN(q.questionType) = MAX(q.questionType) THEN MIN(q.questionType) END AS onlyQuestionType,
             (SELECT p.accuracyPercent FROM practice_sessions p WHERE p.topicId = t.id
                 ORDER BY p.completedAtEpochMs DESC LIMIT 1) AS lastAccuracyPercent
-        FROM topics t
+        FROM chapters t
         INNER JOIN subjects s ON s.id = t.subjectId
         LEFT JOIN study_questions q ON q.topicId = t.id
         WHERE s.profileId = :profileId AND s.classLabel = :classLabel
@@ -82,8 +125,40 @@ interface SyllabusDao {
     )
     fun observeNextLessons(profileId: Long, classLabel: String, limit: Int): Flow<List<LessonSummary>>
 
-    @Query("SELECT * FROM topics WHERE subjectId = :subjectId ORDER BY id ASC")
-    fun observeTopics(subjectId: Long): Flow<List<TopicEntity>>
+    @Query(
+        """
+        $CHAPTER_SUMMARY
+        FROM chapters t WHERE t.subjectId = :subjectId ORDER BY t.bookId, t.id
+        """,
+    )
+    fun observeChapters(
+        subjectId: Long,
+        poemMode: String,
+        learntPercent: Int,
+        beforeSession: Long = NO_LIMIT,
+    ): Flow<List<ChapterSummary>>
+
+    /** Chapters already practised where less than [learntPercent] is learnt, the least first. */
+    @Query(
+        """
+        $CHAPTER_SUMMARY
+        FROM chapters t INNER JOIN subjects s ON s.id = t.subjectId
+        WHERE s.profileId = :profileId AND s.classLabel = :classLabel AND isStarted
+            AND learntCount * 100 < :learntPercent * (questionCount + poemCount)
+        ORDER BY learntCount * 100 / (questionCount + poemCount), t.id LIMIT :limit
+        """,
+    )
+    fun observeWeakestChapters(
+        profileId: Long,
+        classLabel: String,
+        poemMode: String,
+        learntPercent: Int,
+        limit: Int,
+        beforeSession: Long = NO_LIMIT,
+    ): Flow<List<ChapterSummary>>
+
+    @Query("SELECT t.* FROM chapters t INNER JOIN subjects s ON s.id = t.subjectId WHERE s.profileId = :profileId ORDER BY s.id, t.bookId, t.id")
+    fun observeChaptersOfKid(profileId: Long): Flow<List<Chapter>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTopic(topic: TopicEntity): Long
@@ -91,35 +166,38 @@ interface SyllabusDao {
     @Query("SELECT * FROM subjects WHERE profileId = :profileId ORDER BY id ASC")
     suspend fun getSubjectsForProfile(profileId: Long): List<SubjectEntity>
 
-    @Query("SELECT * FROM topics WHERE subjectId = :subjectId ORDER BY id ASC")
-    suspend fun getTopicsForSubject(subjectId: Long): List<TopicEntity>
+    @Query("SELECT t.* FROM chapters t INNER JOIN subjects s ON s.id = t.subjectId WHERE s.profileId = :profileId ORDER BY s.id, t.bookId, t.id")
+    suspend fun getChaptersOfKid(profileId: Long): List<Chapter>
 
-    @Query("SELECT topics.* FROM topics INNER JOIN subjects ON topics.subjectId = subjects.id WHERE subjects.profileId = :profileId ORDER BY subjects.id ASC, topics.id ASC")
-    suspend fun getTopicsForProfile(profileId: Long): List<TopicEntity>
-
-    @Query("SELECT * FROM topics WHERE id = :topicId LIMIT 1")
-    suspend fun getTopicById(topicId: Long): TopicEntity?
+    @Query("SELECT * FROM chapters WHERE id = :topicId")
+    suspend fun getChapter(topicId: Long): Chapter?
 
     @Query("SELECT * FROM subjects WHERE id = :subjectId LIMIT 1")
     suspend fun getSubjectById(subjectId: Long): SubjectEntity?
 
-    @Query("UPDATE subjects SET languageTag = :languageTag WHERE id = :subjectId")
-    suspend fun updateSubjectLanguage(subjectId: Long, languageTag: String)
+    @Query("SELECT * FROM chapters WHERE bookId = :bookId AND LOWER(title) = LOWER(:title) LIMIT 1")
+    suspend fun findChapterByTitle(bookId: Long, title: String): Chapter?
 
-    @Query("SELECT * FROM topics WHERE subjectId = :subjectId AND LOWER(title) = LOWER(:title) LIMIT 1")
-    suspend fun findTopicByTitle(subjectId: Long, title: String): TopicEntity?
+    @Query("SELECT * FROM books WHERE subjectId = :subjectId ORDER BY id")
+    fun observeBooksOf(subjectId: Long): Flow<List<BookEntity>>
+
+    @Query("SELECT * FROM books WHERE subjectId = :subjectId ORDER BY id")
+    suspend fun getBooksOf(subjectId: Long): List<BookEntity>
+
+    @Insert
+    suspend fun insertBook(book: BookEntity): Long
+
+    @Query("UPDATE books SET title = :title WHERE id = :bookId")
+    suspend fun renameBook(bookId: Long, title: String)
+
+    @Query("DELETE FROM books WHERE id = :bookId")
+    suspend fun deleteBook(bookId: Long)
 
     @Query("DELETE FROM topics WHERE id = :topicId")
     suspend fun deleteTopicById(topicId: Long)
 
     @Query("SELECT * FROM subjects WHERE profileId = :profileId AND classLabel = :classLabel ORDER BY id ASC")
     suspend fun getSubjectsForProfileAndClass(profileId: Long, classLabel: String): List<SubjectEntity>
-
-    @Query("DELETE FROM subjects WHERE id = :subjectId")
-    suspend fun deleteSubjectById(subjectId: Long)
-
-    @Query("DELETE FROM topics WHERE subjectId = :subjectId")
-    suspend fun deleteTopicsBySubject(subjectId: Long)
 }
 
 /**
@@ -127,14 +205,46 @@ interface SyllabusDao {
  */
 @Dao
 interface StudyQuestionDao {
-    @Query("SELECT * FROM study_questions WHERE profileId = :profileId ORDER BY topicId ASC, id ASC")
-    fun observeQuestions(profileId: Long): Flow<List<StudyQuestionEntity>>
+    @Query(
+        """
+        SELECT q.questionType AS questionType, COUNT(*) AS itemCount, COUNT(a.id) AS triedCount,
+            COALESCE(SUM(a.isCorrect), 0) AS learntCount,
+            CAST(ROUND(AVG(a.matchPercent)) AS INTEGER) AS averageMatchPercent
+        FROM study_questions q
+        LEFT JOIN item_attempts a ON a.id = (SELECT MAX(id) FROM item_attempts WHERE questionId = q.id)
+        WHERE q.topicId = :topicId GROUP BY q.questionType
+        """,
+    )
+    fun observeQuestionGroups(topicId: Long): Flow<List<QuestionGroup>>
+
+    /** Questions from every chapter of one subject, or of only one of its books, in any order. [exceptType] has a page of its own. */
+    @Query(
+        """
+        SELECT q.* FROM study_questions q INNER JOIN chapters t ON t.id = q.topicId
+        WHERE t.subjectId = :subjectId AND (:bookId IS NULL OR t.bookId = :bookId) AND q.questionType != :exceptType ORDER BY RANDOM() LIMIT :limit
+        """,
+    )
+    suspend fun getMixedQuestions(subjectId: Long, bookId: Long?, exceptType: String, limit: Int): List<StudyQuestionEntity>
+
+    @Query("SELECT id FROM study_questions WHERE id IN (:questionIds)")
+    suspend fun findExisting(questionIds: List<Long>): List<Long>
 
     @Query("SELECT * FROM study_questions WHERE topicId = :topicId ORDER BY id ASC")
     suspend fun getQuestionsForTopic(topicId: Long): List<StudyQuestionEntity>
 
     @Query("SELECT * FROM study_questions WHERE topicId = :topicId AND questionType = :questionType ORDER BY id ASC")
     suspend fun getQuestionsForTopicAndType(topicId: Long, questionType: String): List<StudyQuestionEntity>
+
+    /** New questions and those wrong the last time come first, then the ones not asked for the longest. */
+    @Query(
+        """
+        SELECT q.* FROM study_questions q
+        LEFT JOIN item_attempts a ON a.id = (SELECT MAX(id) FROM item_attempts WHERE questionId = q.id)
+        WHERE q.topicId = :topicId AND (:questionType IS NULL OR q.questionType = :questionType)
+        ORDER BY COALESCE(a.isCorrect, 0), COALESCE(a.id, 0), q.id
+        """,
+    )
+    suspend fun getWeakestFirst(topicId: Long, questionType: String?): List<StudyQuestionEntity>
 
     @Query("SELECT * FROM study_questions WHERE id = :questionId LIMIT 1")
     suspend fun getQuestionById(questionId: Long): StudyQuestionEntity?
@@ -147,9 +257,6 @@ interface StudyQuestionDao {
 
     @Query("DELETE FROM study_questions WHERE id = :questionId")
     suspend fun deleteQuestionById(questionId: Long)
-
-    @Query("DELETE FROM study_questions WHERE topicId = :topicId AND questionType = :questionType")
-    suspend fun deleteByTopicAndType(topicId: Long, questionType: String)
 }
 
 /**
@@ -159,6 +266,26 @@ interface StudyQuestionDao {
 interface PoemDao {
     @Query("SELECT * FROM poem_items WHERE profileId = :profileId ORDER BY updatedAtEpochMs DESC, id DESC")
     fun observePoems(profileId: Long): Flow<List<PoemItemEntity>>
+
+    @Query(
+        """
+        SELECT m.*, (SELECT p.accuracyPercent FROM practice_sessions p
+            WHERE p.topicId = m.topicId AND p.mode = :poemMode AND p.targetLabel = m.title
+            ORDER BY p.id DESC LIMIT 1) AS lastAccuracyPercent
+        FROM poem_items m WHERE m.topicId = :topicId ORDER BY m.id ASC
+        """,
+    )
+    fun observePoemsInChapter(topicId: Long, poemMode: String): Flow<List<PoemWithScore>>
+
+    /** The poem to say when a chapter has nothing else to practise, else `null`. */
+    @Query(
+        """
+        SELECT id FROM poem_items WHERE topicId = :topicId
+            AND NOT EXISTS (SELECT 1 FROM study_questions WHERE topicId = :topicId)
+        ORDER BY id ASC LIMIT 1
+        """,
+    )
+    suspend fun findOnlyPoem(topicId: Long): Long?
 
     @Query("SELECT * FROM poem_items WHERE id = :poemId LIMIT 1")
     suspend fun getPoemById(poemId: Long): PoemItemEntity?
@@ -174,6 +301,79 @@ interface PoemDao {
 
     @Query("DELETE FROM poem_items WHERE topicId = :topicId")
     suspend fun deletePoemsByTopic(topicId: Long)
+
+    @Query("DELETE FROM poem_items WHERE topicId IN (SELECT id FROM topics WHERE bookId = :bookId)")
+    suspend fun deletePoemsOfBook(bookId: Long)
+}
+
+/**
+ * Data access operations for the timetable: weekly lessons and exam days.
+ */
+@Dao
+interface PlanDao {
+    @Query(
+        """
+        SELECT p.*, t.title AS title, s.name AS subjectName, COUNT(q.id) AS questionCount,
+            CASE WHEN MIN(q.questionType) = MAX(q.questionType) THEN MIN(q.questionType) END AS onlyQuestionType
+        FROM plan_items p
+        LEFT JOIN topics t ON t.id = p.topicId
+        LEFT JOIN books b ON b.id = t.bookId
+        LEFT JOIN subjects s ON s.id = b.subjectId
+        LEFT JOIN study_questions q ON q.topicId = p.topicId AND (p.kind IS NULL OR q.questionType = p.kind)
+        WHERE p.profileId = :profileId AND (p.topicId IS NULL OR s.classLabel = :classLabel)
+        GROUP BY p.id ORDER BY p.weekday, p.minuteOfDay, p.id
+        """,
+    )
+    fun observeLessons(profileId: Long, classLabel: String): Flow<List<PlannedLesson>>
+
+    @Query(
+        """
+        SELECT e.id AS id, s.name AS subjectName, e.epochDay AS epochDay, e.subjectId AS subjectId
+        FROM exams e INNER JOIN subjects s ON s.id = e.subjectId
+        WHERE s.profileId = :profileId AND s.classLabel = :classLabel ORDER BY e.epochDay, e.id
+        """,
+    )
+    fun observeExams(profileId: Long, classLabel: String): Flow<List<PlannedExam>>
+
+    /** What there is to practise in every chapter of a class. Empty chapters are left out. */
+    @Query(
+        """
+        SELECT t.id AS topicId, t.title AS title, s.name AS subjectName, k.kind AS kind, t.bookTitle AS bookTitle
+        FROM (
+            SELECT DISTINCT topicId, questionType AS kind FROM study_questions
+            UNION SELECT DISTINCT topicId, :poemKind AS kind FROM poem_items
+        ) k
+        INNER JOIN chapters t ON t.id = k.topicId
+        INNER JOIN subjects s ON s.id = t.subjectId
+        WHERE s.profileId = :profileId AND s.classLabel = :classLabel ORDER BY s.id, t.bookId, t.id
+        """,
+    )
+    suspend fun getChoices(profileId: Long, classLabel: String, poemKind: String): List<PlanChoice>
+
+    @Query(
+        "DELETE FROM plan_items WHERE profileId = :profileId AND weekday IN (:weekdays) " +
+            "AND topicId IS :topicId AND kind IS :kind AND tableNumber IS :tableNumber",
+    )
+    suspend fun deleteSameLesson(profileId: Long, weekdays: Set<Int>, topicId: Long?, kind: String?, tableNumber: Int?)
+
+    @Insert
+    suspend fun insertLessons(lessons: List<PlanItemEntity>)
+
+    /** Planning the same lesson again on the same day moves it to the new time. */
+    @Transaction
+    suspend fun putLessons(profileId: Long, weekdays: Set<Int>, minuteOfDay: Int, minutes: Int?, target: PlanTarget) {
+        deleteSameLesson(profileId, weekdays, target.topicId, target.kind, target.tableNumber)
+        insertLessons(weekdays.map { PlanItemEntity(profileId = profileId, weekday = it, minuteOfDay = minuteOfDay, minutes = minutes, target = target) })
+    }
+
+    @Query("DELETE FROM plan_items WHERE id = :lessonId")
+    suspend fun deleteLesson(lessonId: Long)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertExam(exam: ExamEntity)
+
+    @Query("DELETE FROM exams WHERE id = :examId")
+    suspend fun deleteExam(examId: Long)
 }
 
 /**
@@ -187,8 +387,8 @@ interface PracticeSessionDao {
     @Insert
     suspend fun insertMistakes(mistakes: List<MistakeRecordEntity>)
 
-    @Query("SELECT * FROM practice_sessions WHERE profileId = :profileId ORDER BY completedAtEpochMs DESC LIMIT :limit")
-    fun observeRecentSessions(profileId: Long, limit: Int = 200): Flow<List<PracticeSessionEntity>>
+    @Insert
+    suspend fun insertAttempts(attempts: List<ItemAttemptEntity>)
 
     /**
      * The newest practice that still has mistakes to fix: a later try of the same table, poem or chapter replaces it.
@@ -212,53 +412,162 @@ interface PracticeSessionDao {
     )
     fun observeCleanTargets(profileId: Long, mode: String, minPercent: Int): Flow<List<String>>
 
-    @Query("SELECT * FROM mistake_records WHERE sessionId = :sessionId ORDER BY id ASC")
-    suspend fun getMistakesForSession(sessionId: Long): List<MistakeRecordEntity>
+    /** Each kind of practice since [fromEpochMs], once for every sitting. */
+    @Query(
+        """
+        SELECT DISTINCT p.completedAtEpochMs, p.topicId, p.mode, p.targetLabel, q.questionType
+        FROM practice_sessions p
+        LEFT JOIN item_attempts a ON a.sessionId = p.id
+        LEFT JOIN study_questions q ON q.id = a.questionId
+        WHERE p.profileId = :profileId AND p.completedAtEpochMs >= :fromEpochMs
+        """,
+    )
+    fun observePracticeSince(profileId: Long, fromEpochMs: Long): Flow<List<PracticeRecord>>
 
-    /**
-     * Atomically records a completed session, its mistakes, and updates the profile's stars and clean-run streak.
-     */
+    @Query("SELECT COUNT(*) FROM practice_sessions WHERE profileId = :profileId AND mode IN (:modes) AND completedAtEpochMs >= :fromEpochMs")
+    fun observeRoundsSince(profileId: Long, modes: List<String>, fromEpochMs: Long): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM practice_sessions WHERE profileId = :profileId AND mode = :mode AND targetLabel = :label")
+    suspend fun countRounds(profileId: Long, mode: String, label: String): Int
+
+    /** Saves a finished practice with its mistakes and answers, or nothing at all. */
     @Transaction
-    suspend fun recordSessionAndRewards(
-        session: PracticeSessionEntity,
-        mistakes: List<MistakeRecordEntity>,
-        profileDao: KidProfileDao,
-    ): Long {
+    suspend fun record(session: PracticeSessionEntity, mistakes: List<MistakeRecordEntity>, attempts: List<ItemAttemptEntity>): Long {
         val sessionId = insertSession(session)
-        if (mistakes.isNotEmpty()) {
-            insertMistakes(mistakes.map { it.copy(sessionId = sessionId) })
-        }
-        val profile = profileDao.getProfileById(session.profileId)
-        if (profile != null) {
-            val nextStars = profile.totalStars + session.starsEarned
-            val nextStreak = RewardCalculator.nextCleanStreak(
-                currentStreak = profile.streakCount,
-                isCleanRun = session.isCleanRun,
-                stepsCompleted = session.starsEarned > 0,
-            )
-            profileDao.updateRewards(
-                profileId = profile.id,
-                totalStars = nextStars,
-                streakCount = nextStreak,
-            )
-        }
+        insertMistakes(mistakes.map { it.copy(sessionId = sessionId) })
+        insertAttempts(attempts.map { it.copy(sessionId = sessionId) })
         return sessionId
     }
 }
 
 /**
- * Pure helper computing reward progression consistently across DB transactions and unit tests.
+ * What Reports shows. Everything is counted from the saved practice each time.
  */
-object RewardCalculator {
+@Dao
+interface ReportDao {
     /**
-     * Increments [currentStreak] on a clean full table/poem run; resets to `0` if a full run had reds;
-     * leaves streak unchanged on partial/abandoned sessions (`stepsCompleted = false`).
+     * The whole practice of one child in one class, one row for each day and book. Tables belong to every class.
+     * A lesson counts with its answers. Practice from before version 5 has no single answers, but knows how many there were.
      */
-    fun nextCleanStreak(currentStreak: Int, isCleanRun: Boolean, stepsCompleted: Boolean): Int {
-        return when {
-            isCleanRun -> currentStreak + 1
-            stepsCompleted -> 0
-            else -> currentStreak
-        }
-    }
+    @Query(
+        """
+        SELECT epochDay, subjectId, COUNT(*) AS lessons, SUM(answers) AS answers, SUM(percent * answers) AS points
+        FROM (
+            SELECT CAST(julianday(p.completedAtEpochMs / 1000, 'unixepoch', 'localtime', 'start of day')
+                    - julianday('1970-01-01') AS INTEGER) AS epochDay,
+                CASE WHEN p.mode IN (:tableModes) THEN NULL ELSE s.id END AS subjectId,
+                p.accuracyPercent AS percent,
+                COALESCE(NULLIF((SELECT COUNT(*) FROM item_attempts a WHERE a.sessionId = p.id), 0), NULLIF(p.totalQuestions, 0), 1) AS answers
+            FROM practice_sessions p
+            LEFT JOIN topics t ON t.id = p.topicId
+            LEFT JOIN books b ON b.id = t.bookId
+            LEFT JOIN subjects s ON s.id = COALESCE(b.subjectId, p.subjectId)
+            WHERE p.profileId = :profileId AND (p.mode IN (:tableModes) OR s.classLabel = :classLabel)
+                AND (p.totalQuestions > 0 OR p.accuracyPercent > 0)
+        )
+        GROUP BY epochDay, subjectId ORDER BY epochDay
+        """,
+    )
+    fun observePracticeDays(profileId: Long, classLabel: String, tableModes: List<String>): Flow<List<PracticeDay>>
+
+    @Query(
+        """
+        SELECT t.id AS topicId, t.title AS title, s.name AS subjectName, q.questionType AS kind, COUNT(*) AS wrongCount
+        FROM study_questions q
+        INNER JOIN item_attempts a ON a.id = (SELECT MAX(id) FROM item_attempts WHERE questionId = q.id)
+        INNER JOIN chapters t ON t.id = q.topicId
+        INNER JOIN subjects s ON s.id = t.subjectId
+        WHERE s.profileId = :profileId AND s.classLabel = :classLabel AND a.isCorrect = 0
+        GROUP BY t.id, q.questionType HAVING COUNT(*) >= :minWrong ORDER BY wrongCount DESC, MAX(a.id) DESC LIMIT 1
+        """,
+    )
+    fun observeWeakSpot(profileId: Long, classLabel: String, minWrong: Int): Flow<WeakSpot?>
+
+    /** The first practice at or after [fromEpochMs]: everything before it is the time before the period. */
+    @Query("SELECT MIN(id) FROM practice_sessions WHERE profileId = :profileId AND completedAtEpochMs >= :fromEpochMs")
+    fun observeFirstSessionSince(profileId: Long, fromEpochMs: Long): Flow<Long?>
+
+    /** What was answered in one book since [fromEpochMs]: every kind of question, and the lines of poems. */
+    @Query(
+        """
+        SELECT q.questionType AS kind, COUNT(*) AS answers, SUM(a.isCorrect) AS rightCount,
+            CAST(ROUND(AVG(a.matchPercent)) AS INTEGER) AS averageMatchPercent
+        FROM item_attempts a
+        INNER JOIN practice_sessions p ON p.id = a.sessionId
+        INNER JOIN study_questions q ON q.id = a.questionId
+        INNER JOIN chapters t ON t.id = q.topicId
+        WHERE t.subjectId = :subjectId AND p.completedAtEpochMs >= :fromEpochMs GROUP BY q.questionType
+        UNION ALL
+        SELECT p.mode AS kind, SUM(p.totalQuestions) AS answers, SUM(p.correctCount) AS rightCount, NULL AS averageMatchPercent
+        FROM practice_sessions p INNER JOIN chapters t ON t.id = p.topicId
+        WHERE t.subjectId = :subjectId AND p.mode = :poemMode AND p.completedAtEpochMs >= :fromEpochMs GROUP BY p.mode
+        """,
+    )
+    fun observeKindsInBook(subjectId: Long, poemMode: String, fromEpochMs: Long): Flow<List<KindScore>>
+
+    @Query(
+        """
+        SELECT mode AS kind, SUM(totalQuestions) AS answers, SUM(correctCount) AS rightCount, NULL AS averageMatchPercent
+        FROM practice_sessions
+        WHERE profileId = :profileId AND mode IN (:modes) AND completedAtEpochMs >= :fromEpochMs GROUP BY mode
+        """,
+    )
+    fun observeKindsOfTables(profileId: Long, modes: List<String>, fromEpochMs: Long): Flow<List<KindScore>>
+
+    /** The newest time each of [labels] was said before [beforeSession]. SQLite takes the other columns from the row of the `MAX`. */
+    @Query(
+        """
+        SELECT MAX(id) AS id, targetLabel, accuracyPercent, completedAtEpochMs FROM practice_sessions
+        WHERE profileId = :profileId AND targetLabel IN (:labels) AND mode IN (:modes) AND id < :beforeSession GROUP BY targetLabel
+        """,
+    )
+    fun observeNewestRecitals(
+        profileId: Long,
+        labels: Collection<String>,
+        modes: List<String>,
+        beforeSession: Long = NO_LIMIT,
+    ): Flow<List<Recital>>
+
+    /** The newest [limit] times a poem ([topicId] is its chapter) or a table was said, the newest first. */
+    @Query(
+        """
+        SELECT id, targetLabel, accuracyPercent, completedAtEpochMs FROM practice_sessions
+        WHERE profileId = :profileId AND targetLabel IN (:labels) AND topicId IS :topicId AND mode IN (:modes)
+        ORDER BY id DESC LIMIT :limit
+        """,
+    )
+    fun observeRecitals(profileId: Long, labels: Collection<String>, topicId: Long?, modes: List<String>, limit: Int): Flow<List<Recital>>
+
+    /** Lines of one poem, or sums like [pattern], missed since the practice [fromSession], the most often missed first. */
+    @Query(
+        """
+        SELECT m.expectedText AS text, COUNT(*) AS times
+        FROM mistake_records m INNER JOIN practice_sessions p ON p.id = m.sessionId
+        WHERE p.profileId = :profileId AND p.id >= :fromSession AND p.topicId IS :topicId AND p.mode IN (:modes)
+            AND (:label IS NULL OR p.targetLabel = :label) AND m.expectedText LIKE :pattern
+        GROUP BY m.expectedText ORDER BY times DESC, MAX(m.id) DESC LIMIT :limit
+        """,
+    )
+    suspend fun getMissed(
+        profileId: Long,
+        fromSession: Long,
+        topicId: Long?,
+        modes: List<String>,
+        label: String?,
+        pattern: String,
+        limit: Int,
+    ): List<MissedPart>
+
+    /** The newest [limit] answers to every question of a chapter, the oldest first. */
+    @Query(
+        """
+        SELECT a.questionId, a.isCorrect, a.matchPercent, a.heardText, p.completedAtEpochMs
+        FROM study_questions q
+        INNER JOIN item_attempts a ON a.questionId = q.id
+        INNER JOIN practice_sessions p ON p.id = a.sessionId
+        WHERE q.topicId = :topicId AND a.id IN (SELECT id FROM item_attempts WHERE questionId = q.id ORDER BY id DESC LIMIT :limit)
+        ORDER BY a.id
+        """,
+    )
+    fun observeQuestionTries(topicId: Long, limit: Int): Flow<List<QuestionTry>>
 }

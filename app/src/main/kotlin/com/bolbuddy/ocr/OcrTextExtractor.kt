@@ -8,87 +8,49 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
-/**
- * Abstraction for offline text extraction from cropped poem or textbook page images.
- */
+/** Finds the lines of writing on a photo, without the internet. */
 interface OcrTextExtractor {
-    suspend fun extractText(bitmap: Bitmap): OcrExtractionResult
-    fun close() {}
+    suspend fun findLines(bitmap: Bitmap): List<OcrLine>
 }
 
-/**
- * Offline OCR backed by bundled Google ML Kit Text Recognition v2 (Latin + Devanagari).
- */
+/** Bundled Google ML Kit text recognition for English and Hindi letters. */
 class MlKitOcrTextExtractor(
-    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : OcrTextExtractor {
+    private val english by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private val hindi by lazy { TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build()) }
 
-    private val latinRecognizer: TextRecognizer by lazy {
-        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-    }
-
-    private val devanagariRecognizer: TextRecognizer by lazy {
-        TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
-    }
-
-    override suspend fun extractText(bitmap: Bitmap): OcrExtractionResult = withContext(defaultDispatcher) {
+    override suspend fun findLines(bitmap: Bitmap): List<OcrLine> = withContext(dispatcher) {
         val image = InputImage.fromBitmap(bitmap, 0)
-        val latinAttempt = runCatching { latinRecognizer.process(image).awaitResult() }
-        val devanagariAttempt = runCatching { devanagariRecognizer.process(image).awaitResult() }
-
-        if (latinAttempt.isFailure && devanagariAttempt.isFailure) {
-            throw (latinAttempt.exceptionOrNull()
-                ?: devanagariAttempt.exceptionOrNull()
-                ?: IllegalStateException("Offline OCR failed to read text from image"))
-        }
-
-        val latinResult = latinAttempt.getOrNull()
-        val devanagariResult = devanagariAttempt.getOrNull()
-        PoemOcrTextCleaner.chooseBestOcrResult(
-            latinText = latinResult?.text.orEmpty(),
-            devanagariText = devanagariResult?.text.orEmpty(),
-            latinLines = latinResult?.toRawOcrLines().orEmpty(),
-            devanagariLines = devanagariResult?.toRawOcrLines().orEmpty(),
-            imageWidth = bitmap.width,
-            imageHeight = bitmap.height,
-        )
+        val asEnglish = read(english, image, bitmap)
+        val asHindi = read(hindi, image, bitmap)
+        if (asEnglish.isFailure) asHindi.getOrThrow() // one of the two is enough
+        OcrLines.choose(asEnglish.getOrDefault(emptyList()), asHindi.getOrDefault(emptyList()))
     }
 
-    private fun Text.toRawOcrLines(): List<RawOcrLine> =
-        textBlocks.flatMap { block ->
-            block.lines.map { line ->
-                val box = line.boundingBox
-                RawOcrLine(
-                    text = line.text,
-                    leftPx = box?.left ?: 0,
-                    topPx = box?.top ?: 0,
-                    rightPx = box?.right ?: 0,
-                    bottomPx = box?.bottom ?: 0,
-                )
-            }
+    private suspend fun read(recognizer: TextRecognizer, image: InputImage, bitmap: Bitmap): Result<List<OcrLine>> = runCatching {
+        recognizer.process(image).await().textBlocks.flatMap { it.lines }.map { line ->
+            OcrLine(
+                text = line.text,
+                box = line.boundingBox?.let { ImageCropMath.toNormalizedBox(it.left, it.top, it.right, it.bottom, bitmap.width, bitmap.height) },
+                tilt = line.cornerPoints?.let { (topLeft, topRight) ->
+                    val across = (topRight.x - topLeft.x).toFloat() / bitmap.width
+                    if (across > 0f) (topRight.y - topLeft.y).toFloat() / bitmap.height / across else 0f
+                } ?: 0f,
+            )
         }
-
-    override fun close() {
-        runCatching { latinRecognizer.close() }
-        runCatching { devanagariRecognizer.close() }
     }
 
-    private suspend fun Task<Text>.awaitResult(): Text = suspendCancellableCoroutine { cont ->
-        addOnSuccessListener { result ->
-            if (cont.isActive) cont.resume(result)
-        }
-        addOnFailureListener { exc ->
-            if (cont.isActive) cont.resumeWithException(exc)
-        }
-        addOnCanceledListener {
-            cont.cancel()
-        }
+    private suspend fun Task<Text>.await(): Text = suspendCancellableCoroutine { waiting ->
+        addOnSuccessListener { if (waiting.isActive) waiting.resume(it) }
+        addOnFailureListener { if (waiting.isActive) waiting.resumeWithException(it) }
+        addOnCanceledListener { waiting.cancel() }
     }
 }

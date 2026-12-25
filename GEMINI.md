@@ -54,6 +54,7 @@ These rules are always active for every task in this repository.
 * Nothing slow on the main thread. Load only what a screen shows: filter, count and limit in SQL, not in memory.
 * Any change to speech, matching, scanning or OCR is measured before and after on the same saved samples. It is not merged if accuracy or speed drops.
 * If the app is unsure what it heard, it asks again. It never marks a child wrong on a guess.
+* The app must work on every phone Google Play offers it to. Never tune or fix for one model or brand: ask the phone what it can do, and keep a fallback for when it can't.
 * Test on a low-cost phone as well as the Pixel 7a before a release.
 
 ## 11. Google Play: Always Ready to Publish
