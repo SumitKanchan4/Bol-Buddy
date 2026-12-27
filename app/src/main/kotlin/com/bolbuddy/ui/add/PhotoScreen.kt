@@ -108,7 +108,8 @@ fun PhotoScreen(
             when (uiState.status) {
                 PhotoStatus.FOUND -> GoldButton(stringResource(R.string.photo_read), onRead, Modifier.fillMaxWidth().testTag("photo_read"))
                 PhotoStatus.LOOKING -> Unit
-                else -> GoldButton(stringResource(R.string.photo_another), onBack, Modifier.fillMaxWidth().testTag("photo_another"))
+                // One page with only a picture must not hold up the others.
+                else -> if (uiState.count > 1) GoldButton(stringResource(R.string.photo_leave_out), onRead, Modifier.fillMaxWidth().testTag("photo_leave_out")) else GoldButton(stringResource(R.string.photo_another), onBack, Modifier.fillMaxWidth().testTag("photo_another"))
             }
             // The scanner reads print. A hand is read by a person.
             if (uiState.bitmap != null) PlainButton(stringResource(R.string.photo_read_aloud), onReadAloud, Modifier.fillMaxWidth().testTag("photo_read_aloud"))

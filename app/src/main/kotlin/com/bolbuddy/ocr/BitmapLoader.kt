@@ -20,8 +20,8 @@ object BitmapLoader {
     private const val OCR_CAPTURES_DIR = "ocr_captures"
     private const val STALE_CAPTURE_AGE_MS = 24 * 60 * 60 * 1000L
 
-    /** Creates a temporary cache file for CameraX image capture and prunes stale captures. */
-    fun createCaptureOutputFile(context: Context): File {
+    /** Creates a temporary cache file for a photo or a PDF and prunes stale ones. */
+    fun createCaptureOutputFile(context: Context, suffix: String = ".jpg"): File {
         val dir = File(context.cacheDir, OCR_CAPTURES_DIR).apply { mkdirs() }
         val cutoff = System.currentTimeMillis() - STALE_CAPTURE_AGE_MS
         dir.listFiles()?.forEach { existing ->
@@ -29,7 +29,20 @@ object BitmapLoader {
                 existing.delete()
             }
         }
-        return File(dir, "poem_capture_${System.currentTimeMillis()}.jpg")
+        return File.createTempFile("capture_", suffix, dir)
+    }
+
+    /** Copies what [source] points to, because the permission to read it can end. */
+    fun copyToCache(context: Context, source: Uri, suffix: String): File {
+        val copy = createCaptureOutputFile(context, suffix)
+        try {
+            val input = context.contentResolver.openInputStream(source) ?: throw IOException("Cannot open $source")
+            input.use { from -> copy.outputStream().use { from.copyTo(it) } }
+        } catch (failed: Exception) {
+            copy.delete()
+            throw failed
+        }
+        return copy
     }
 
     /**

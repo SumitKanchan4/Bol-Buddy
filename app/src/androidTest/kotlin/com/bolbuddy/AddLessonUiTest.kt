@@ -12,6 +12,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
@@ -45,6 +50,8 @@ import com.bolbuddy.ui.add.LessonScreen
 import com.bolbuddy.ui.add.LessonUiState
 import com.bolbuddy.ui.add.NotebookPhotos
 import com.bolbuddy.ui.add.PasteScreen
+import com.bolbuddy.ui.add.PdfScreen
+import com.bolbuddy.ui.add.PdfUiState
 import com.bolbuddy.ui.add.PhotoScreen
 import com.bolbuddy.ui.add.PhotoStatus
 import com.bolbuddy.ui.add.PhotoUiState
@@ -60,7 +67,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Adding a lesson: the four ways in, the photo with its frame, speaking, and "Is this right?". */
+/** Adding a lesson: the ways in, the photo with its frame, speaking, and "Is this right?". */
 @RunWith(AndroidJUnit4::class)
 class AddLessonUiTest {
 
@@ -233,12 +240,51 @@ class AddLessonUiTest {
 
         composeRule.runOnIdle { state = state.copy(status = PhotoStatus.NOTHING_FOUND) }
         composeRule.onNodeWithText("I see no writing").assertIsDisplayed()
+        composeRule.onNodeWithText("Leave this page out").performClick() // the first of two
+        assertEquals(2, reads)
         composeRule.onAllNodesWithTag("photo_read").assertCountEquals(0)
         composeRule.onNodeWithTag("photo_read_aloud").performClick()
         assertEquals(1, aloud)
         composeRule.runOnIdle { state = PhotoUiState(status = PhotoStatus.CANNOT_OPEN) }
         composeRule.onNodeWithText("This photo does not open").assertIsDisplayed()
         composeRule.onAllNodesWithTag("photo_read_aloud").assertCountEquals(0)
+    }
+
+    @Test
+    fun thePagesOfAPdfAreChosenByTheirPictures() {
+        val page = drawnPage()
+        var state by mutableStateOf(PdfUiState())
+        val toggled = mutableListOf<Int>()
+        var reads = 0
+        var leaves = 0
+        composeRule.setContent {
+            BolBuddyTheme {
+                PdfScreen(state, preview = { if (it == "broken") error("broken") else page }, onToggle = { toggled += it }, onRead = { reads++ }, onBack = { leaves++ })
+            }
+        }
+        composeRule.onNodeWithText("Mithu is looking…").assertIsDisplayed()
+
+        composeRule.runOnIdle { state = PdfUiState(listOf("a", "broken") + List(20) { "$it" }) }
+        composeRule.onNodeWithText("Which pages?").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("pdf_read").assertCountEquals(0)
+        composeRule.onNodeWithTag("pdf_page_2").assertIsOff().performClick()
+        composeRule.runOnIdle { state = state.copy(chosen = setOf(1)) }
+        composeRule.onNodeWithTag("pdf_page_2").assertIsOn()
+        composeRule.onNodeWithText("Open 1 page").performClick()
+        assertEquals(1, reads)
+
+        composeRule.runOnIdle { state = state.copy(chosen = (1..10).toSet()) }
+        composeRule.onNodeWithTag("pdf_page_1").assertIsNotEnabled()
+        composeRule.onNodeWithTag("pdf_page_2").assertIsEnabled().performClick()
+        composeRule.onNodeWithText("Open 10 pages").assertIsDisplayed()
+        composeRule.onNodeWithTag("pdf_pages").performScrollToIndex(21)
+        composeRule.onNodeWithTag("pdf_page_22").assertIsDisplayed()
+        assertEquals(listOf(1, 1), toggled)
+
+        composeRule.runOnIdle { state = PdfUiState(cannotOpen = true) }
+        composeRule.onNodeWithText("This PDF does not open").assertIsDisplayed()
+        composeRule.onNodeWithTag("pdf_back").performClick()
+        assertEquals(1, leaves)
     }
 
     private var speak by mutableStateOf(SpeakUiState())

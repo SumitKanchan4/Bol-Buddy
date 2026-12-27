@@ -65,7 +65,8 @@ One branch per group of screens. The Phase 4 screens stay in use until replaced.
 * [x] **App language and female voice (`feat/hindi-and-female-voice`, [ADR-019](decisions.md)):** English / Hindi switch in `Settings`, Hindi for Home, Books and page reading, female phone voice. Also fixes Home staying empty on the first start after installing
 * [x] Learn it with Mithu: a chapter is read out before it is practised ([ADR-037](decisions.md))
 * [x] Rename a chapter, rename or remove a subject
-* [ ] PDF files; a lesson for one single date
+* [x] PDF files: choose the pages, then the same steps as for photos ([ADR-038](decisions.md))
+* [ ] A lesson for one single date
 * [ ] Hindi texts checked by a Hindi speaker, with a child
 * [x] Google backup only when the phone encrypts it ([ADR-036](decisions.md))
 * [ ] Backup and restore with a real Google account on two phones, also after the screen lock was off for a day

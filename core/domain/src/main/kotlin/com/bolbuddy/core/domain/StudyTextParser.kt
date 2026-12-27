@@ -11,7 +11,8 @@ object StudyTextParser {
     private val blankMarkerRegex = Regex("""_{2,}|\.{3,}|\[blank]|\(\s*\)""", RegexOption.IGNORE_CASE)
     private val inlineBracketAnswerRegex = Regex("""\[([^\[\]]+)]""")
     private val trailingParenAnswerRegex = Regex("""^(.*?(?:_{2,}|\.{3,}|\[blank]|\(\s*\))\S*(?:\s+\S+)*?)\s*\(([^()]{1,48})\)\s*[.।?!]*$""", RegexOption.IGNORE_CASE)
-    private val inlineSeparatorRegex = Regex("""\s+(?:-|—|–|:|=|->|→)\s+|:\s+|\t+""")
+    /** The scanner now and then loses the space after a dash: "shelter -a safe place". */
+    private val inlineSeparatorRegex = Regex("""\s+(?:-|—|–|:|=|->|→)\s+|\s+[-—–](?=\p{L})|:\s+|\t+""")
     private val trailingAnswerHintRegex = Regex("""^(.*?)\s+(?:->|→|\bAns\.?:|\bAnswer:|\bउत्तर:)\s*(.+)$""", RegexOption.IGNORE_CASE)
 
     private val qaQuestionPrefixRegex = Regex(

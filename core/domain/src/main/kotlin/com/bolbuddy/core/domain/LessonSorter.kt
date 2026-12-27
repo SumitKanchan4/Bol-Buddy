@@ -44,7 +44,7 @@ object LessonSorter {
     private val answerKey = Regex("""^(?:answers?(?:\s+key)?|उत्तर\s*(?:कुंजी|माला)?)\s*[:.\-]*(?:\s*\(?1\s*[.):].*)?$""", RegexOption.IGNORE_CASE)
     private val gap = Regex("""_\s*_|\.{4,}|\s\.{3}(?:\s|$)|\[[^\[\]]+]|\(\s*\)""")
     private val questionThenAnswer = Regex(""".*[?？]\s+\S.*""")
-    private val wordAndMeaning = Regex("""^(\p{L}[^=→:]{0,30}?)(?:\s+(?:-|—|–|=|->|→|:)|:)\s+\S.*""")
+    private val wordAndMeaning = Regex("""^(\p{L}[^=→:]{0,30}?)(?:\s+(?:-|—|–|=|->|→|:)|:)\s+\S.*|^(\p{L}[^=→:]{0,30}?)\s+[-—–]\p{L}.*""")
     private val pageNumber = Regex("""^(?:page\s*)?\d{1,3}$|^\D{3,50}\s\d{1,3}$|^\d{1,3}\s\D{3,50}$""", RegexOption.IGNORE_CASE)
     private val sentenceEnd = Regex(""".*[.?!।॥？)\]"”’]$""")
 
@@ -213,7 +213,7 @@ object LessonSorter {
         private fun needsAnswer(group: Group) = items(qa, group.lines).lastOrNull()?.answer?.isEmpty() == true
 
         private fun isWordWithMeaning(line: String): Boolean {
-            val word = wordAndMeaning.matchEntire(line.replaceFirst(Regex("""^\(?\d+\s*[.)]\s*|^[•*·\-]\s*"""), ""))?.groupValues?.get(1) ?: return false
+            val word = wordAndMeaning.matchEntire(line.replaceFirst(Regex("""^\(?\d+\s*[.)]\s*|^[•*·\-]\s*"""), ""))?.groupValues?.drop(1)?.first { it.isNotEmpty() } ?: return false
             return wordsIn(word) <= MAX_WORDS_BEFORE_MEANING
         }
 

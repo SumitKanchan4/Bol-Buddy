@@ -16,8 +16,10 @@ import com.bolbuddy.core.speech.RecordedWordsEngine
 import com.bolbuddy.core.speech.SherpaModelCache
 import com.bolbuddy.core.speech.SherpaParakeetAsrEngine
 import com.bolbuddy.core.speech.TtsEngine
+import com.bolbuddy.ocr.AndroidPdfReader
 import com.bolbuddy.ocr.AndroidPhotoReader
 import com.bolbuddy.ocr.MlKitOcrTextExtractor
+import com.bolbuddy.ocr.PdfReader
 import com.bolbuddy.ocr.PhotoReader
 import com.bolbuddy.reminders.LessonReminders
 import com.bolbuddy.topics.TopicLibrary
@@ -43,6 +45,7 @@ interface AppContainer {
     val wordVoice: TtsEngine
     val topicLibrary: TopicLibrary
     val photoReader: PhotoReader
+    val pdfReader: PdfReader
     val voicePackManager: VoicePackManager
     val lessonReminders: LessonReminders
     suspend fun preloadAsrModel(modelDirPath: String)
@@ -95,6 +98,8 @@ class DefaultAppContainer(context: Context) : AppContainer {
     }
 
     override val photoReader: PhotoReader by lazy { AndroidPhotoReader(appContext, MlKitOcrTextExtractor()) }
+
+    override val pdfReader: PdfReader by lazy { AndroidPdfReader(appContext) }
 
     override val voicePackManager: VoicePackManager by lazy {
         VoicePackManager(modelRepository = modelRepository, offerMithuVoice = KokoroTtsEngine.fitsOn(appContext))

@@ -22,9 +22,11 @@ import com.bolbuddy.ocr.NormalizedCropRect
 import com.bolbuddy.ocr.OcrLine
 import com.bolbuddy.ocr.OcrLines
 import com.bolbuddy.ocr.Photo
+import com.bolbuddy.ocr.PdfReader
 import com.bolbuddy.ocr.PhotoReader
 import com.bolbuddy.ui.add.LessonSource
 import com.bolbuddy.ui.add.LessonViewModel
+import com.bolbuddy.ui.add.PdfViewModel
 import com.bolbuddy.ui.add.PhotoStatus
 import com.bolbuddy.ui.add.PhotoViewModel
 import com.bolbuddy.ui.add.SpeakViewModel
@@ -122,6 +124,49 @@ class AddLessonTest {
             advanceUntilIdle()
         }
         assertEquals(listOf(0, 90, 180, 270, 0), reader.opened.map { it.second })
+    }
+
+    private fun pdf(pages: suspend () -> List<String>) = PdfViewModel(
+        "pdf",
+        object : PdfReader {
+            override suspend fun pages(pdf: String) = pages()
+            override suspend fun preview(page: String) = error("not looked at here")
+        },
+    )
+
+    @Test
+    fun `a few pages of a PDF are all wanted, of a long one at most ten are chosen, in the order of the file`() = runTest {
+        val short = pdf { listOf("1", "2", "3") }
+        advanceUntilIdle()
+        short.toggle(1)
+        assertEquals(listOf("1", "3"), short.uiState.value.chosenPages)
+
+        val long = pdf { List(40) { "$it" } }
+        advanceUntilIdle()
+        assertTrue(long.uiState.value.chosen.isEmpty())
+        (12 downTo 1).forEach(long::toggle)
+        assertEquals((3..12).map { "$it" }, long.uiState.value.chosenPages)
+        long.toggle(12)
+        long.toggle(1)
+        assertEquals(listOf("1") + (3..11).map { "$it" }, long.uiState.value.chosenPages)
+    }
+
+    @Test
+    fun `a PDF that is damaged, locked or empty says so`() = runTest {
+        val all = listOf(pdf { throw java.io.IOException() }, pdf { throw SecurityException() }, pdf { emptyList() })
+        advanceUntilIdle()
+        assertTrue(all.all { it.uiState.value.cannotOpen })
+    }
+
+    @Test
+    fun `a page without writing can be left out`() = runTest {
+        val vm = PhotoViewModel(listOf("broken", "empty", "b"), Reader(mapOf("b" to listOf(line("Third", 0.3f)))))
+        var pages: List<String>? = null
+        repeat(3) {
+            advanceUntilIdle()
+            vm.readArea { pages = it }
+        }
+        assertEquals(listOf("", "", "Third"), pages)
     }
 
     @Test

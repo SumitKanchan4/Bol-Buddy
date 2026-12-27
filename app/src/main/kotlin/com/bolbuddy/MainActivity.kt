@@ -63,6 +63,9 @@ import com.bolbuddy.reminders.ReminderOffer
 import com.bolbuddy.reminders.ReminderTap
 import com.bolbuddy.reminders.rememberReminderPermission
 import com.bolbuddy.ui.add.AddWay
+import com.bolbuddy.ui.add.MAX_PAGES
+import com.bolbuddy.ui.add.PdfScreen
+import com.bolbuddy.ui.add.PdfViewModel
 import com.bolbuddy.ui.add.CameraScreen
 import com.bolbuddy.ui.add.LessonScreen
 import com.bolbuddy.ui.add.LessonSource
@@ -161,8 +164,6 @@ class LessonHolder : ViewModel() {
     var source: LessonSource? = null
 }
 
-private const val MAX_PHOTOS = 10
-
 private object Routes {
     const val SETUP = "setup"
     const val HOME = "home"
@@ -170,6 +171,9 @@ private object Routes {
     const val PRACTICE = "practice/{tableNumber}/{modelDir}"
     const val ADD_CAMERA = "add/camera"
     const val ADD_PHOTOS = "add/photos"
+
+    /** Which pages of a PDF. */
+    const val ADD_PDF = "add/pdf"
     const val ADD_SPEAK = "add/speak"
     const val ADD_PASTE = "add/paste"
 
@@ -270,6 +274,7 @@ fun BolBuddyApp(
     // What is being added. It outlives turning the phone, but not Android closing the app: then the pages below go back.
     var addToTopic by rememberSaveable { mutableStateOf<Long?>(null) }
     var photos by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var pdf by rememberSaveable { mutableStateOf("") }
     var photoSource by rememberSaveable { mutableStateOf(LessonViewModel.SOURCE_CAMERA) }
     // Reading a notebook aloud: the photos from this one on, how it was turned, and what was scanned on those before it.
     var aloudFrom by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -277,12 +282,16 @@ fun BolBuddyApp(
     var scannedBefore by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val lessonHolder: LessonHolder = viewModel()
 
-    fun openPhotos(uris: List<Uri>, sourceType: String) {
-        photos = uris.map { it.toString() }
+    /** Back from the first photo leads to [backTo]. */
+    fun openPhotos(uris: List<String>, sourceType: String, backTo: String = Routes.HOME) {
+        photos = uris
         photoSource = sourceType
-        navController.navigate(Routes.ADD_PHOTOS) {
-            if (sourceType != LessonViewModel.SOURCE_CAMERA) popUpTo(Routes.HOME) // back from a bad photo is the camera again
-        }
+        navController.navigate(Routes.ADD_PHOTOS) { popUpTo(backTo) }
+    }
+
+    fun openPdf(uri: Uri) {
+        pdf = uri.toString()
+        navController.navigate(Routes.ADD_PDF) { popUpTo(Routes.HOME) }
     }
 
     fun openLesson(source: LessonSource) {
@@ -292,15 +301,17 @@ fun BolBuddyApp(
 
     fun openNewLesson(lesson: SortedLesson, sourceType: String) = openLesson(LessonSource.New(lesson, sourceType, addToTopic))
 
-    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)) { uris ->
-        if (uris.isNotEmpty()) openPhotos(uris, LessonViewModel.SOURCE_GALLERY)
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PAGES)) { uris ->
+        if (uris.isNotEmpty()) openPhotos(uris.map(Uri::toString), LessonViewModel.SOURCE_GALLERY)
     }
+    val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(::openPdf) }
 
     fun addLesson(topicId: Long, way: AddWay) {
         addToTopic = topicId
         when (way) {
             AddWay.CAMERA -> navController.navigate(Routes.ADD_CAMERA)
             AddWay.GALLERY -> galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            AddWay.PDF -> pdfLauncher.launch(arrayOf(ShareIntentParser.PDF_MIME_TYPE))
             AddWay.SPEAK -> {
                 aloudFrom = null
                 scannedBefore = emptyList()
@@ -365,7 +376,8 @@ fun BolBuddyApp(
         addToTopic = null
         when (share) {
             is IncomingSharePayload.Text -> openNewLesson(LessonSorter.sort(listOf(share.text)), LessonViewModel.SOURCE_SHARED)
-            is IncomingSharePayload.Images -> openPhotos(share.localImageUris, LessonViewModel.SOURCE_SHARED)
+            is IncomingSharePayload.Images -> openPhotos(share.localImageUris.map(Uri::toString), LessonViewModel.SOURCE_SHARED)
+            is IncomingSharePayload.Pdf -> openPdf(share.uri)
         }
         onConsumeShare()
     }
@@ -516,7 +528,25 @@ fun BolBuddyApp(
 
         composable(Routes.ADD_CAMERA) {
             CameraScreen(
-                onTaken = { uri -> openPhotos(listOf(uri), LessonViewModel.SOURCE_CAMERA) },
+                onTaken = { uri -> openPhotos(listOf(uri.toString()), LessonViewModel.SOURCE_CAMERA, backTo = Routes.ADD_CAMERA) },
+                onBack = navController::popBackStack,
+                ttsEngine = container.ttsEngine,
+            )
+        }
+
+        composable(Routes.ADD_PDF) {
+            val pdfViewModel: PdfViewModel = viewModel(factory = PdfViewModel.Factory(pdf, container.pdfReader))
+            val pdfState by pdfViewModel.uiState.collectAsStateWithLifecycle()
+            // Of one page there is nothing to choose.
+            LaunchedEffect(pdfState.pages) {
+                pdfState.pages.singleOrNull()?.let { openPhotos(listOf(it), LessonViewModel.SOURCE_PDF) }
+            }
+            if (pdfState.pages.size == 1) return@composable
+            PdfScreen(
+                uiState = pdfState,
+                preview = container.pdfReader::preview,
+                onToggle = pdfViewModel::toggle,
+                onRead = { openPhotos(pdfState.chosenPages, LessonViewModel.SOURCE_PDF, backTo = Routes.ADD_PDF) },
                 onBack = navController::popBackStack,
                 ttsEngine = container.ttsEngine,
             )

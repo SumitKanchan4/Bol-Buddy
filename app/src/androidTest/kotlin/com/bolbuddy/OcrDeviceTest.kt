@@ -4,12 +4,14 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.graphics.Paint
+import android.graphics.pdf.PdfDocument
 import android.media.ExifInterface
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.bolbuddy.core.domain.LessonSorter
 import com.bolbuddy.core.domain.StudyQuestionType
+import com.bolbuddy.ocr.AndroidPdfReader
 import com.bolbuddy.ocr.AndroidPhotoReader
 import com.bolbuddy.ocr.BitmapLoader
 import com.bolbuddy.ocr.MlKitOcrTextExtractor
@@ -102,6 +104,48 @@ class OcrDeviceTest {
             assertEquals(asText, listOf("brave", "shelter"), found[StudyQuestionType.WORD_MEANING.name]?.map { it.prompt })
         } finally {
             file.delete()
+        }
+    }
+
+    /** Print of the usual size on A4, one page upright and one on its side. */
+    @Test
+    fun aPdfIsReadPageByPageLikePhotos() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f }
+        val document = PdfDocument()
+        fun page(number: Int, width: Int, height: Int, vararg lines: String) {
+            val page = document.startPage(PdfDocument.PageInfo.Builder(width, height, number).create())
+            lines.forEachIndexed { i, line -> page.canvas.drawText(line, 60f, 80f + i * 24f, ink) }
+            document.finishPage(page)
+        }
+        page(1, 595, 842, "Word meanings", "brave - not afraid", "shelter - a safe place")
+        page(2, 842, 595, "1. Where do the birds live?", "Ans. They live in the banyan tree.")
+        val file = File(context.cacheDir, "test_notes.pdf")
+        file.outputStream().use(document::writeTo)
+        document.close()
+        val damaged = File(context.cacheDir, "test_damaged.pdf").apply { writeText("%PDF-1.4 and then nothing") }
+        val pdfs = AndroidPdfReader(context)
+        try {
+            val pages = pdfs.pages(Uri.fromFile(file).toString())
+            assertEquals(2, pages.size)
+            file.delete() // the pages come from a copy
+            val small = pdfs.preview(pages[1])
+            assertTrue("${small.width} x ${small.height}", small.width == 480 && small.height in 335..342)
+            assertEquals("the paper is white, not see-through", AndroidColor.WHITE, small.getPixel(2, 2))
+
+            val reader = AndroidPhotoReader(context, MlKitOcrTextExtractor())
+            val texts = pages.map { OcrLines.text(reader.findLines(reader.open(it, turnedBy = 0)), NormalizedCropRect.FULL) }
+            val found = LessonSorter.sort(texts).groups.associate { it.kind to LessonSorter.items(it.kind, it.lines) }
+            assertEquals("$texts", listOf("brave", "shelter"), found[StudyQuestionType.WORD_MEANING.name]?.map { it.prompt })
+            assertEquals("$texts", listOf("They live in the banyan tree."), found[StudyQuestionType.QA.name]?.map { it.answer })
+            val turned = reader.open(pages[0], turnedBy = 90).bitmap!!
+            assertTrue(turned.width > turned.height)
+
+            assertTrue(runCatching { pdfs.pages(Uri.fromFile(damaged).toString()) }.isFailure)
+            assertTrue(runCatching { pdfs.pages(Uri.fromFile(file).toString()) }.isFailure)
+        } finally {
+            file.delete()
+            damaged.delete()
         }
     }
 

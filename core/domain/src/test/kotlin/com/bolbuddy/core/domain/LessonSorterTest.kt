@@ -45,6 +45,15 @@ class LessonSorterTest {
     }
 
     @Test
+    fun `the space after a dash may be lost by the scanner, but a hyphen inside a word divides nothing`() {
+        val page = sort("brave - not afraid\nshelter -a safe place\nनभ -आकाश\nwell-known - famous")
+        val expected = listOf("brave" to "not afraid", "shelter" to "a safe place", "नभ" to "आकाश", "well-known" to "famous")
+        assertEquals(expected, page.items(meanings))
+        assertTrue(sort("धीरे-धीरे चलो").items(meanings).isEmpty())
+        assertTrue(sort("धीरे- धीरे चलो").items(meanings).isEmpty())
+    }
+
+    @Test
     fun `a Hindi page is taken apart the same way`() {
         val page = sort(
             """

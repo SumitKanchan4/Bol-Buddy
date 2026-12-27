@@ -629,6 +629,7 @@
     <string name="add_text">Give it to Mithu any way you like. He works out what it is.</string>
     <string name="add_camera">Take a photo</string>
     <string name="add_gallery">From the gallery</string>
+    <string name="add_pdf">A PDF file</string>
     <string name="add_speak">Say it</string>
     <string name="add_paste">Paste or type</string>
     <string name="add_read_it">Read it</string>
@@ -647,12 +648,23 @@
     <string name="photo_nothing_help">Turn the photo if it lies on its side, or take a new one closer and in good light.</string>
     <string name="photo_cannot_open">This photo does not open</string>
     <string name="photo_cannot_open_help">Take a new one or choose another.</string>
-    <string name="photo_number">Photo %1$d of %2$d.</string>
+    <string name="photo_number">Page %1$d of %2$d.</string>
     <string name="photo_turn">Turn the photo</string>
     <string name="photo_description">The photo of the page</string>
     <string name="photo_frame">Frame around the writing that will be read</string>
     <string name="photo_read">Read this part</string>
     <string name="photo_another">Use another photo</string>
+    <string name="photo_leave_out">Leave this page out</string>
+    <string name="pdf_title">Which pages?</string>
+    <string name="pdf_help">Tap the pages Mithu should read, up to %1$d at a time.</string>
+    <string name="pdf_page">Page %1$d</string>
+    <plurals name="pdf_read">
+        <item quantity="one">Open %1$d page</item>
+        <item quantity="other">Open %1$d pages</item>
+    </plurals>
+    <string name="pdf_cannot_open">This PDF does not open</string>
+    <string name="pdf_cannot_open_help">It may be damaged or locked with a password. Ask for it without a password, or take photos of the pages.</string>
+    <string name="pdf_back">Go back</string>
     <string name="photo_read_aloud">Handwriting? Read it aloud</string>
     <string name="photo_before">The photo before</string>
     <string name="photo_next">Next photo</string>

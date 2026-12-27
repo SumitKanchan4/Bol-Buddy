@@ -38,6 +38,7 @@ import com.bolbuddy.ui.theme.BolBuddyColors
 enum class AddWay(@StringRes val text: Int, @DrawableRes val icon: Int) {
     CAMERA(R.string.add_camera, R.drawable.ic_camera),
     GALLERY(R.string.add_gallery, R.drawable.ic_picture),
+    PDF(R.string.add_pdf, R.drawable.ic_pdf),
     SPEAK(R.string.add_speak, R.drawable.ic_mic),
     PASTE(R.string.add_paste, R.drawable.ic_paste),
 }

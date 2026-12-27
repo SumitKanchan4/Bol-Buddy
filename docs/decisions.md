@@ -41,6 +41,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ADR-035 | Exams this year | Big exams with a date sheet, class tests beside them; chapters are added when they are known | Active |
 | ADR-036 | Encrypted backup | Sent only when the phone encrypts it: Android 9 and a screen lock | Active |
 | ADR-037 | Learn it with Mithu | A chapter is read out line by line before it is practised; nothing is asked or marked | Active |
+| ADR-038 | PDF files | Chosen pages are drawn as pictures and read like photos; no new library | Active |
 
 ---
 
@@ -278,3 +279,13 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **Order:** As in practice, new questions and those wrong the last time come first, so a long chapter need not be heard again from the start.
 * **Not saved:** It is no practice, so it never counts as learnt, in Reports or as a done lesson in the plan.
 * **Limits:** The line lights up, not each word: neither voice tells reliably which word it is at. A dictation word is shown here, on purpose; the dictation itself still never shows it (ADR-022). Tables are not included.
+
+### ADR-038: Pages of a PDF Are Read Like Photos
+* **Why:** Schools send notes and worksheets as PDF, mostly by WhatsApp.
+* **How:** Android's own `PdfRenderer` draws a page as a picture; from there everything is as for a photo, also "Read it aloud". No new library. A PDF comes in by "A PDF file" or by sharing it with the app.
+* **Which pages:** Small pictures to tap, at most 10 at a time as from the gallery. Up to 10 pages are all chosen at the start, of a longer file none. A single page opens at once.
+* **Why not the text inside the PDF:** Android gives it only from version 15 on, scanned pages have none, and Hindi in older fonts comes out as wrong letters. Pictures work the same for all.
+* **A page without writing** can now be left out, for photos as well. Before, it held up the pages after it.
+* **Also fixed:** The scanner now and then loses the space after a dash ("shelter -a safe place"). That line is now read as a word with its meaning.
+* **Privacy:** The file is copied into the app's cache, never sent, and removed by a later scan once it is a day old.
+* **Limits:** A file with a password does not open; the page says what to do. One PDF at a time.

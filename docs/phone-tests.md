@@ -20,6 +20,8 @@ Automated tests cannot hear a child or judge how a page feels. Tick a line when 
 * [ ] A printed page with questions, blanks and word meanings, sorted correctly
 * [ ] "Say it" without a photo, letting Mithu work out the kind
 * [ ] A wrong kind changed in its list
+* [ ] A PDF from the school: "A PDF file" in the app, and shared from WhatsApp. The right pages are easy to find
+* [ ] A PDF with Hindi text, and one that was scanned from paper
 
 ## KG
 * [ ] A small child says the words, letters and numbers, in English and in Hindi. How often is a right word not heard?

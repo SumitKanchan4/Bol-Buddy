@@ -252,6 +252,7 @@ class LessonViewModel(
         /** Saved with every question to know where it came from. */
         const val SOURCE_CAMERA = "CAMERA"
         const val SOURCE_GALLERY = "GALLERY"
+        const val SOURCE_PDF = "PDF"
         const val SOURCE_SHARED = "SHARE"
         const val SOURCE_SPOKEN = "VOICE_DICTATE"
         const val SOURCE_TYPED = "MANUAL"
