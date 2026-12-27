@@ -88,7 +88,6 @@ interface PoemStore {
     fun observePoems(profileId: Long): Flow<List<PoemItemEntity>>
     fun observeSubjects(profileId: Long): Flow<List<SubjectEntity>>
     suspend fun getPoemById(poemId: Long): PoemItemEntity?
-    suspend fun ensureDefaultPoemTopics(profileId: Long): List<Chapter>
     suspend fun getChaptersOfKid(profileId: Long): List<Chapter>
     suspend fun getChapter(topicId: Long): Chapter?
     suspend fun savePoem(
@@ -198,7 +197,7 @@ class PracticeDataRepository(
         zone: ZoneId = ZoneId.systemDefault(),
     ): Flow<StudyPlan> = combine(
         planDao.observeLessons(profileId, classLabel),
-        planDao.observeExams(profileId, classLabel),
+        planDao.observeExams(profileId, classLabel, MODE_POEMS, ACCURACY_GREEN_THRESHOLD),
         sessionDao.observePracticeSince(profileId, weekStart.atStartOfDay(zone).toInstant().toEpochMilli()),
     ) { lessons, exams, records ->
         StudyPlan(
@@ -224,8 +223,11 @@ class PracticeDataRepository(
 
     suspend fun removeFromPlan(lessonId: Long) = planDao.deleteLesson(lessonId)
 
-    suspend fun addExam(subjectId: Long, day: LocalDate) =
-        planDao.insertExam(ExamEntity(subjectId = subjectId, epochDay = day.toEpochDay()))
+    /** Adds an exam, or changes the one with [examId]. No [topicIds] means it is about the whole subject. */
+    suspend fun saveExam(subjectId: Long, day: LocalDate, topicIds: Set<Long> = emptySet(), examId: Long? = null) =
+        planDao.putExam(ExamEntity(id = examId ?: 0L, subjectId = subjectId, epochDay = day.toEpochDay()), topicIds)
+
+    suspend fun getExamChapters(examId: Long): Set<Long> = planDao.getExamChapters(examId).toSet()
 
     suspend fun removeExam(examId: Long) = planDao.deleteExam(examId)
 
@@ -587,13 +589,6 @@ class PracticeDataRepository(
     override suspend fun getPoemById(poemId: Long): PoemItemEntity? =
         poemDao.getPoemById(poemId)
 
-    override suspend fun ensureDefaultPoemTopics(profileId: Long): List<Chapter> =
-        seedMutex.withLock {
-            val englishTopic = ensureTopicUnlocked(profileId, SUBJECT_ENGLISH, DEFAULT_ENGLISH_TOPIC)
-            val hindiTopic = ensureTopicUnlocked(profileId, SUBJECT_HINDI, DEFAULT_HINDI_TOPIC)
-            listOf(englishTopic, hindiTopic)
-        }
-
     override suspend fun getChaptersOfKid(profileId: Long): List<Chapter> =
         syllabusDao.getChaptersOfKid(profileId)
 
@@ -783,33 +778,6 @@ class PracticeDataRepository(
         poemDao.deletePoemById(poemId)
     }
 
-    private suspend fun ensureTopicUnlocked(profileId: Long, subjectName: String, topicTitle: String): Chapter {
-        val cleanSubject = subjectName.trim().ifEmpty { SUBJECT_ENGLISH }
-        val cleanTopic = topicTitle.trim().ifEmpty { DEFAULT_ENGLISH_TOPIC }
-        val activeClass = resolveActiveClass(profileId)
-        val subjects = syllabusDao.getSubjectsForProfileAndClass(profileId, activeClass)
-        val subject = subjects.firstOrNull { it.name.equals(cleanSubject, ignoreCase = true) }
-            ?: run {
-                val lang = ClassCatalog.defaultLanguageForSubject(cleanSubject)
-                val id = syllabusDao.insertSubject(
-                    SubjectEntity(
-                        profileId = profileId,
-                        name = cleanSubject,
-                        languageTag = lang,
-                        classLabel = activeClass,
-                    ),
-                )
-                SubjectEntity(
-                    id = id,
-                    profileId = profileId,
-                    name = cleanSubject,
-                    languageTag = lang,
-                    classLabel = activeClass,
-                )
-            }
-        return ensureChapterUnlocked(subject.id, cleanTopic)
-    }
-
     private suspend fun seedBaseSubjectsForClassUnlocked(profileId: Long, classLabel: String) {
         val normalizedClass = ClassCatalog.normalizeClassLabel(classLabel)
         val existing = syllabusDao.getSubjectsForProfileAndClass(profileId, normalizedClass)
@@ -866,7 +834,5 @@ class PracticeDataRepository(
         const val SUBJECT_MATHS = "Maths"
         const val SUBJECT_ENGLISH = "English"
         const val SUBJECT_HINDI = "Hindi"
-        const val DEFAULT_ENGLISH_TOPIC = "Rhymes"
-        const val DEFAULT_HINDI_TOPIC = "Poems"
     }
 }

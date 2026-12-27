@@ -65,6 +65,8 @@
 ## Timetable
 
 - Parents/kids can plan the week and the month, so that studies are planned better
+- The exam timetable is entered in the plan, each exam with its day and the chapters that will be asked. The subject shows the days left and how much is learnt
+- A counter in the notifications before each planned lesson: from 15 minutes before, back at 10 and 5 minutes if it was removed. Asked for the first time the app opens, and changed in the settings
 
 ## Reports
 
@@ -84,4 +86,3 @@
 - Where the correct answers come from when the parent cannot provide them
 - Whether the app can hear single letters well enough for spelling (b, d, e, p, t sound alike). Tapping the letters is the backup. How Hindi words are spelled is also open
 - Language of the app's own screens (only English today), and whether they are also read aloud
-- Whether the timetable sends reminders

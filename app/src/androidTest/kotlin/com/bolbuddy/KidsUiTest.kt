@@ -1,5 +1,7 @@
 package com.bolbuddy
 
+import android.Manifest
+import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
@@ -27,6 +29,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.bolbuddy.core.data.KidProfileEntity
 import com.bolbuddy.core.data.StudyPlan
 import com.bolbuddy.core.data.UserPreferences
@@ -145,6 +148,19 @@ class KidsUiTest {
         onBack = {},
         ttsEngine = voice,
     )
+
+    @Test
+    fun remindersAreSwitchedOnAndOffWhenThePhoneAllowsThem() {
+        val tools = InstrumentationRegistry.getInstrumentation()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            tools.uiAutomation.grantRuntimePermission(tools.targetContext.packageName, Manifest.permission.POST_NOTIFICATIONS)
+        }
+        composeRule.setContent { BolBuddyTheme { Parents() } }
+        composeRule.onNodeWithTag("reminders_switch").performScrollTo().assertIsOff().performClick().assertIsOn()
+        assertEquals(true, preferences.remindersEnabled)
+        composeRule.onNodeWithTag("reminders_switch").performClick().assertIsOff()
+        assertEquals(false, preferences.remindersEnabled)
+    }
 
     @Test
     fun parentsChangeTheLanguageAndEverySwitchOnItsOwn() {

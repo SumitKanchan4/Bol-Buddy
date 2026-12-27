@@ -328,12 +328,30 @@ interface PlanDao {
 
     @Query(
         """
-        SELECT e.id AS id, s.name AS subjectName, e.epochDay AS epochDay, e.subjectId AS subjectId
+        SELECT e.id AS id, s.name AS subjectName, e.epochDay AS epochDay, e.subjectId AS subjectId,
+            (SELECT COUNT(*) FROM exam_chapters c WHERE c.examId = e.id) AS pickedCount,
+            COUNT(CASE WHEN c.items > 0 THEN 1 END) AS chapterCount,
+            COUNT(CASE WHEN c.items > 0 AND c.learnt * 100 >= :learntPercent * c.items THEN 1 END) AS learntChapterCount,
+            COALESCE(SUM(c.items), 0) AS itemCount, COALESCE(SUM(c.learnt), 0) AS learntCount
         FROM exams e INNER JOIN subjects s ON s.id = e.subjectId
-        WHERE s.profileId = :profileId AND s.classLabel = :classLabel ORDER BY e.epochDay, e.id
+        LEFT JOIN (
+            SELECT t.id, t.subjectId, $QUESTIONS_IN_CHAPTER + $POEMS_IN_CHAPTER AS items, $LEARNT_IN_CHAPTER AS learnt
+            FROM chapters t INNER JOIN subjects own ON own.id = t.subjectId
+            WHERE own.profileId = :profileId AND own.classLabel = :classLabel
+        ) c ON c.subjectId = e.subjectId AND (
+            NOT EXISTS (SELECT 1 FROM exam_chapters x WHERE x.examId = e.id)
+            OR EXISTS (SELECT 1 FROM exam_chapters x WHERE x.examId = e.id AND x.topicId = c.id)
+        )
+        WHERE s.profileId = :profileId AND s.classLabel = :classLabel GROUP BY e.id ORDER BY e.epochDay, e.id
         """,
     )
-    fun observeExams(profileId: Long, classLabel: String): Flow<List<PlannedExam>>
+    fun observeExams(
+        profileId: Long,
+        classLabel: String,
+        poemMode: String,
+        learntPercent: Int,
+        beforeSession: Long = NO_LIMIT,
+    ): Flow<List<PlannedExam>>
 
     /** What there is to practise in every chapter of a class. Empty chapters are left out. */
     @Query(
@@ -369,11 +387,29 @@ interface PlanDao {
     @Query("DELETE FROM plan_items WHERE id = :lessonId")
     suspend fun deleteLesson(lessonId: Long)
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertExam(exam: ExamEntity)
+    @Query("SELECT topicId FROM exam_chapters WHERE examId = :examId")
+    suspend fun getExamChapters(examId: Long): List<Long>
+
+    @Insert
+    suspend fun insertExam(exam: ExamEntity): Long
+
+    @Insert
+    suspend fun insertExamChapters(chapters: List<ExamChapterEntity>)
 
     @Query("DELETE FROM exams WHERE id = :examId")
     suspend fun deleteExam(examId: Long)
+
+    @Query("DELETE FROM exams WHERE subjectId = :subjectId AND epochDay = :epochDay")
+    suspend fun deleteExamOn(subjectId: Long, epochDay: Long)
+
+    /** Saves a new or changed exam. A subject has one exam a day, so the newer one takes the place of the older. */
+    @Transaction
+    suspend fun putExam(exam: ExamEntity, topicIds: Set<Long>) {
+        deleteExam(exam.id)
+        deleteExamOn(exam.subjectId, exam.epochDay)
+        val examId = insertExam(exam)
+        insertExamChapters(topicIds.map { ExamChapterEntity(examId, it) })
+    }
 }
 
 /**

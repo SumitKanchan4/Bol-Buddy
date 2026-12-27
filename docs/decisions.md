@@ -32,6 +32,10 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ADR-026 | App icon, adding, settings | Mithu on a notebook page; one floating add button; gear on Home | Active |
 | ADR-027 | Length of a planned lesson, status line | Ends with the question being asked when the time is over; weak questions first | Active |
 | ADR-028 | Adding a lesson | Any way in, no question about the kind; the app sorts a mixed page and a person corrects it on one page | Active |
+| ADR-029 | Books in a subject | Kid > Class > Subject > Book > Chapter > Item, nothing stored twice | Active |
+| ADR-030 | Looks by class | KG picture pages, Class 1 to 8 notebook, Class 9 to 12 calm pages | Active |
+| ADR-031 | Handwriting | Read aloud by a person beside the photo; no scanner was reliable enough offline | Active |
+| ADR-032 | Reminders and exams | A counter in the notifications, without the permission for exact alarms; an exam has its own chapters | Active |
 
 ---
 
@@ -147,7 +151,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **Home:** On a day with a plan, the pile shows that plan with the times, and what is done moves to the end. On a day without one, it stays as before: the most neglected chapters and the next table.
 * **Settings:** `Plan` takes its tab (ADR-017). Settings opens from "For parents" under the child's name, still behind the parent check.
 * **Changes to the prototype:** Exams are added by tapping a day in the month, because the prototype showed exams but no way to enter them. Later months can be opened. Every lesson and exam has a remove button that asks first. "Another time" opens the phone's own clock.
-* **Not included:** Reminders (they need the notification permission) and lessons for one single date.
+* **Not included:** Lessons for one single date. Reminders and adding exams: see ADR-032.
 
 ### ADR-024: "Who Is Studying?" and "For Parents"
 * **Decision:** Tapping the child's name opens one notebook per child. `Settings` and the menu under the name are gone: "For parents" holds the language, the children, the switches, the downloads, and privacy. Its door always asks a sum, so nothing inside asks again, not even the backup switch (ADR-018). `Parent lock` adds the same sum before books are changed or a child is added. A wrong answer brings a new sum.
@@ -190,6 +194,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **No extra step:** A single untitled book is never mentioned. Only "Add another book" in the menu of the Subject page divides a subject. It then also asks for the name of the book that holds the chapters so far. From then on the books stand on a shelf at the top, and "Mix all the chapters" means the open book.
 * **Exams and reports** stay with the subject. Where a chapter is chosen or listed outside its book, the book's name stands in front of it.
 * **Removed from the database:** stars total, streak, avatar, age, highest class, "clean run", the class of a practice, and the child of a question. They were not shown any more, or can be reached through the parent. No answer, mistake, poem, plan or exam is lost. The migration test builds real databases of version 6 and 8 and compares every row.
+* **Sample chapters removed:** Every child used to get an empty "Rhymes" and "Poems" chapter. A new child now starts with the subjects only, and database version 10 (`MIGRATION_9_10`) deletes the old ones that were never used.
 * **Not merged:** `poem_items.profileId` and `practice_sessions.subjectId` stay. A poem may have no chapter, and a mix of chapters belongs only to the subject.
 
 ### ADR-030: Three Looks by Class
@@ -219,3 +224,11 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **On a Pixel 7a**, one page: 0.8B 41 s with 1.5 GB of memory, 2B 197 s with 3.2 GB.
 * **Rejected:** repairing the scanned text with a small language model (English 59% to 67%, Hindi hardly better), and letting any model apply the teacher's red corrections. Their mistakes read like real sentences, so a child would learn them.
 * **Later:** an optional English reader (0.8B) that writes a draft to correct, only on phones with enough memory.
+
+### ADR-032: Reminders as a Counter, and Exams with Their Chapters
+* **Reminder:** One notification per planned lesson of every child. It appears 15 minutes before and counts down by itself, so the time left is right even when the phone delivers it late. At 10 and 5 minutes it comes back if it was swiped away, and stays quiet if it is still there. At the start it says so; until that arrives the counter stays, because a sleeping phone may bring it some minutes late. A lesson already done that day has none.
+* **Permission:** Asked for the first time the app opens (the user's choice), with one sentence on what it is for. "For parents" has the switch. When the phone no longer shows its question, the switch opens the phone's own settings.
+* **Without `SCHEDULE_EXACT_ALARM`:** It needs a special setting of the phone, and Google wants it only where the exact minute matters. The phone may be late with other alarms, up to an hour on a sleeping phone, the more the longer ahead they were asked for. So the app asks for one alarm at a time and goes half of the way each time (`ReminderTimes.stepTowards`).
+* **Exams:** Database version 11 adds `exam_chapters` (`MIGRATION_10_11`). An exam without any is about the whole subject, with the chapters added later. Days left and "learnt" are counted, never stored, and shown on the plan, the subject, its cover and the senior Home.
+* **Changes to the look:** The coming exams stand at the top of the plan, in the week and in the month. One add button asks "a lesson or an exam". Before, exams could only be added inside the month, below a second button.
+* **Limits:** Some phone makers stop apps in the background, and then no reminder comes until the app is opened again.

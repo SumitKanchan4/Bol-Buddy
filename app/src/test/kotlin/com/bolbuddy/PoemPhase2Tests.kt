@@ -213,7 +213,6 @@ class PoemPhase2Tests {
         override fun observePoems(profileId: Long): Flow<List<PoemItemEntity>> = MutableStateFlow(savedPoems.toList())
         override fun observeSubjects(profileId: Long): Flow<List<SubjectEntity>> = MutableStateFlow(emptyList())
         override suspend fun getPoemById(poemId: Long): PoemItemEntity? = savedPoems.firstOrNull { it.id == poemId }
-        override suspend fun ensureDefaultPoemTopics(profileId: Long): List<Chapter> = topics.toList()
         override suspend fun getChaptersOfKid(profileId: Long): List<Chapter> = topics.toList()
         override suspend fun getChapter(topicId: Long): Chapter? = topics.firstOrNull { it.id == topicId }
         override suspend fun savePoem(

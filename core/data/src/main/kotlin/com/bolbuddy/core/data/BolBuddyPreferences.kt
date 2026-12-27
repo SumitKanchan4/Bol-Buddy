@@ -29,6 +29,8 @@ data class UserPreferences(
     val readPagesAloud: Boolean = false,
     /** The language of the KG picture pages. The child changes it on the page itself. */
     val littleLanguageTag: String = PoemTextNormalizer.LANG_ENGLISH,
+    /** Reminders of planned lessons. `null` until the parent was asked, the first time the app opens. */
+    val remindersEnabled: Boolean? = null,
     val activeProfileId: Long? = null,
 )
 
@@ -50,6 +52,7 @@ class BolBuddyPreferences(private val dataStore: DataStore<Preferences>) {
         cloudBackupEnabled = prefs[KEY_CLOUD_BACKUP] ?: false,
         readPagesAloud = prefs[KEY_READ_PAGES] ?: false,
         littleLanguageTag = prefs[KEY_LITTLE_LANGUAGE] ?: PoemTextNormalizer.LANG_ENGLISH,
+        remindersEnabled = prefs[KEY_REMINDERS],
         activeProfileId = prefs[KEY_ACTIVE_PROFILE_ID],
     )
 
@@ -65,6 +68,7 @@ class BolBuddyPreferences(private val dataStore: DataStore<Preferences>) {
             prefs[KEY_CLOUD_BACKUP] = changed.cloudBackupEnabled
             prefs[KEY_READ_PAGES] = changed.readPagesAloud
             prefs[KEY_LITTLE_LANGUAGE] = changed.littleLanguageTag
+            changed.remindersEnabled?.let { prefs[KEY_REMINDERS] = it }
         }
     }
 
@@ -81,6 +85,7 @@ class BolBuddyPreferences(private val dataStore: DataStore<Preferences>) {
         val KEY_CLOUD_BACKUP = booleanPreferencesKey("cloud_backup_enabled")
         val KEY_READ_PAGES = booleanPreferencesKey("read_pages_aloud")
         val KEY_LITTLE_LANGUAGE = stringPreferencesKey("little_language")
+        val KEY_REMINDERS = booleanPreferencesKey("lesson_reminders")
         val KEY_ACTIVE_PROFILE_ID = longPreferencesKey("active_profile_id")
     }
 }

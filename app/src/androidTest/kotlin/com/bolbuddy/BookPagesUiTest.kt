@@ -19,6 +19,8 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -35,9 +37,12 @@ import com.bolbuddy.core.data.BookEntity
 import com.bolbuddy.core.data.Chapter
 import com.bolbuddy.core.data.ChapterSummary
 import com.bolbuddy.core.data.KidProfileEntity
+import com.bolbuddy.core.data.PlannedExam
 import com.bolbuddy.core.data.PoemItemEntity
 import com.bolbuddy.core.data.PoemWithScore
 import com.bolbuddy.core.data.QuestionGroup
+import com.bolbuddy.core.data.StudyPlan
+import com.bolbuddy.core.data.SubjectBook
 import com.bolbuddy.core.data.SubjectEntity
 import com.bolbuddy.core.domain.StudyQuestionType
 import com.bolbuddy.core.speech.TtsVoiceAvailability
@@ -46,6 +51,7 @@ import com.bolbuddy.ui.home.HomeTab
 import com.bolbuddy.ui.home.HomeUiState
 import com.bolbuddy.ui.home.SubjectsDrillLevel
 import com.bolbuddy.ui.theme.BolBuddyTheme
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -112,6 +118,30 @@ class BookPagesUiTest {
         assertEquals("English", mixed)
         composeRule.onNodeWithTag("chapter_line_2").performScrollTo().performTouchInput { click(centerLeft + Offset(40f, 0f)) } // beside the add button
         assertEquals(12L, opened)
+    }
+
+    @Test
+    fun theExamShowsItsDaysAndWhatIsLearntOnTheCoverAndInTheSubject() {
+        val asked = mutableListOf<String>()
+        val today = LocalDate.of(2026, 1, 14)
+        val exams = listOf(
+            PlannedExam(5, "English", today.minusDays(1).toEpochDay(), 1),
+            PlannedExam(6, "English", today.plusDays(8).toEpochDay(), 1, pickedCount = 2, chapterCount = 2, itemCount = 20, learntCount = 9),
+        )
+        var state by mutableStateOf(book.copy(today = today, plan = StudyPlan(exams = exams)))
+        composeRule.setContent { BolBuddyTheme { HomeScreen(state, onOpenExam = { examId, subjectId, _ -> asked += "$examId $subjectId" }) } }
+        composeRule.onNodeWithTag("subject_exam").assertIsDisplayed()
+            .assertTextContains("Exam in 8 days").assertTextContains("2 chapters, 45% learnt").performClick()
+
+        state = state.copy(selectedSubjectId = 3) // no exam in Maths yet
+        composeRule.onAllNodesWithTag("subject_exam").assertCountEquals(0)
+        composeRule.onNodeWithTag("subject_menu").performClick()
+        composeRule.onNodeWithTag("subject_add_exam").performClick()
+        assertEquals(listOf("6 1", "null 3"), asked)
+
+        state = state.copy(subjectsDrillLevel = SubjectsDrillLevel.SUBJECTS_GRID, books = state.allSubjects.map { SubjectBook(it, 3, 1) })
+        composeRule.onNodeWithTag("subject_card_1").assertTextContains("Exam in 8 days")
+        composeRule.onNode(hasText("Exam in", substring = true) and hasTestTag("subject_card_3")).assertDoesNotExist()
     }
 
     @Test

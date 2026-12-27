@@ -56,6 +56,9 @@ import com.bolbuddy.di.AppContainer
 import com.bolbuddy.di.BolBuddyApplication
 import com.bolbuddy.ocr.IncomingSharePayload
 import com.bolbuddy.ocr.ShareIntentParser
+import com.bolbuddy.reminders.ReminderOffer
+import com.bolbuddy.reminders.ReminderTap
+import com.bolbuddy.reminders.rememberReminderPermission
 import com.bolbuddy.ui.add.AddWay
 import com.bolbuddy.ui.add.CameraScreen
 import com.bolbuddy.ui.add.LessonScreen
@@ -76,6 +79,7 @@ import com.bolbuddy.ui.kids.ParentsScreen
 import com.bolbuddy.ui.licenses.LicensesScreen
 import com.bolbuddy.ui.little.LittlePracticeScreen
 import com.bolbuddy.ui.little.LittlePracticeViewModel
+import com.bolbuddy.ui.plan.ExamScreen
 import com.bolbuddy.ui.plan.PlanAddScreen
 import com.bolbuddy.ui.poems.PoemPracticeRouteScreen
 import com.bolbuddy.ui.poems.PoemPracticeViewModel
@@ -91,6 +95,7 @@ import com.bolbuddy.ui.study.StudyQuizViewModel
 import com.bolbuddy.ui.theme.BolBuddyTheme
 import java.net.URLDecoder
 import java.net.URLEncoder
+import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -100,6 +105,7 @@ import kotlinx.coroutines.launch
  */
 class MainActivity : AppCompatActivity() {
     private val incomingShareFlow = MutableStateFlow<IncomingSharePayload?>(null)
+    private val reminderTapFlow = MutableStateFlow<ReminderTap?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -110,10 +116,12 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge(statusBarStyle = lightBars, navigationBarStyle = lightBars)
         if (savedInstanceState == null) {
             takeShare(intent)
+            reminderTapFlow.value = ReminderTap.from(intent)
         }
         val container = (application as BolBuddyApplication).container
         setContent {
             val pendingShare by incomingShareFlow.collectAsStateWithLifecycle()
+            val reminderTap by reminderTapFlow.collectAsStateWithLifecycle()
             val preferences by container.preferences.preferences.collectAsStateWithLifecycle(UserPreferences())
             BolBuddyTheme {
                 CompositionLocalProvider(LocalReadPagesAloud provides preferences.readPagesAloud) {
@@ -121,6 +129,8 @@ class MainActivity : AppCompatActivity() {
                         container = container,
                         pendingShare = pendingShare,
                         onConsumeShare = { incomingShareFlow.value = null },
+                        reminderTap = reminderTap,
+                        onConsumeReminder = { reminderTapFlow.value = null },
                     )
                 }
             }
@@ -135,6 +145,7 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         takeShare(intent)
+        ReminderTap.from(intent)?.let { reminderTapFlow.value = it }
     }
 }
 
@@ -176,6 +187,11 @@ private object Routes {
 
     fun planAdd(topicId: Long?, weekday: Int?): String = "plan_add?topicId=${topicId ?: NO_ID}&weekday=${weekday ?: 0}"
 
+    const val EXAM = "exam?examId={examId}&subjectId={subjectId}&day={day}"
+
+    fun exam(examId: Long?, subjectId: Long?, day: LocalDate?): String =
+        "exam?examId=${examId ?: NO_ID}&subjectId=${subjectId ?: NO_ID}&day=${day?.toEpochDay() ?: NO_ID}"
+
     const val DICTATION = "dictation/{topicId}?minutes={minutes}"
 
     /** The page to practise one kind of question of a chapter, or all that are asked aloud, for some [minutes] or to the end. */
@@ -206,6 +222,8 @@ fun BolBuddyApp(
     container: AppContainer,
     pendingShare: IncomingSharePayload? = null,
     onConsumeShare: () -> Unit = {},
+    reminderTap: ReminderTap? = null,
+    onConsumeReminder: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
@@ -332,6 +350,22 @@ fun BolBuddyApp(
         onConsumeShare()
     }
 
+    LaunchedEffect(Unit) { container.lessonReminders.keepUpToDate() }
+
+    // On any other page something may be half done, so the lesson waits until the child is back.
+    LaunchedEffect(reminderTap, currentRoute) {
+        val tap = reminderTap ?: return@LaunchedEffect
+        if (currentRoute != Routes.HOME) return@LaunchedEffect
+        onConsumeReminder()
+        scope.launch {
+            if (homeViewModel.uiState.first { it.profiles.isNotEmpty() }.profiles.none { it.id == tap.kidId }) return@launch // removed since
+            homeViewModel.selectProfile(tap.kidId)
+            val plan = homeViewModel.uiState.first { it.profile?.id == tap.kidId && it.plan != null }.plan
+            val lesson = plan?.lessons?.firstOrNull { it.id == tap.lessonId }
+            if (lesson != null) launchPlanned(lesson.target, lesson.minutes) else homeViewModel.selectTab(HomeTab.PLAN)
+        }
+    }
+
     val activeProfileId = homeState.profile?.id ?: 1L
 
     NavHost(navController = navController, startDestination = Routes.SETUP) {
@@ -351,6 +385,16 @@ fun BolBuddyApp(
         }
 
         composable(Routes.HOME) {
+            var isOfferingReminders by rememberSaveable { mutableStateOf(false) }
+            LaunchedEffect(Unit) { isOfferingReminders = container.preferences.preferences.first().remindersEnabled == null }
+            if (isOfferingReminders) {
+                val permission = rememberReminderPermission()
+                ReminderOffer { isWanted ->
+                    isOfferingReminders = false
+                    homeViewModel.changePreferences { it.copy(remindersEnabled = isWanted) }
+                    if (isWanted) permission.ask()
+                }
+            }
             HomeScreen(
                 uiState = homeState,
                 onSelectTab = homeViewModel::selectTab,
@@ -363,7 +407,7 @@ fun BolBuddyApp(
                 onStartPlanned = ::launchPlanned,
                 onAddToPlan = { topicId, weekday -> navController.navigate(Routes.planAdd(topicId, weekday)) },
                 onRemoveFromPlan = homeViewModel::removeFromPlan,
-                onAddExam = homeViewModel::addExam,
+                onOpenExam = { examId, subjectId, day -> navController.navigate(Routes.exam(examId, subjectId, day)) },
                 onRemoveExam = homeViewModel::removeExam,
                 onStartTableQuiz = ::launchTablesInAnyOrder,
                 onViewClass = homeViewModel::viewClass,
@@ -685,6 +729,42 @@ fun BolBuddyApp(
                 startTopicId = backStackEntry.arguments?.getLong("topicId")?.takeIf { it > 0L },
                 startWeekday = backStackEntry.arguments?.getInt("weekday")?.takeIf { it > 0 },
                 startTable = homeState.nextTable ?: TableSessionEngine.MIN_TABLE,
+                ttsEngine = container.ttsEngine,
+            )
+        }
+
+        composable(
+            route = Routes.EXAM,
+            arguments = listOf("examId", "subjectId", "day").map { name ->
+                navArgument(name) {
+                    type = NavType.LongType
+                    defaultValue = Routes.NO_ID
+                }
+            },
+        ) { backStackEntry ->
+            fun argument(name: String) = backStackEntry.arguments?.getLong(name)?.takeIf { it != Routes.NO_ID }
+            val examId = argument("examId")
+            val exam = homeState.plan?.exams?.firstOrNull { it.id == examId }
+            val examTopicIds by produceState<Set<Long>?>(null, examId) {
+                value = examId?.let { container.dataRepository.getExamChapters(it) }.orEmpty()
+            }
+            // Everything must be read before the form is filled in for the first time.
+            if (homeState.activeClassSubjects.isEmpty() || examTopicIds == null || (examId != null && exam == null)) return@composable
+            ExamScreen(
+                subjects = homeState.activeClassSubjects,
+                chapters = homeState.chapters,
+                today = homeState.today,
+                onSave = { subjectId, day, topicIds -> homeViewModel.saveExam(subjectId, day, topicIds, examId) },
+                onLeave = { navController.popBackStack(Routes.HOME, inclusive = false) },
+                exam = exam,
+                examTopicIds = examTopicIds.orEmpty(),
+                onRemove = {
+                    examId?.let(homeViewModel::removeExam)
+                    navController.popBackStack(Routes.HOME, inclusive = false)
+                },
+                planned = homeState.plan?.exams.orEmpty(),
+                startSubjectId = argument("subjectId"),
+                startDay = argument("day")?.let(LocalDate::ofEpochDay),
                 ttsEngine = container.ttsEngine,
             )
         }

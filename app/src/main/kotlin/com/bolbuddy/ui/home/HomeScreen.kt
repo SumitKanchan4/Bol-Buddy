@@ -68,7 +68,8 @@ fun HomeScreen(
     onStartPlanned: (PlanTarget, minutes: Int?) -> Unit = { _, _ -> },
     onAddToPlan: (topicId: Long?, weekday: Int?) -> Unit = { _, _ -> },
     onRemoveFromPlan: (lessonId: Long) -> Unit = {},
-    onAddExam: (subjectId: Long, day: LocalDate) -> Unit = { _, _ -> },
+    /** Changes an exam, or adds one that may already have its subject or day. */
+    onOpenExam: (examId: Long?, subjectId: Long?, day: LocalDate?) -> Unit = { _, _, _ -> },
     onRemoveExam: (examId: Long) -> Unit = {},
     onStartTableQuiz: (fromTable: Int, toTable: Int) -> Unit = { _, _ -> },
     onFixMissed: () -> Unit = {},
@@ -160,8 +161,12 @@ fun HomeScreen(
                 ),
             )
         } else if (subject != null) {
+            val exam = uiState.nextExamOf(subject.id)
             SubjectContent(
                 subject = subject,
+                exam = exam,
+                today = uiState.today,
+                onOpenExam = { onOpenExam(exam?.id, subject.id, null) },
                 chapters = uiState.openBookChapters,
                 shelf = uiState.shelf,
                 openBook = uiState.openBook,
@@ -293,7 +298,16 @@ fun HomeScreen(
                         PageLook.LITTLE -> LittleHomeContent(uiState, reader, onChangeKid, onOpenSettings, onStartLittle, onSelectPoem, onSelectTab)
                         PageLook.NOTEBOOK -> HomeContent(uiState, books, reader, kidSwitcher, onOpenTables, onFixMissed, onOpenSettings)
                         PageLook.SENIOR ->
-                            SeniorHomeContent(uiState, books, reader, onChangeKid, onOpenSettings, onOpenPlan = { onSelectTab(HomeTab.PLAN) }, onOpenChapter)
+                            SeniorHomeContent(
+                                uiState = uiState,
+                                today = books,
+                                reader = reader,
+                                onChangeKid = onChangeKid,
+                                onOpenSettings = onOpenSettings,
+                                onOpenPlan = { onSelectTab(HomeTab.PLAN) },
+                                onOpenExam = { exam -> onOpenExam(exam?.id, null, null) },
+                                onOpenChapter = onOpenChapter,
+                            )
                     }
                 }
 
@@ -313,12 +327,12 @@ fun HomeScreen(
                 HomeTab.PLAN -> PlanContent(
                     today = uiState.today,
                     plan = uiState.plan,
-                    subjects = uiState.activeClassSubjects,
                     reader = reader,
                     onOpenLesson = { lesson -> lesson.target.topicId?.let(onOpenChapter) ?: onOpenTables() },
                     onAdd = { weekday -> onAddToPlan(null, weekday) },
                     onRemoveLesson = onRemoveFromPlan,
-                    onAddExam = onAddExam,
+                    onAddExam = { day -> onOpenExam(null, null, day) },
+                    onOpenExam = { exam -> onOpenExam(exam.id, null, null) },
                     onRemoveExam = onRemoveExam,
                 )
 

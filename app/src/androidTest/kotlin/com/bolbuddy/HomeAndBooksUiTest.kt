@@ -126,9 +126,8 @@ class HomeAndBooksUiTest {
             lessons = emptyList(),
             plan = StudyPlan(
                 lessons = listOf(maths, science),
-                exams = listOf(PlannedExam(1, "Maths", today.toEpochDay() - 3, 1), PlannedExam(2, "Science", today.toEpochDay() + 7, 2)),
+                exams = listOf(PlannedExam(1, "Maths", today.toEpochDay() - 3, 1), PlannedExam(2, "Science", today.toEpochDay() + 7, 2, chapterCount = 16, learntChapterCount = 9)),
             ),
-            examChapters = List(16) { chapter(40L + it, "Chapter $it", if (it < 9) 80 else 79) } + ChapterSummary(60, "Empty", 0, 0, 0, false, null),
             weakestChapters = listOf(chapter(32, "Light", 46).copy(bookTitle = "Physics"), chapter(31, "Trigonometry", 52)),
         )
         val voice = FakeVoice(TtsVoiceAvailability.READY)

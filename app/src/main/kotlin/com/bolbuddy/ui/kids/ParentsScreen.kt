@@ -43,6 +43,7 @@ import com.bolbuddy.core.data.KidProfileEntity
 import com.bolbuddy.core.data.UserPreferences
 import com.bolbuddy.core.models.ModelPackStatus
 import com.bolbuddy.core.speech.TtsEngine
+import com.bolbuddy.reminders.rememberReminderPermission
 import com.bolbuddy.ui.components.ConfirmDelete
 import com.bolbuddy.ui.components.Languages
 import com.bolbuddy.ui.components.PackDownload
@@ -236,7 +237,17 @@ private fun Children(
 
 @Composable
 private fun Switches(preferences: UserPreferences, onChange: ((UserPreferences) -> UserPreferences) -> Unit) {
+    val permission = rememberReminderPermission()
     Column {
+        SwitchRow(
+            name = "reminders",
+            title = R.string.switch_reminders,
+            detail = stringResource(if (preferences.remindersEnabled == true && !permission.isAllowed) R.string.switch_reminders_blocked else R.string.switch_reminders_detail),
+            isOn = preferences.remindersEnabled == true && permission.isAllowed,
+        ) { on ->
+            onChange { it.copy(remindersEnabled = on) }
+            if (on) permission.ask()
+        }
         SwitchRow("read_pages", R.string.switch_read, stringResource(R.string.switch_read_detail), preferences.readPagesAloud) { on ->
             onChange { it.copy(readPagesAloud = on) }
         }

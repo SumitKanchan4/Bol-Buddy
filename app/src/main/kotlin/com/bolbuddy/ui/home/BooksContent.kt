@@ -57,6 +57,7 @@ import com.bolbuddy.ui.components.PageReader
 import com.bolbuddy.ui.components.ReadAloudButton
 import com.bolbuddy.ui.components.notebookCover
 import com.bolbuddy.ui.components.slate
+import com.bolbuddy.ui.plan.daysLeft
 import com.bolbuddy.ui.theme.BolBuddyColors
 
 /** Two books side by side on a phone, more on a tablet, one on a very small screen. */
@@ -96,7 +97,7 @@ internal fun BooksContent(
                 }
             }
             items(uiState.books, key = { it.subject.id }) { book ->
-                BookCover(book, isThisYear, onOpen = { onOpenBook(book.subject.id) })
+                BookCover(book, isThisYear, uiState.nextExamOf(book.subject.id)?.daysLeft(uiState.today), onOpen = { onOpenBook(book.subject.id) })
             }
         }
         if (isThisYear) AddButton(stringResource(R.string.books_add), onAddBook, Modifier.testTag("add_subject_btn"))
@@ -220,7 +221,7 @@ internal fun TablesSlate(onOpenTables: () -> Unit) {
 }
 
 @Composable
-private fun BookCover(book: SubjectBook, isThisYear: Boolean, onOpen: () -> Unit) {
+private fun BookCover(book: SubjectBook, isThisYear: Boolean, daysToExam: Int?, onOpen: () -> Unit) {
     val style = subjectVisualStyle(book.subject.name)
     Column(
         verticalArrangement = Arrangement.SpaceBetween,
@@ -233,13 +234,12 @@ private fun BookCover(book: SubjectBook, isThisYear: Boolean, onOpen: () -> Unit
             .padding(start = 22.dp, end = 12.dp, top = 14.dp, bottom = 12.dp),
     ) {
         NotebookLabel(listOf(stringResource(R.string.label_subject) to subjectTitle(book.subject.name)))
-        Text(
-            text = chapterNote(book, isThisYear),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White,
-            modifier = Modifier.padding(top = 10.dp),
-        )
+        Column(modifier = Modifier.padding(top = 10.dp)) {
+            Text(chapterNote(book, isThisYear), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
+            if (daysToExam != null) {
+                Text(examCountdown(daysToExam), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
+            }
+        }
     }
 }
 

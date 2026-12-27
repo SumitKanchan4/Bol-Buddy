@@ -8,14 +8,15 @@ import com.bolbuddy.core.data.PracticeDataRepository
 import com.bolbuddy.core.models.GitHubModelRepository
 import com.bolbuddy.core.models.ModelRepository
 import com.bolbuddy.core.speech.AndroidOfflineTtsEngine
-import com.bolbuddy.core.speech.KokoroTtsEngine
 import com.bolbuddy.core.speech.AsrEngine
+import com.bolbuddy.core.speech.KokoroTtsEngine
 import com.bolbuddy.core.speech.SherpaModelCache
 import com.bolbuddy.core.speech.SherpaParakeetAsrEngine
 import com.bolbuddy.core.speech.TtsEngine
 import com.bolbuddy.ocr.AndroidPhotoReader
 import com.bolbuddy.ocr.MlKitOcrTextExtractor
 import com.bolbuddy.ocr.PhotoReader
+import com.bolbuddy.reminders.LessonReminders
 import com.bolbuddy.voice.VoicePackManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,7 @@ interface AppContainer {
     val ttsEngine: TtsEngine
     val photoReader: PhotoReader
     val voicePackManager: VoicePackManager
+    val lessonReminders: LessonReminders
     suspend fun preloadAsrModel(modelDirPath: String)
     fun createAsrEngine(): AsrEngine
 }
@@ -55,6 +57,8 @@ class DefaultAppContainer(context: Context) : AppContainer {
     override val preferences: BolBuddyPreferences by lazy {
         BolBuddyPreferences(appContext)
     }
+
+    override val lessonReminders: LessonReminders by lazy { LessonReminders(appContext, dataRepository, preferences) }
 
     override val ttsEngine: TtsEngine by lazy {
         KokoroTtsEngine(

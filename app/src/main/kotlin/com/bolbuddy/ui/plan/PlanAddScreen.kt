@@ -246,7 +246,7 @@ private const val TABLES_BOOK = ""
 
 /** One line of the form: what is asked, and the answer beside it. */
 @Composable
-private fun Choice(textRes: Int, answer: @Composable (label: String) -> Unit) {
+internal fun Choice(textRes: Int, answer: @Composable (label: String) -> Unit) {
     val label = stringResource(textRes)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(

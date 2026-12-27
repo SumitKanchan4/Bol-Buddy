@@ -7,7 +7,7 @@ Offline-first Android voice practice companion for kids to recite Maths tables, 
 - `:core:domain` — Pure Kotlin/JVM parsers (`IndianCadenceNormalizer`, `PoemTextNormalizer`, `LessonSorter`, `SpokenLesson`, `StudyTextParser`), session state machines (`TableSessionEngine`, `PoemMatcher`, `StudyQuizEngine` with `TimesTableQuestions`), `Spelling`, `StudyReport`, `ClassCatalog`, `MistakeSpeechFormatter`, and manifest contracts
 - `:core:models` — GitHub Releases downloader, SHA-256 verification, and atomic model unpacking (`en` + on-demand `hi` voice packs)
 - `:core:speech` — Offline streaming audio capture (`Silero VAD` + AGC), `AsrEngine` (`Sherpa-ONNX` + English `Parakeet TDT-CTC 110M` / Hindi `IndicConformer` INT8), and `AndroidOfflineTtsEngine` (`TtsEngine`)
-- `:core:data` — Room database (`version = 9`, a tested migration for every step) with kids, class-scoped `subjects`, books, chapters, `study_questions`, every single answer (`item_attempts`) and the weekly plan, and DataStore preferences
+- `:core:data` — Room database (`version = 11`, a tested migration for every step) with kids, class-scoped `subjects`, books, chapters, `study_questions`, every single answer (`item_attempts`) and the weekly plan, and DataStore preferences
 
 ## Documentation & Guardrails
 - Product Blueprint: [docs/reefined-idea.md](docs/reefined-idea.md)

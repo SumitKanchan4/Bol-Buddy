@@ -1,5 +1,6 @@
 package com.bolbuddy.ui.home
 
+import android.content.Context
 import androidx.annotation.DrawableRes
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
@@ -51,6 +52,10 @@ private val subjectNames = mapOf(
 @Composable
 internal fun subjectTitle(subjectName: String): String =
     subjectNames[subjectName.trim().lowercase()]?.let { stringResource(it) } ?: subjectName
+
+/** The same outside a page, as in a reminder. */
+internal fun subjectTitle(context: Context, subjectName: String): String =
+    subjectNames[subjectName.trim().lowercase()]?.let(context::getString) ?: subjectName
 
 /** A chapter or a subject, with the book in front when the subject has several: "Physics: Light". */
 @Composable

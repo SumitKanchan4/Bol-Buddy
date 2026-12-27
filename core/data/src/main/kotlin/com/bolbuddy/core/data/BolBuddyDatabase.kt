@@ -23,9 +23,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ItemAttemptEntity::class,
         PlanItemEntity::class,
         ExamEntity::class,
+        ExamChapterEntity::class,
     ],
     views = [Chapter::class],
-    version = 9,
+    version = 11,
     exportSchema = false,
 )
 abstract class BolBuddyDatabase : RoomDatabase() {
@@ -293,8 +294,43 @@ abstract class BolBuddyDatabase : RoomDatabase() {
             }
         }
 
+        /** Removes the sample chapters that older versions added for every child, unless they were used. The tables stay as they are. */
+        val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val unused = listOf("study_questions", "poem_items", "practice_sessions", "plan_items")
+                    .joinToString(" AND ") { "NOT EXISTS (SELECT 1 FROM `$it` WHERE `topicId` = `topics`.`id`)" }
+                db.execSQL(
+                    """
+                    DELETE FROM `topics` WHERE $unused AND EXISTS (
+                        SELECT 1 FROM `books` b INNER JOIN `subjects` s ON s.`id` = b.`subjectId`
+                        WHERE b.`id` = `topics`.`bookId`
+                            AND ((s.`name` = 'English' AND `topics`.`title` = 'Rhymes') OR (s.`name` = 'Hindi' AND `topics`.`title` = 'Poems'))
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        /** Adds the chapters of an exam. The exams there are stay about the whole subject. */
+        val MIGRATION_10_11: Migration = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `exam_chapters` (
+                        `examId` INTEGER NOT NULL,
+                        `topicId` INTEGER NOT NULL,
+                        PRIMARY KEY(`examId`, `topicId`),
+                        FOREIGN KEY(`examId`) REFERENCES `exams`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`topicId`) REFERENCES `topics`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_exam_chapters_topicId` ON `exam_chapters` (`topicId`)")
+            }
+        }
+
         val ALL_MIGRATIONS: Array<Migration> =
-            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
 
         fun create(context: Context): BolBuddyDatabase =
             Room.databaseBuilder(

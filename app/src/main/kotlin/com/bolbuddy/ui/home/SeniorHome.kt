@@ -45,9 +45,9 @@ import com.bolbuddy.ui.components.ReadAloudButton
 import com.bolbuddy.ui.components.RoundButton
 import com.bolbuddy.ui.components.spokenList
 import com.bolbuddy.ui.practice.TextLink
+import com.bolbuddy.ui.plan.daysLeft
 import com.bolbuddy.ui.theme.BolBuddyColors
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 
 private val PageSide = 16.dp
 private val RowMinHeight = 60.dp
@@ -67,6 +67,7 @@ internal fun SeniorHomeContent(
     onChangeKid: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenPlan: () -> Unit,
+    onOpenExam: (PlannedExam?) -> Unit,
     onOpenChapter: (topicId: Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -86,7 +87,7 @@ internal fun SeniorHomeContent(
             verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = PageSide, end = PageSide, top = 6.dp, bottom = PageSide),
         ) {
-            ExamCard(uiState.nextExam, uiState.examChapters.filter { it.itemCount > 0 }, uiState.today, onOpenPlan)
+            ExamCard(uiState.nextExam, uiState.today, onOpenExam)
             Today(today, onOpenPlan, onAnyStart = reader::stop)
             if (uiState.weakestChapters.isNotEmpty()) {
                 Column {
@@ -114,7 +115,7 @@ private fun pageText(uiState: HomeUiState, today: List<PileBook>): String {
     return listOfNotNull(
         lessons,
         exam?.let {
-            val days = daysLeft(it, uiState.today)
+            val days = it.daysLeft(uiState.today)
             if (days == 0) {
                 stringResource(R.string.senior_read_exam_today, subjectSpokenName(it.subjectName))
             } else {
@@ -125,8 +126,6 @@ private fun pageText(uiState: HomeUiState, today: List<PileBook>): String {
     ).joinToString(" ")
 }
 
-private fun daysLeft(exam: PlannedExam, today: LocalDate): Int = ChronoUnit.DAYS.between(today, exam.day).toInt()
-
 @Composable
 private fun SectionTitle(text: String, modifier: Modifier = Modifier) = Text(
     text = text,
@@ -135,16 +134,16 @@ private fun SectionTitle(text: String, modifier: Modifier = Modifier) = Text(
     modifier = modifier.padding(bottom = 6.dp).semantics { heading() },
 )
 
-/** The days to the next exam, and how much of its subject is learnt. Tapping it opens the plan, where exams are entered. */
+/** The days to the next exam, and how much of what it asks is learnt. Tapping it changes the exam, or adds the first one. */
 @Composable
-private fun ExamCard(exam: PlannedExam?, chapters: List<ChapterSummary>, today: LocalDate, onOpenPlan: () -> Unit) {
+private fun ExamCard(exam: PlannedExam?, today: LocalDate, onOpen: (PlannedExam?) -> Unit) {
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .clip(CardShape)
             .background(BolBuddyColors.NeutralInk)
-            .clickable(onClick = onOpenPlan)
+            .clickable { onOpen(exam) }
             .padding(horizontal = 18.dp, vertical = 16.dp)
             .testTag("senior_exam"),
     ) {
@@ -153,7 +152,7 @@ private fun ExamCard(exam: PlannedExam?, chapters: List<ChapterSummary>, today: 
             Text(stringResource(R.string.senior_no_exam_text), style = MaterialTheme.typography.bodyLarge, color = Color.White)
             return@Column
         }
-        val days = daysLeft(exam, today)
+        val days = exam.daysLeft(today)
         val examName = stringResource(R.string.plan_exam, subjectTitle(exam.subjectName))
         if (days == 0) {
             Text(stringResource(R.string.senior_exam_today, examName), style = MaterialTheme.typography.headlineMedium, color = Color.White)
@@ -168,24 +167,24 @@ private fun ExamCard(exam: PlannedExam?, chapters: List<ChapterSummary>, today: 
                 )
             }
         }
-        if (chapters.isEmpty()) {
+        if (exam.chapterCount == 0) {
             Text(stringResource(R.string.senior_exam_no_chapters), style = MaterialTheme.typography.bodyLarge, color = Color.White)
             return@Column
         }
-        val learnt = chapters.count { it.isLearnt }
-        if (chapters.size <= MOST_BOXES) {
+        val learnt = exam.learntChapterCount
+        if (exam.chapterCount <= MOST_BOXES) {
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                repeat(chapters.size) { place ->
+                repeat(exam.chapterCount) { place ->
                     val color = if (place < learnt) BolBuddyColors.StarGold else Color.White.copy(alpha = 0.22f)
                     Box(Modifier.weight(1f).height(12.dp).background(color, RoundedCornerShape(2.dp)))
                 }
             }
         }
-        val left = chapters.size - learnt
+        val left = exam.chapterCount - learnt
         val perDay = (left + days - 1) / days.coerceAtLeast(1)
         Text(
             text = listOfNotNull(
-                pluralStringResource(R.plurals.senior_exam_learnt, chapters.size, learnt, chapters.size),
+                pluralStringResource(R.plurals.senior_exam_learnt, exam.chapterCount, learnt, exam.chapterCount),
                 pluralStringResource(R.plurals.senior_exam_per_day, perDay, perDay).takeIf { left > 0 && days > 0 },
             ).joinToString(" "),
             style = MaterialTheme.typography.bodyMedium,

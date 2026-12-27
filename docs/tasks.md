@@ -71,14 +71,14 @@ One branch per group of screens. The Phase 4 screens stay in use until replaced.
 * [x] **Practice pages for Q&A, Blanks, Word Meanings, tables and Poem, and the Result page ([ADR-021](decisions.md))**
 * [x] **Practice page: Dictation ([ADR-022](decisions.md))**, spelled aloud (English) or tapped (English, Hindi)
 * [x] **Plan ([ADR-023](decisions.md)):** weekly timetable, month with exams, "Plan it" on the Chapter page, today's plan on Home (database version 6). `Settings` moved under the child's name
-* [ ] Decide on reminders for the timetable
+* [x] Reminders of planned lessons, and exams with their chapters ([ADR-032](decisions.md), database version 11)
 * [x] Reports down to a single item (ADR-025)
 * [x] **"Who is studying?" and "For parents" ([ADR-024](decisions.md)):** one notebook per child, adding, changing and removing a child, all parent choices on one page, "Read every page aloud"
 * [x] Mithu's voice with Kokoro ([ADR-016](decisions.md)): built, published as `models-v5` and checked on the emulator. Left: hear and time it on real phones
 * [x] App icon, floating add button and settings on Home ([ADR-026](decisions.md))
 * [x] Adding a lesson, designed anew: the writing framed on a full-screen photo, mixed pages sorted by the app, one page to correct and save ([ADR-028](decisions.md)). Left: a real microphone, and real book pages (short Hindi lines such as "नभ - आकाश" are sometimes missed; the best photo size differed from page to page in drawn tests, so it was left as it is)
 * [x] Length of a planned lesson, plan by subject, chapter and what, and one line of status for books and chapters ([ADR-027](decisions.md), database version 8)
-* [ ] `Book` level and removal of values stored twice, with a migration. Also drops the unused columns `avatarKey`, `ageYears` and `highestClass`
+* [x] `Book` level and removal of values stored twice, with a migration. Also drops the unused columns `avatarKey`, `ageYears` and `highestClass`
 * [x] Scanning handwritten notes: measured, not reliable enough offline yet, so they are read aloud ([ADR-031](decisions.md))
 
 ---

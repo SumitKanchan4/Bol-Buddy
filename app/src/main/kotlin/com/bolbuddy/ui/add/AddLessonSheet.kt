@@ -42,9 +42,20 @@ enum class AddWay(@StringRes val text: Int, @DrawableRes val icon: Int) {
     PASTE(R.string.add_paste, R.drawable.ic_paste),
 }
 
+@Composable
+fun AddLessonSheet(onDismiss: () -> Unit, onChoose: (AddWay) -> Unit) = AddSheet(
+    title = stringResource(R.string.add_title),
+    text = stringResource(R.string.add_text),
+    choices = AddWay.entries.map { way -> SheetChoice(stringResource(way.text), way.icon, "add_${way.name.lowercase()}") { onChoose(way) } },
+    onDismiss = onDismiss,
+)
+
+class SheetChoice(val text: String, @DrawableRes val icon: Int, val tag: String, val onChoose: () -> Unit)
+
+/** What an add button can add, as big tiles. The first is the usual one. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddLessonSheet(onDismiss: () -> Unit, onChoose: (AddWay) -> Unit) {
+fun AddSheet(title: String, text: String?, choices: List<SheetChoice>, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -55,12 +66,12 @@ fun AddLessonSheet(onDismiss: () -> Unit, onChoose: (AddWay) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp).testTag("add_sheet"),
         ) {
-            Text(stringResource(R.string.add_title), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
-            Text(stringResource(R.string.add_text), style = MaterialTheme.typography.bodyLarge, color = BolBuddyColors.MutedText)
-            AddWay.entries.chunked(2).forEach { row ->
+            Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+            if (text != null) Text(text, style = MaterialTheme.typography.bodyLarge, color = BolBuddyColors.MutedText)
+            choices.chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEach { way ->
-                        val isMain = way == AddWay.CAMERA
+                    row.forEach { choice ->
+                        val isMain = choice == choices.first()
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
@@ -72,13 +83,13 @@ fun AddLessonSheet(onDismiss: () -> Unit, onChoose: (AddWay) -> Unit) {
                                     if (isMain) BolBuddyColors.GoldEdge else BolBuddyColors.ButtonEdge,
                                 )
                                 .clip(CardShape)
-                                .clickable(role = Role.Button) { onChoose(way) }
+                                .clickable(role = Role.Button, onClick = choice.onChoose)
                                 .heightIn(min = 112.dp)
                                 .padding(12.dp)
-                                .testTag("add_${way.name.lowercase()}"),
+                                .testTag(choice.tag),
                         ) {
-                            Icon(painterResource(way.icon), contentDescription = null, modifier = Modifier.size(36.dp))
-                            Text(stringResource(way.text), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                            Icon(painterResource(choice.icon), contentDescription = null, modifier = Modifier.size(36.dp))
+                            Text(choice.text, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                         }
                     }
                 }

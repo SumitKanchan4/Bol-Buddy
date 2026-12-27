@@ -30,6 +30,15 @@ Automated tests cannot hear a child or judge how a page feels. Tick a line when 
 * [ ] A lesson planned by subject, chapter and what, with a length. It ends when the time is over
 * [ ] Status line of a chapter after practice
 
+## Reminders and exams
+* [ ] The first opening asks about reminders. "Yes" brings the phone's own question
+* [ ] A lesson planned 20 minutes from now: the counter comes about 15 minutes before and runs down
+* [ ] Swipe it away: it comes back at about 10 and 5 minutes. Left alone, it does not ring again
+* [ ] The same with the phone lying untouched for two hours before
+* [ ] Tapping the reminder opens the lesson of the right child
+* [ ] "Lesson reminders" switched off in For parents: nothing comes
+* [ ] Exams added one after the other from the plan, one with only some chapters. The subject shows the days left and how much is learnt
+
 ## Voice
 * [ ] Mithu's voice after its download: the first word starts soon enough, speed and sound are pleasant
 * [ ] Hindi words with ड़ and ढ़, such as पहाड़ा

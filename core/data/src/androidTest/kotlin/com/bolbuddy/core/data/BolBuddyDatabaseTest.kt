@@ -469,11 +469,11 @@ class BolBuddyDatabaseTest {
             listOf(
                 "INSERT INTO kid_profiles VALUES (1, 'Aarav', 4, 15, 1, 1000, 'ASTRONAUT', NULL, 'Class 4', 'Class 4'), (2, 'Meera', 0, 0, 0, 1001, 'ROCKET', NULL, 'KG', 'KG')",
                 "INSERT INTO subjects VALUES (3, 1, 'English', 'en', 'Class 4'), (7, 1, 'Science', 'en', 'Class 4'), (8, 2, 'Hindi', 'hi', 'KG')",
-                "INSERT INTO topics VALUES (5, 3, 'The Banyan Tree'), (6, 7, 'Light')",
+                "INSERT INTO topics VALUES (5, 3, 'The Banyan Tree'), (6, 7, 'Light'), (9, 3, 'Rhymes'), (10, 8, 'Poems'), (11, 7, 'Rhymes')",
                 "INSERT INTO practice_sessions VALUES (11, 1, 5, 'STUDY_QA', 'x', 1, 2, 0, 5000, 3, 50, 2, 1, 'Class 4'), (12, 1, NULL, 'TABLES', '7', 0, 3, 1, 6000, NULL, 100, 10, 10, 'Class 4')",
                 "INSERT INTO mistake_records VALUES (1, 11, 'nest', 'best', 'WRONG_ANSWER')",
                 "INSERT INTO study_questions VALUES (21, 1, 5, 'QA', 'Q1', 'A1', 'en', 'MANUAL', 100), (22, 1, 5, 'QA', 'Q2', 'A2', 'en', 'OCR', 101)",
-                "INSERT INTO poem_items VALUES (1, 1, 5, 'Rain', 'Rain rain', 'en', 'MANUAL', 100)",
+                "INSERT INTO poem_items VALUES (1, 1, 5, 'Rain', 'Rain rain', 'en', 'MANUAL', 100), (2, 2, 10, 'Machhli', 'Jal ki rani', 'hi', 'MANUAL', 100)",
                 "INSERT INTO item_attempts (id, sessionId, questionId, isCorrect, matchPercent) VALUES (1, 11, 21, 1, 90), (2, 11, 22, 0, 30)",
                 "INSERT INTO plan_items (id, profileId, weekday, minuteOfDay, topicId, kind, tableNumber) VALUES (1, 1, 1, 1020, 5, 'QA', NULL), (2, 1, 2, 900, NULL, NULL, 7)",
                 "INSERT INTO exams VALUES (1, 7, 20000)",
@@ -488,7 +488,8 @@ class BolBuddyDatabaseTest {
             }
             assertEquals(listOf("1, Aarav, 1, 1000, Class 4", "2, Meera, 0, 1001, KG"), rows("SELECT id, name, isDefault, createdAtEpochMs, activeClass FROM kid_profiles"))
             assertEquals(listOf("3, 3, ", "7, 7, ", "8, 8, "), rows("SELECT id, subjectId, title FROM books ORDER BY id"))
-            assertEquals(listOf("5, 3, The Banyan Tree, 3, ", "6, 7, Light, 7, "), rows("SELECT id, subjectId, title, bookId, bookTitle FROM chapters ORDER BY id"))
+            // Of the sample chapters only the unused one (9) is gone.
+            assertEquals(listOf("5, 3, The Banyan Tree, 3, ", "6, 7, Light, 7, ", "10, 8, Poems, 8, ", "11, 7, Rhymes, 7, "), rows("SELECT id, subjectId, title, bookId, bookTitle FROM chapters ORDER BY id"))
             assertEquals(
                 listOf("11, 1, 5, STUDY_QA, x, 1, 2, 5000, 3, 50, 2, 1", "12, 1, -, TABLES, 7, 0, 3, 6000, -, 100, 10, 10"),
                 rows("SELECT id, profileId, topicId, mode, targetLabel, redCount, starsEarned, completedAtEpochMs, subjectId, accuracyPercent, totalQuestions, correctCount FROM practice_sessions"),
@@ -498,7 +499,7 @@ class BolBuddyDatabaseTest {
                 listOf("21, 5, QA, Q1, A1, en, MANUAL, 100", "22, 5, QA, Q2, A2, en, OCR, 101"),
                 rows("SELECT id, topicId, questionType, promptText, answerText, languageTag, sourceType, updatedAtEpochMs FROM study_questions"),
             )
-            assertEquals(listOf("5, Rain"), rows("SELECT topicId, title FROM poem_items"))
+            assertEquals(listOf("5, Rain", "10, Machhli"), rows("SELECT topicId, title FROM poem_items"))
             assertEquals(listOf("11, 21, 1, 90, -", "11, 22, 0, 30, -"), rows("SELECT sessionId, questionId, isCorrect, matchPercent, heardText FROM item_attempts"))
             assertEquals(listOf("1, 1, 1020, 5, QA, -, -", "1, 2, 900, -, -, 7, -"), rows("SELECT profileId, weekday, minuteOfDay, topicId, kind, tableNumber, minutes FROM plan_items"))
             assertEquals(listOf("7, 20000"), rows("SELECT subjectId, epochDay FROM exams"))
@@ -506,9 +507,9 @@ class BolBuddyDatabaseTest {
 
             // Deleting still reaches everything inside, and new numbers do not repeat old ones.
             val repo = PracticeDataRepository(migrated)
-            assertTrue(repo.ensureChapter(7L, "Sound").id > 6L)
+            assertTrue(repo.ensureChapter(7L, "Sound").id > 11L)
             repo.deleteChapter(5L)
-            assertEquals(listOf("0, 0, 0"), rows("SELECT (SELECT COUNT(*) FROM study_questions), (SELECT COUNT(*) FROM item_attempts), (SELECT COUNT(*) FROM poem_items)"))
+            assertEquals(listOf("0, 0, 1"), rows("SELECT (SELECT COUNT(*) FROM study_questions), (SELECT COUNT(*) FROM item_attempts), (SELECT COUNT(*) FROM poem_items)"))
             assertEquals(listOf("2"), rows("SELECT COUNT(*) FROM practice_sessions"))
         } finally {
             migrated.close()
@@ -573,6 +574,34 @@ class BolBuddyDatabaseTest {
         assertTrue(weakest("Class 9").first().isEmpty())
     }
 
+    @Test
+    fun anExamCountsOnlyItsChaptersOrTheWholeSubject() = runTest {
+        val kid = repository.createProfile(name = "Aarav", initialClass = "Class 4")
+        val maths = repository.ensureSubjectForClass(kid.id, "Class 4", "Maths", "en")
+        val chapters = listOf("Fractions", "Shapes", "Time").map { repository.ensureChapter(maths.id, it) }
+        addQuestions(chapters[0].id, StudyQuestionType.QA, StudyQuestionType.QA)
+        addQuestions(chapters[1].id, StudyQuestionType.QA, StudyQuestionType.QA)
+        val first = repository.getStudyQuestionsForTopic(chapters[0].id, StudyQuestionType.QA)
+        answer(kid.id, chapters[0].id, first[0] to 100, first[1] to 100)
+
+        val day = LocalDate.of(2026, 1, 22)
+        suspend fun exams() = repository.observePlan(kid.id, "Class 4", day, ZoneOffset.UTC).first().exams
+        repository.saveExam(maths.id, day)
+        val whole = exams().single()
+        assertEquals(listOf(0, 2, 1, 50), whole.run { listOf(pickedCount, chapterCount, learntChapterCount, learntPercent) }) // "Time" is empty
+
+        repository.saveExam(maths.id, day.plusDays(1), setOf(chapters[0].id, chapters[2].id), whole.id)
+        val changed = exams().single()
+        assertEquals(whole.id to day.plusDays(1), changed.id to changed.day)
+        assertEquals(listOf(2, 1, 1, 100), changed.run { listOf(pickedCount, chapterCount, learntChapterCount, learntPercent) })
+        assertEquals(setOf(chapters[0].id, chapters[2].id), repository.getExamChapters(whole.id))
+
+        repository.saveExam(maths.id, day, setOf(chapters[2].id))
+        assertEquals(listOf(day to null, day.plusDays(1) to 100), exams().map { it.day to it.learntPercent })
+        repository.deleteChapter(chapters[0].id)
+        assertEquals(setOf(chapters[2].id), repository.getExamChapters(whole.id))
+    }
+
     private fun noon(day: LocalDate) = day.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     @Test
@@ -614,8 +643,7 @@ class BolBuddyDatabaseTest {
         assertTrue(plan(kid.id).first().isDone(lessons[1], monday))
         assertFalse(plan(kid.id).first().isDone(lessons[1], monday.plusDays(1)))
 
-        repository.addExam(english.id, monday.plusDays(9))
-        repository.addExam(english.id, monday.plusDays(9)) // twice is once
+        repeat(2) { repository.saveExam(english.id, monday.plusDays(9)) } // twice is once
         assertEquals(listOf("English" to monday.plusDays(9)), plan(kid.id).first().exams.map { it.subjectName to it.day })
 
         // Another child and another class see nothing of it. A table belongs to every class.
@@ -642,10 +670,10 @@ class BolBuddyDatabaseTest {
             repository.savePoem(kid.id, null, "Rain", "Rain on the green grass", "en", "MANUAL", chapter.id)
             answer(kid.id, chapter.id, repository.getStudyQuestionsForTopic(chapter.id, StudyQuestionType.QA).single() to 20)
             repository.addToPlan(kid.id, PlanTarget(topicId = chapter.id), setOf(1), 17 * 60)
-            repository.addExam(english.id, LocalDate.of(2026, 1, 22))
+            repository.saveExam(english.id, LocalDate.of(2026, 1, 22), setOf(chapter.id))
         }
         val tables = listOf(
-            "subjects", "books", "topics", "study_questions", "poem_items", "practice_sessions", "mistake_records", "item_attempts", "plan_items", "exams",
+            "subjects", "books", "topics", "study_questions", "poem_items", "practice_sessions", "mistake_records", "item_attempts", "plan_items", "exams", "exam_chapters",
         )
         fun rows() = tables.associateWith { table ->
             db.query("SELECT COUNT(*) FROM $table", null).use { it.moveToFirst(); it.getInt(0) }
@@ -741,8 +769,7 @@ class BolBuddyDatabaseTest {
     @Test
     fun poemsAndTheirPracticeAreSaved() = runTest {
         val profile = repository.ensureDefaultProfile(defaultName = "Aanya")
-        val defaultTopics = repository.ensureDefaultPoemTopics(profile.id)
-        assertEquals(listOf("Rhymes", "Poems"), defaultTopics.map { it.title })
+        val rhymes = repository.ensureChapter(repository.ensureSubject(profile.id, "English", "en").id, "Rhymes")
 
         val customTopic = repository.ensureChapter(repository.ensureSubject(profile.id, "Hindi", "hi").id, "Class 2 Kavita")
         val enId = repository.savePoem(
@@ -752,7 +779,7 @@ class BolBuddyDatabaseTest {
             bodyText = "Twinkle twinkle little star\nHow I wonder what you are",
             languageTag = "en",
             sourceType = "MANUAL",
-            topicId = defaultTopics.first().id,
+            topicId = rhymes.id,
         )
         val hiId = repository.savePoem(
             profileId = profile.id,
@@ -777,7 +804,7 @@ class BolBuddyDatabaseTest {
             bodyText = "Twinkle twinkle little star\nUp above the world so high",
             languageTag = "en",
             sourceType = "MANUAL",
-            topicId = defaultTopics.first().id,
+            topicId = rhymes.id,
         )
         val updated = repository.getPoemById(enId)!!
         assertEquals("Twinkle Little Star", updated.title)
@@ -802,9 +829,9 @@ class BolBuddyDatabaseTest {
                 ),
                 starsEarned = 2,
             ),
-            topicId = defaultTopics.first().id,
+            topicId = rhymes.id,
         )
-        val said = repository.observeChapterReport(profile.id, defaultTopics.first().id).first().single { it.id == enId }
+        val said = repository.observeChapterReport(profile.id, rhymes.id).first().single { it.id == enId }
         assertEquals(listOf(MissedPart("How I wonder what you are", 1)), said.missed)
         // Three of four lines were said, one of them wrong: only two count.
         assertEquals(50, said.tries.single().percent)
@@ -1240,7 +1267,7 @@ class BolBuddyDatabaseTest {
 
             // The timetable, new in version 6, works in a database that came from an old version.
             repo.addToPlan(aarav.id, PlanTarget(tableNumber = 7), setOf(1), 17 * 60)
-            repo.addExam(repo.getSubjectsForProfile(aarav.id).last().id, LocalDate.of(2026, 1, 22))
+            repo.saveExam(repo.getSubjectsForProfile(aarav.id).last().id, LocalDate.of(2026, 1, 22))
             val plan = repo.observePlan(aarav.id, "Class 3", LocalDate.of(2026, 1, 12)).first()
             assertEquals(1 to 1, plan.lessons.size to plan.exams.size)
 

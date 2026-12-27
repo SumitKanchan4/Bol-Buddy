@@ -3,8 +3,10 @@ package com.bolbuddy.ui.plan
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -22,13 +24,11 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -59,7 +59,8 @@ import com.bolbuddy.R
 import com.bolbuddy.core.data.PlannedExam
 import com.bolbuddy.core.data.PlannedLesson
 import com.bolbuddy.core.data.StudyPlan
-import com.bolbuddy.core.data.SubjectEntity
+import com.bolbuddy.ui.add.AddSheet
+import com.bolbuddy.ui.add.SheetChoice
 import com.bolbuddy.ui.components.AddButton
 import com.bolbuddy.ui.components.AddButtonSpace
 import com.bolbuddy.ui.components.CardShape
@@ -67,7 +68,6 @@ import com.bolbuddy.ui.components.ConfirmDelete
 import com.bolbuddy.ui.components.PageHeader
 import com.bolbuddy.ui.components.PageReader
 import com.bolbuddy.ui.components.PickTile
-import com.bolbuddy.ui.components.PlainButton
 import com.bolbuddy.ui.components.RoundButton
 import com.bolbuddy.ui.components.currentLocale
 import com.bolbuddy.ui.components.notebookCover
@@ -81,7 +81,6 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
-import java.time.temporal.ChronoUnit
 
 private const val MONTH_PATTERN = "LLLL"
 private const val MONTH_AND_YEAR_PATTERN = "LLLL yyyy"
@@ -89,6 +88,7 @@ private const val MONTH_AND_YEAR_PATTERN = "LLLL yyyy"
 /** More than this many lessons on one day would be too narrow to read. */
 private const val BLOCKS_ON_A_DAY = 3
 private const val DAYS_IN_A_WEEK = 7
+private val ExamCardWidth = 230.dp
 private val DayColumnWidth = 72.dp
 private val RowMinHeight = 48.dp
 private val DayCellMinHeight = 54.dp
@@ -101,21 +101,24 @@ internal fun PlanContent(
     today: LocalDate,
     /** `null` until it is read from the database. */
     plan: StudyPlan?,
-    subjects: List<SubjectEntity>,
     reader: PageReader,
     onOpenLesson: (PlannedLesson) -> Unit,
     onAdd: (weekday: Int) -> Unit,
     onRemoveLesson: (lessonId: Long) -> Unit,
-    onAddExam: (subjectId: Long, day: LocalDate) -> Unit,
+    onAddExam: (day: LocalDate?) -> Unit,
+    onOpenExam: (PlannedExam) -> Unit,
     onRemoveExam: (examId: Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var isMonth by rememberSaveable { mutableStateOf(false) }
     var pickedEpochDay by rememberSaveable(today.toEpochDay()) { mutableLongStateOf(today.toEpochDay()) }
     val picked = LocalDate.ofEpochDay(pickedEpochDay)
+    var isAdding by remember { mutableStateOf(false) }
     fun pick(day: LocalDate) {
         pickedEpochDay = day.toEpochDay()
     }
+    // In the week only the weekday is chosen, not the day of an exam.
+    val examDay = picked.takeIf { isMonth && it > today }
     Column(modifier = modifier.fillMaxSize()) {
         PageHeader(
             title = stringResource(R.string.plan_title),
@@ -150,17 +153,34 @@ internal fun PlanContent(
                         modifier = Modifier.weight(1f).testTag("plan_month"),
                     )
                 }
+                ComingExams(today, plan.exams.filter { it.day >= today }, onOpenExam, onAdd = { onAddExam(examDay) })
                 if (isMonth) {
                     MonthSwitch(today, picked, ::pick)
                     MonthCard(today, plan, picked, ::pick)
                 } else {
                     WeekCard(today, plan, picked, ::pick)
                 }
-                OneDay(today, plan, picked, onOpenLesson, onRemoveLesson, onRemoveExam)
-                if (isMonth) ExamsOfTheMonth(today, plan, picked, subjects, onAddExam, onRemoveExam)
+                OneDay(today, plan, picked, onOpenLesson, onRemoveLesson, onOpenExam, onRemoveExam)
             }
-            AddButton(stringResource(R.string.plan_add), { onAdd(picked.dayOfWeek.value) }, Modifier.testTag("plan_add_button"))
+            AddButton(stringResource(R.string.plan_add), { isAdding = true }, Modifier.testTag("plan_add_button"))
         }
+    }
+    if (isAdding) {
+        AddSheet(
+            title = stringResource(R.string.plan_add_which),
+            text = null,
+            choices = listOf(
+                SheetChoice(stringResource(R.string.plan_add_lesson), R.drawable.ic_book, "plan_add_lesson") {
+                    isAdding = false
+                    onAdd(picked.dayOfWeek.value)
+                },
+                SheetChoice(stringResource(R.string.exam_add), R.drawable.ic_plan, "plan_add_exam") {
+                    isAdding = false
+                    onAddExam(examDay)
+                },
+            ),
+            onDismiss = { isAdding = false },
+        )
     }
 }
 
@@ -369,6 +389,7 @@ private fun OneDay(
     day: LocalDate,
     onOpenLesson: (PlannedLesson) -> Unit,
     onRemoveLesson: (Long) -> Unit,
+    onOpenExam: (PlannedExam) -> Unit,
     onRemoveExam: (Long) -> Unit,
 ) {
     val name = day.written(DAY_PATTERN)
@@ -376,7 +397,7 @@ private fun OneDay(
     val exams = plan.examsOn(day)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionTitle(if (day == today) stringResource(R.string.plan_today, name) else name, Modifier.testTag("plan_picked_day"))
-        exams.forEach { ExamRow(it, today, onRemoveExam) }
+        exams.forEach { ExamRow(it, today, onOpenExam, onRemoveExam) }
         lessons.forEach { LessonRow(it, plan.isDone(it, day), onOpenLesson, onRemoveLesson) }
         if (lessons.isEmpty() && exams.isEmpty()) {
             Text(
@@ -425,27 +446,24 @@ private fun LessonRow(lesson: PlannedLesson, isDone: Boolean, onOpen: (PlannedLe
 }
 
 @Composable
-private fun ExamRow(exam: PlannedExam, today: LocalDate, onRemove: (Long) -> Unit) {
+private fun ExamRow(exam: PlannedExam, today: LocalDate, onOpen: (PlannedExam) -> Unit, onRemove: (Long) -> Unit) {
     val style = subjectVisualStyle(exam.subjectName)
-    val title = subjectTitle(exam.subjectName)
-    val daysLeft = ChronoUnit.DAYS.between(today, exam.day).toInt()
-    val left = when {
-        daysLeft < 0 -> stringResource(R.string.plan_exam_over)
-        daysLeft == 0 -> stringResource(R.string.plan_exam_today)
-        else -> pluralStringResource(R.plurals.plan_exam_days, daysLeft, daysLeft)
-    }
+    val title = stringResource(R.string.plan_exam, subjectTitle(exam.subjectName))
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().notebookCover(style.cover, style.ruling).heightIn(min = 56.dp).padding(start = 26.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .notebookCover(style.cover, style.ruling)
+            .clickable { onOpen(exam) }
+            .testTag("plan_exam_row_${exam.id}")
+            .heightIn(min = 56.dp)
+            .padding(start = 26.dp, top = 8.dp, bottom = 8.dp),
     ) {
-        Text(stringResource(R.string.plan_exam, title), style = MaterialTheme.typography.titleMedium, color = Color.White, modifier = Modifier.weight(1f))
-        Text(
-            text = stringResource(R.string.plan_exam_line, exam.day.written(DAY_PATTERN), left),
-            style = MaterialTheme.typography.bodyLarge,
-            color = Color.White,
-        )
-        RemoveButton(stringResource(R.string.plan_exam, title), Color.White, Modifier.testTag("plan_remove_exam_${exam.id}")) { onRemove(exam.id) }
+        Column(modifier = Modifier.weight(1f)) {
+            ExamTexts(exam, today)
+        }
+        RemoveButton(title, Color.White, Modifier.testTag("plan_remove_exam_${exam.id}")) { onRemove(exam.id) }
     }
 }
 
@@ -466,55 +484,60 @@ private fun RemoveButton(name: String, tint: Color, modifier: Modifier, onRemove
     }
 }
 
+/** The exams still to come, side by side at the top, where the add button never covers them. Without any, the place to add the first one. */
 @Composable
-private fun ExamsOfTheMonth(
-    today: LocalDate,
-    plan: StudyPlan,
-    picked: LocalDate,
-    subjects: List<SubjectEntity>,
-    onAddExam: (Long, LocalDate) -> Unit,
-    onRemoveExam: (Long) -> Unit,
-) {
-    var isChoosing by remember { mutableStateOf(false) }
-    // The picked day shows its own exams above.
-    val exams = plan.exams.filter { YearMonth.from(it.day) == YearMonth.from(picked) && it.day != picked }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (exams.isNotEmpty()) {
-            SectionTitle(stringResource(R.string.plan_exams, picked.written(MONTH_PATTERN)))
-            exams.forEach { ExamRow(it, today, onRemoveExam) }
+private fun ComingExams(today: LocalDate, exams: List<PlannedExam>, onOpen: (PlannedExam) -> Unit, onAdd: () -> Unit) {
+    if (exams.isEmpty()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(CardShape)
+                .background(BolBuddyColors.CardSurface)
+                .clickable(role = Role.Button, onClick = onAdd)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .testTag("plan_no_exam"),
+        ) {
+            Icon(painterResource(R.drawable.ic_plan), contentDescription = null, tint = BolBuddyColors.NeutralInk)
+            Column {
+                Text(stringResource(R.string.senior_no_exam), style = MaterialTheme.typography.titleMedium, color = BolBuddyColors.NeutralInk)
+                Text(stringResource(R.string.senior_no_exam_text), style = MaterialTheme.typography.bodyMedium, color = BolBuddyColors.PrimaryBlue)
+            }
         }
-        if (picked >= today) {
-            PlainButton(
-                text = stringResource(R.string.plan_exam_add, picked.written(DAY_PATTERN)),
-                onClick = { isChoosing = true },
-                icon = R.drawable.ic_plus,
-                modifier = Modifier.fillMaxWidth().testTag("plan_exam_button"),
-            )
-        }
+        return
     }
-    if (isChoosing) {
-        AlertDialog(
-            onDismissRequest = { isChoosing = false },
-            title = { Text(stringResource(R.string.plan_exam_which, picked.written(DAY_PATTERN)), style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    subjects.forEach { subject ->
-                        PickTile(
-                            text = subjectTitle(subject.name),
-                            isPicked = false,
-                            onPick = {
-                                isChoosing = false
-                                onAddExam(subject.id, picked)
-                            },
-                            color = BolBuddyColors.SoftBlueBg,
-                            modifier = Modifier.fillMaxWidth().testTag("plan_exam_subject_${subject.id}"),
-                        )
-                    }
+    BoxWithConstraints {
+        val cardWidth = if (exams.size == 1) maxWidth else ExamCardWidth
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()).height(IntrinsicSize.Max),
+        ) {
+            exams.forEach { exam ->
+                val style = subjectVisualStyle(exam.subjectName)
+                Column(
+                    modifier = Modifier
+                        .width(cardWidth)
+                        .fillMaxHeight()
+                        .notebookCover(style.cover, style.ruling)
+                        .clickable(role = Role.Button) { onOpen(exam) }
+                        .testTag("plan_exam_${exam.id}")
+                        .padding(start = 26.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                ) {
+                    ExamTexts(exam, today)
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { isChoosing = false }) { Text(stringResource(R.string.cancel), style = MaterialTheme.typography.titleSmall) }
-            },
-        )
+            }
+        }
     }
+}
+
+@Composable
+private fun ExamTexts(exam: PlannedExam, today: LocalDate) {
+    Text(stringResource(R.string.plan_exam, subjectTitle(exam.subjectName)), style = MaterialTheme.typography.titleMedium, color = Color.White)
+    Text(
+        text = stringResource(R.string.plan_exam_line, exam.day.written(SHORT_DAY_PATTERN), examDaysLeft(exam.daysLeft(today))),
+        style = MaterialTheme.typography.bodyLarge,
+        color = Color.White,
+    )
+    Text(exam.status(), style = MaterialTheme.typography.bodyMedium, color = Color.White)
 }

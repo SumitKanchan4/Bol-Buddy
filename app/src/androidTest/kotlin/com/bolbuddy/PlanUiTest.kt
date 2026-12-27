@@ -8,10 +8,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -32,6 +35,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.bolbuddy.core.data.Chapter
 import com.bolbuddy.core.data.KidProfileEntity
 import com.bolbuddy.core.data.LessonSummary
 import com.bolbuddy.core.data.PlanChoice
@@ -44,10 +48,12 @@ import com.bolbuddy.core.speech.TtsVoiceAvailability
 import com.bolbuddy.ui.home.HomeScreen
 import com.bolbuddy.ui.home.HomeTab
 import com.bolbuddy.ui.home.HomeUiState
+import com.bolbuddy.ui.plan.ExamScreen
 import com.bolbuddy.ui.plan.PlanAddScreen
 import com.bolbuddy.ui.theme.BolBuddyTheme
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -120,6 +126,7 @@ class PlanUiTest {
         composeRule.onNodeWithTag("plan_day_7").performScrollTo().performClick()
         composeRule.onNodeWithText("Nothing planned", substring = true).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("plan_add_button").performClick()
+        composeRule.onNodeWithTag("plan_add_lesson").performClick()
 
         composeRule.onNodeWithTag("plan_day_1").performScrollTo().performClick()
         composeRule.onNodeWithTag("plan_lesson_1").assertTextContains("Done")
@@ -130,37 +137,125 @@ class PlanUiTest {
     }
 
     @Test
-    fun theMonthShowsExamsAndTakesNewOnes() {
+    fun examsShowInTheWeekAndTheMonthAndAreAddedFromTheSameButtonAsLessons() {
         val asked = mutableListOf<String>()
+        val exams = listOf(plan.exams[0].copy(pickedCount = 3, itemCount = 20, learntCount = 9), plan.exams[1])
         composeRule.setContent {
             BolBuddyTheme {
-                HomeScreen(state, onAddExam = { subject, day -> asked += "$subject on $day" }, onRemoveExam = { asked += "remove $it" })
+                HomeScreen(
+                    state.copy(plan = plan.copy(exams = exams)),
+                    onOpenExam = { examId, _, day -> asked += "exam $examId on $day" },
+                    onRemoveExam = { asked += "remove $it" },
+                )
             }
         }
-        composeRule.onNodeWithTag("plan_month").assertTextEquals("January").performClick()
-        composeRule.onNodeWithTag("plan_date_22").assertContentDescriptionEquals("Thursday 22 January, 0 lessons planned, exam: Maths")
-        composeRule.onNodeWithText("Thursday 22, 8 days left", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-        composeRule.onAllNodesWithTag("plan_month_before").assertCountEquals(0)
-        composeRule.onNodeWithTag("plan_date_13").performScrollTo().performClick()
-        composeRule.onAllNodesWithTag("plan_exam_button").assertCountEquals(0) // that day is over
+        composeRule.onNodeWithTag("plan_exam_1").assertIsDisplayed().assertTextContains("Thu 22 Jan, 8 days left").assertTextContains("3 chapters, 45% learnt").performClick()
+        composeRule.onNodeWithTag("plan_exam_2").assertTextContains("Whole subject, nothing to practise yet")
+        composeRule.onNodeWithTag("plan_add_button").performClick()
+        composeRule.onNodeWithTag("plan_add_exam").performClick() // the week chooses a weekday, not the day of an exam
 
+        composeRule.onNodeWithTag("plan_month").performScrollTo().assertTextEquals("January").performClick()
+        composeRule.onNodeWithTag("plan_date_22").assertContentDescriptionEquals("Thursday 22 January, 0 lessons planned, exam: Maths")
+        composeRule.onAllNodesWithTag("plan_month_before").assertCountEquals(0)
         composeRule.onNodeWithTag("plan_month_next").performScrollTo().performClick()
         composeRule.onNodeWithTag("plan_month_name").assertTextEquals("February 2026")
         composeRule.onNodeWithTag("plan_date_2").performClick()
-        scrollClearOfAddButton("plan_exam_button").assertTextContains("Exam on Monday 2").performClick()
-        composeRule.onNodeWithTag("plan_exam_subject_1").performClick()
+        composeRule.onNodeWithTag("plan_add_button").performClick()
+        composeRule.onNodeWithTag("plan_add_exam").performClick()
         scrollClearOfAddButton("plan_remove_exam_2").performClick()
         composeRule.onNodeWithTag("confirm_delete").performClick()
-        assertEquals(listOf("1 on 2026-02-02", "remove 2"), asked)
+        assertEquals(listOf("exam 1 on null", "exam null on null", "exam null on 2026-02-02", "remove 2"), asked)
 
         composeRule.onNodeWithTag("plan_week").performScrollTo().performClick()
         composeRule.onNodeWithTag("plan_day_3").assertIsSelected() // back to today
     }
 
+    @Test
+    fun withoutAnyExamThePlanAsksForOne() {
+        var isAsked = false
+        composeRule.setContent { BolBuddyTheme { HomeScreen(state.copy(plan = StudyPlan()), onOpenExam = { _, _, _ -> isAsked = true }) } }
+        composeRule.onNodeWithTag("plan_no_exam").assertIsDisplayed().performClick()
+        assertTrue(isAsked)
+    }
+
+    private val syllabus = listOf(Chapter(21, 3, "Fractions"), Chapter(22, 3, "Shapes"), Chapter(31, 1, "The Kind Potter"))
+
+    private data class SavedExam(val subjectId: Long, val day: LocalDate, val topicIds: Set<Long>)
+
+    @Test
+    fun aWholeExamTimetableIsEnteredInOneGo() {
+        val voice = FakeVoice(TtsVoiceAvailability.READY)
+        val saved = mutableListOf<SavedExam>()
+        var hasLeft = false
+        composeRule.setContent {
+            BolBuddyTheme {
+                ExamScreen(
+                    subjects = state.activeClassSubjects,
+                    chapters = syllabus,
+                    today = wednesday,
+                    onSave = { subjectId, day, topicIds -> saved += SavedExam(subjectId, day, topicIds) },
+                    onLeave = { hasLeft = true },
+                    startSubjectId = 3,
+                    startDay = wednesday.plusDays(8),
+                    ttsEngine = voice,
+                )
+            }
+        }
+        composeRule.onNodeWithTag("exam_whole").performScrollTo().assertIsOn()
+        composeRule.onAllNodesWithTag("exam_chapter_31").assertCountEquals(0) // of another subject
+        composeRule.onNodeWithTag("exam_chapter_21").performScrollTo().performClick().assertIsOn()
+        composeRule.onNodeWithTag("exam_whole").assertIsOff()
+        composeRule.onNodeWithTag("exam_summary").assertTextEquals("Maths exam on Thursday 22 January, 8 days left. 1 chapter.")
+        composeRule.onNodeWithTag("exam_save_next").performClick()
+
+        // Ready for the next one: another subject, the whole of it, and no day that could be saved by mistake.
+        composeRule.onNodeWithTag("exam_summary").assertTextEquals("Maths exam is saved. Now pick the day of the next one.")
+        composeRule.onNodeWithTag("exam_whole").performScrollTo().assertIsOn()
+        composeRule.onNodeWithTag("exam_save").performClick()
+        composeRule.runOnIdle {
+            assertEquals(listOf(SavedExam(3, wednesday.plusDays(8), setOf(21))), saved)
+            assertEquals("Maths exam is saved. Now pick the day of the next one.", voice.spoken.single())
+            assertFalse(hasLeft)
+        }
+    }
+
+    @Test
+    fun anExamIsChangedWithItsChaptersAlreadyTickedAlsoOnASmallPhone() {
+        var isRemoved = false
+        val saved = mutableListOf<SavedExam>()
+        composeRule.setContent {
+            InHindi {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+                    Box(Modifier.requiredSize(320.dp, 560.dp)) {
+                        ExamScreen(
+                            subjects = state.activeClassSubjects,
+                            chapters = syllabus,
+                            today = wednesday,
+                            onSave = { subjectId, day, topicIds -> saved += SavedExam(subjectId, day, topicIds) },
+                            onLeave = {},
+                            exam = plan.exams[0].copy(subjectId = 3),
+                            examTopicIds = setOf(21),
+                            onRemove = { isRemoved = true },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithTag("exam_chapter_21").performScrollTo().assertIsOn()
+        composeRule.onNodeWithTag("exam_chapter_22").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onAllNodesWithTag("exam_save_next").assertCountEquals(0)
+        composeRule.onNodeWithTag("exam_save").assertIsDisplayed().performClick()
+        assertEquals(listOf(SavedExam(3, plan.exams[0].day, setOf(21, 22))), saved)
+        composeRule.onNodeWithTag("exam_remove").performClick()
+        assertFalse(isRemoved) // asks first
+        composeRule.onNodeWithTag("confirm_delete").performClick()
+        assertTrue(isRemoved)
+    }
+
     /** The add button floats over the last lines, so a finger scrolls them a little higher. */
     private fun scrollClearOfAddButton(tag: String): SemanticsNodeInteraction {
         val node = composeRule.onNodeWithTag(tag).performScrollTo()
-        composeRule.onNode(hasScrollAction()).performTouchInput { swipeUp(startY = centerY, endY = top) }
+        composeRule.onNode(hasScrollAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).performTouchInput { swipeUp(startY = centerY, endY = top) }
         return node
     }
 
@@ -276,6 +371,7 @@ class PlanUiTest {
         composeRule.onNodeWithTag("plan_picked_day").assertTextEquals("बुधवार 14, आज")
         composeRule.onNodeWithTag("plan_month").assertTextEquals("जनवरी").performClick()
         composeRule.onNodeWithTag("plan_add_button").performClick()
+        composeRule.onNodeWithTag("plan_add_lesson").performClick()
         assertTrue(added)
     }
 

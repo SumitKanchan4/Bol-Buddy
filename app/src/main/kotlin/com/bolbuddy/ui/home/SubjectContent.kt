@@ -58,10 +58,12 @@ import androidx.compose.ui.unit.dp
 import com.bolbuddy.R
 import com.bolbuddy.core.data.BookEntity
 import com.bolbuddy.core.data.ChapterSummary
+import com.bolbuddy.core.data.PlannedExam
 import com.bolbuddy.core.data.SubjectEntity
 import com.bolbuddy.core.domain.ClassCatalog
 import com.bolbuddy.ui.components.AddButton
 import com.bolbuddy.ui.components.AddButtonSpace
+import com.bolbuddy.ui.components.CardShape
 import com.bolbuddy.ui.components.ConfirmDelete
 import com.bolbuddy.ui.components.GoldButton
 import com.bolbuddy.ui.components.MenuButton
@@ -74,7 +76,10 @@ import com.bolbuddy.ui.components.dashedOutline
 import com.bolbuddy.ui.components.notebookCover
 import com.bolbuddy.ui.components.notebookHeader
 import com.bolbuddy.ui.components.raised
+import com.bolbuddy.ui.plan.daysLeft
+import com.bolbuddy.ui.plan.status
 import com.bolbuddy.ui.theme.BolBuddyColors
+import java.time.LocalDate
 
 private val PaperShape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomEnd = 14.dp, bottomStart = 14.dp)
 private val NumberWidth = 46.dp
@@ -118,6 +123,11 @@ internal fun SubjectContent(
     onAddChapter: () -> Unit,
     editing: BookEditing,
     modifier: Modifier = Modifier,
+    /** The next one in this subject. */
+    exam: PlannedExam? = null,
+    today: LocalDate = LocalDate.now(),
+    /** Changes the exam, or adds one. */
+    onOpenExam: () -> Unit = {},
 ) {
     val style = subjectVisualStyle(subject.name)
     val ink = if (isPlain) BolBuddyColors.NeutralInk else Color.White
@@ -138,7 +148,7 @@ internal fun SubjectContent(
                 reader = reader,
                 onBack = onBack,
                 color = ink,
-                menu = { if (chapters != null) SubjectMenu(openBook, onAddBook = { isAddingBook = true }, editing) },
+                menu = { if (chapters != null) SubjectMenu(openBook, onAddBook = { isAddingBook = true }, onAddExam = onOpenExam.takeIf { exam == null }, editing) },
             )
         }
         if (chapters == null) return@Column // still being read from the database
@@ -153,6 +163,7 @@ internal fun SubjectContent(
                         lastPractisedAtEpochMs = chapters.mapNotNull { it.lastPractisedAtEpochMs }.maxOrNull(),
                         color = ink,
                     )
+                    if (exam != null) ExamStrip(exam, today, onOpenExam)
                     if (chapters.any { it.questionCount > 0 }) {
                         GoldButton(
                             text = stringResource(R.string.subject_mix),
@@ -187,13 +198,16 @@ internal fun SubjectContent(
 }
 
 @Composable
-private fun SubjectMenu(openBook: BookEntity?, onAddBook: () -> Unit, editing: BookEditing) {
+private fun SubjectMenu(openBook: BookEntity?, onAddBook: () -> Unit, onAddExam: (() -> Unit)?, editing: BookEditing) {
     var isRenaming by remember { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
     MenuButton(
         description = stringResource(R.string.subject_menu),
         tag = "subject_menu",
-        choices = listOf(MenuChoice(stringResource(R.string.subject_add_book), "add_book", onAddBook)) + openBook?.let { book ->
+        choices = listOfNotNull(
+            MenuChoice(stringResource(R.string.subject_add_book), "add_book", onAddBook),
+            onAddExam?.let { MenuChoice(stringResource(R.string.exam_add), "subject_add_exam", it) },
+        ) + openBook?.let { book ->
             listOf(
                 MenuChoice(stringResource(R.string.chapter_edit_poem, book.title), "rename_book") { isRenaming = true },
                 MenuChoice(stringResource(R.string.chapter_delete_poem, book.title), "delete_book") { isDeleting = true },
@@ -212,6 +226,36 @@ private fun SubjectMenu(openBook: BookEntity?, onAddBook: () -> Unit, editing: B
         }
     }
 }
+
+/** The days to the exam in this subject, and how ready the child is. */
+@Composable
+private fun ExamStrip(exam: PlannedExam, today: LocalDate, onOpen: () -> Unit) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(start = PageSide, end = PageSide, bottom = 14.dp)
+            .fillMaxWidth()
+            .clip(CardShape)
+            .background(BolBuddyColors.AmberBg)
+            .clickable(role = Role.Button, onClick = onOpen)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .testTag("subject_exam"),
+    ) {
+        Icon(painterResource(R.drawable.ic_plan), contentDescription = null, tint = BolBuddyColors.NeutralInk)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(examCountdown(exam.daysLeft(today)), style = MaterialTheme.typography.titleSmall, color = BolBuddyColors.NeutralInk)
+            Text(exam.status(), style = MaterialTheme.typography.bodySmall, color = BolBuddyColors.NeutralInk)
+        }
+        Icon(painterResource(R.drawable.ic_next), contentDescription = null, tint = BolBuddyColors.NeutralInk)
+    }
+}
+
+/** `Exam in 8 days` */
+@Composable
+internal fun examCountdown(daysLeft: Int): String =
+    if (daysLeft == 0) stringResource(R.string.exam_today) else pluralStringResource(R.plurals.exam_in_days, daysLeft, daysLeft)
 
 /** The books of a subject side by side, the open one with its cover to the front and the others with their spines. */
 @Composable

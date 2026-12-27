@@ -110,8 +110,7 @@ data class HomeUiState(
     val today: LocalDate = LocalDate.now(),
     /** The timetable of this year's class, or `null` until it is read from the database. */
     val plan: StudyPlan? = null,
-    /** For the senior Home: the chapters of the subject of [nextExam], and those that need the most work. */
-    val examChapters: List<ChapterSummary> = emptyList(),
+    /** For the senior Home: the chapters that need the most work. */
     val weakestChapters: List<ChapterSummary> = emptyList(),
     /** For the KG Home: the poems to say, and the picture rounds and poems finished today. */
     val poems: List<PoemItemEntity> = emptyList(),
@@ -162,6 +161,8 @@ data class HomeUiState(
 
     val nextExam: PlannedExam?
         get() = plan?.exams?.firstOrNull { it.day >= today }
+
+    fun nextExamOf(subjectId: Long): PlannedExam? = plan?.exams?.firstOrNull { it.subjectId == subjectId && it.day >= today }
 
     val look: PageLook
         get() = ClassCatalog.lookOf(activeClass)
@@ -215,8 +216,7 @@ class HomeViewModel(
 
     init {
         viewModelScope.launch {
-            val defaultProfile = dataRepository.ensureDefaultProfile()
-            dataRepository.ensureDefaultPoemTopics(defaultProfile.id)
+            dataRepository.ensureDefaultProfile()
 
             launch {
                 preferences.preferences.collectLatest { prefs ->
@@ -289,11 +289,6 @@ class HomeViewModel(
                 whileOpen({ state -> state.profile?.takeIf { state.look == PageLook.LITTLE }?.let { it.id to state.today } }) { (pid, today) ->
                     combine(dataRepository.observePoems(pid), dataRepository.observeLittleStars(pid, today), ::Pair)
                 }.collectLatest { read -> _uiState.update { it.copy(poems = read?.first.orEmpty(), littleStars = read?.second ?: 0) } }
-            }
-
-            launch {
-                whileOpen({ state -> state.nextExam?.subjectId?.takeIf { state.look == PageLook.SENIOR } }, dataRepository::observeChapters)
-                    .collectLatest { chapters -> _uiState.update { it.copy(examChapters = chapters.orEmpty()) } }
             }
 
             launch {
@@ -476,8 +471,9 @@ class HomeViewModel(
         viewModelScope.launch { dataRepository.removeFromPlan(lessonId) }
     }
 
-    fun addExam(subjectId: Long, day: LocalDate) {
-        viewModelScope.launch { dataRepository.addExam(subjectId, day) }
+    /** Adds an exam, or changes the one with [examId]. No [topicIds] means the whole subject. */
+    fun saveExam(subjectId: Long, day: LocalDate, topicIds: Set<Long>, examId: Long?) {
+        viewModelScope.launch { dataRepository.saveExam(subjectId, day, topicIds, examId) }
     }
 
     fun removeExam(examId: Long) {
@@ -489,10 +485,7 @@ class HomeViewModel(
     fun openReport(page: ReportPage) = updateReports { it.copy(page = page) }
 
     fun selectProfile(profileId: Long) {
-        viewModelScope.launch {
-            preferences.setActiveProfileId(profileId)
-            dataRepository.ensureDefaultPoemTopics(profileId)
-        }
+        viewModelScope.launch { preferences.setActiveProfileId(profileId) }
     }
 
     fun addKid(name: String, classLabel: String) {

@@ -53,7 +53,7 @@
     <string name="senior_nothing">आज के लिए कुछ तय नहीं है। कोई पाठ प्लान में डालो, या किताबें खोलो।</string>
     <string name="senior_weakest">सबसे कमज़ोर पहले</string>
     <string name="senior_no_exam">अगली परीक्षा कब है?</string>
-    <string name="senior_no_exam_text">यहाँ दबाओ, महीना खोलो और वह दिन दबाओ।</string>
+    <string name="senior_no_exam_text">जोड़ने के लिए यहाँ दबाओ।</string>
     <string name="senior_exam_today">%1$s आज है</string>
     <plurals name="senior_exam_days">
         <item quantity="one">दिन बाद %1$s</item>
@@ -166,9 +166,6 @@
         <item quantity="one">%1$d दिन बाकी</item>
         <item quantity="other">%1$d दिन बाकी</item>
     </plurals>
-    <string name="plan_exams">%1$s की बाकी परीक्षाएँ</string>
-    <string name="plan_exam_add">%1$s को परीक्षा</string>
-    <string name="plan_exam_which">%1$s को किसकी परीक्षा है?</string>
     <string name="plan_remove">%1$s को टाइम-टेबल से हटाओ</string>
     <string name="plan_remove_title">%1$s को हटाएँ?</string>
     <string name="plan_remove_text">यह सिर्फ़ इसी दिन के टाइम-टेबल से हटेगा। जो सीखा है, वह सब सेव रहेगा।</string>
@@ -201,6 +198,46 @@
     <string name="plan_sum_daily">%1$s, %2$s, %3$d मिनट, हर दिन।</string>
     <string name="plan_save">टाइम-टेबल में डालो</string>
     <string name="plan_no_chapters">पहले किसी पाठ में सवाल, शब्द या कविता जोड़ो। फिर यहाँ उसका समय तय कर सकते हो।</string>
+
+    <string name="plan_add_which">क्या जोड़ना है?</string>
+    <string name="plan_add_lesson">हर हफ़्ते का पाठ</string>
+    <string name="exam_add">परीक्षा जोड़ो</string>
+    <string name="exam_change">परीक्षा बदलो</string>
+    <string name="exam_read">विषय और दिन चुनो। फिर जो पाठ परीक्षा में आएँगे उन पर निशान लगाओ, या पूरा विषय रहने दो।</string>
+    <string name="exam_remove">यह परीक्षा हटाओ</string>
+    <string name="exam_remove_text">यह परीक्षा टाइम-टेबल से हटेगी। जो सीखा है, वह सब सेव रहेगा।</string>
+    <string name="exam_day">दिन</string>
+    <string name="exam_pick">कैलेंडर खोलो</string>
+    <string name="exam_pick_day">परीक्षा का दिन चुनो।</string>
+    <string name="exam_which_chapters">परीक्षा में क्या आएगा?</string>
+    <string name="exam_whole">पूरा विषय</string>
+    <plurals name="exam_picked">
+        <item quantity="one">%1$d पाठ</item>
+        <item quantity="other">%1$d पाठ</item>
+    </plurals>
+    <string name="exam_learnt">%1$s, %2$d%% याद है</string>
+    <string name="exam_empty">%1$s, अभी अभ्यास के लिए कुछ नहीं है</string>
+    <string name="exam_sum">%1$s, %2$s, %3$s। %4$s।</string>
+    <string name="exam_save">परीक्षा सेव करो</string>
+    <string name="exam_save_next">सेव करो, और अगली जोड़ो</string>
+    <string name="exam_saved">%1$s सेव हो गई। अब अगली का दिन चुनो।</string>
+    <string name="exam_today">परीक्षा आज है</string>
+    <plurals name="exam_in_days">
+        <item quantity="one">परीक्षा %1$d दिन बाद</item>
+        <item quantity="other">परीक्षा %1$d दिन बाद</item>
+    </plurals>
+
+    <!-- Reminders -->
+    <string name="reminder_channel">तय किए हुए पाठ</string>
+    <string name="reminder_soon">%1$s, तुम्हारा पाठ %2$s पर है</string>
+    <string name="reminder_now">%1$s, शुरू करने का समय हो गया</string>
+    <string name="reminder_offer">क्या मिट्ठू पढ़ाई का समय याद दिलाए?</string>
+    <string name="reminder_offer_text">टाइम-टेबल के हर पाठ से 15 मिनट पहले उलटी गिनती दिखेगी। इसे “माता-पिता के लिए” में कभी भी बदल सकते हैं।</string>
+    <string name="reminder_yes">हाँ, याद दिलाओ</string>
+    <string name="reminder_no">अभी नहीं</string>
+    <string name="switch_reminders">पाठ की याद दिलाएँ</string>
+    <string name="switch_reminders_detail">हर तय पाठ से 15 मिनट पहले उलटी गिनती दिखती है। हटाने पर 10 और 5 मिनट पहले फिर आती है</string>
+    <string name="switch_reminders_blocked">फ़ोन BolBuddy की सूचनाएँ नहीं दिखाने दे रहा। इजाज़त देने के लिए टैप करें</string>
 
     <!-- Books -->
     <string name="books_title">%1$s की किताबें</string>

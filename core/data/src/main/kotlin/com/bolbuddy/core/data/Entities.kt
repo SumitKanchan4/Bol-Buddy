@@ -386,6 +386,30 @@ data class ExamEntity(
 )
 
 /**
+ * One chapter that an exam is about. An exam without any is about the whole subject, with the chapters added later.
+ */
+@Entity(
+    tableName = "exam_chapters",
+    primaryKeys = ["examId", "topicId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = ExamEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["examId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = TopicEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["topicId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("topicId")],
+)
+data class ExamChapterEntity(val examId: Long, val topicId: Long)
+
+/**
  * A lesson of the timetable with what is needed to show it.
  */
 data class PlannedLesson(
@@ -403,8 +427,25 @@ data class PlannedLesson(
     val minutes: Int? = null,
 )
 
-data class PlannedExam(val id: Long, val subjectName: String, val epochDay: Long, val subjectId: Long = 0L) {
+/** An exam, and how much of what it asks is learnt. */
+data class PlannedExam(
+    val id: Long,
+    val subjectName: String,
+    val epochDay: Long,
+    val subjectId: Long = 0L,
+    /** How many chapters were chosen for it. `0` means the whole subject. */
+    val pickedCount: Int = 0,
+    /** Its chapters that have something to practise. */
+    val chapterCount: Int = 0,
+    val learntChapterCount: Int = 0,
+    /** Questions and poems in those chapters. */
+    val itemCount: Int = 0,
+    val learntCount: Int = 0,
+) {
     val day: LocalDate get() = LocalDate.ofEpochDay(epochDay)
+
+    /** `null` while there is nothing to practise. */
+    val learntPercent: Int? get() = if (itemCount > 0) learntCount * 100 / itemCount else null
 }
 
 /** One kind of practice that a chapter offers. */

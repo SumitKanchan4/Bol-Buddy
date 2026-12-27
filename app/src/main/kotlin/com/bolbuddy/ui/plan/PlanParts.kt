@@ -1,11 +1,14 @@
 package com.bolbuddy.ui.plan
 
+import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.bolbuddy.R
+import com.bolbuddy.core.data.PlannedExam
 import com.bolbuddy.core.data.PlannedLesson
 import com.bolbuddy.core.domain.PlanTarget
 import com.bolbuddy.core.domain.StudyQuestionType
@@ -18,11 +21,14 @@ import com.bolbuddy.ui.theme.BolBuddyColors
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 
 private const val SECONDS_IN_A_MINUTE = 60L
 
 /** `Friday 22`, and with the month for a day that may be far away. */
 internal const val DAY_PATTERN = "EEEE d"
+/** `Thu 22 Jan` */
+internal const val SHORT_DAY_PATTERN = "EEE d MMM"
 internal const val DAY_AND_MONTH_PATTERN = "EEEE d MMMM"
 
 @Composable
@@ -31,8 +37,13 @@ internal fun LocalDate.written(pattern: String): String = format(DateTimeFormatt
 /** The time as this phone shows it: `5:00 pm` or `17:00`. */
 @Composable
 internal fun clockTime(minuteOfDay: Int): String {
-    val locale = currentLocale()
-    val skeleton = if (DateFormat.is24HourFormat(LocalContext.current)) "Hm" else "hm"
+    currentLocale() // written anew when the language changes
+    return clockTime(LocalContext.current, minuteOfDay)
+}
+
+internal fun clockTime(context: Context, minuteOfDay: Int): String {
+    val locale = context.resources.configuration.locales[0]
+    val skeleton = if (DateFormat.is24HourFormat(context)) "Hm" else "hm"
     return LocalTime.ofSecondOfDay(minuteOfDay * SECONDS_IN_A_MINUTE)
         .format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale))
 }
@@ -62,3 +73,23 @@ internal val LessonKinds: List<String> = StudyQuestionType.entries.map { it.name
 @Composable
 internal fun kindTitle(kind: String): String =
     stringResource(if (kind == PlanTarget.POEM) R.string.plan_poem else StudyQuestionType.fromStorage(kind).titleRes)
+
+internal fun PlannedExam.daysLeft(today: LocalDate): Int = ChronoUnit.DAYS.between(today, day).toInt()
+
+/** `8 days left`, `today` or `over`. */
+@Composable
+internal fun examDaysLeft(daysLeft: Int): String = when {
+    daysLeft < 0 -> stringResource(R.string.plan_exam_over)
+    daysLeft == 0 -> stringResource(R.string.plan_exam_today)
+    else -> pluralStringResource(R.plurals.plan_exam_days, daysLeft, daysLeft)
+}
+
+/** `Whole subject` or `3 chapters`. */
+@Composable
+internal fun examScope(pickedCount: Int): String =
+    if (pickedCount == 0) stringResource(R.string.exam_whole) else pluralStringResource(R.plurals.exam_picked, pickedCount, pickedCount)
+
+/** How ready the child is: `3 chapters, 45% learnt`. */
+@Composable
+internal fun PlannedExam.status(): String =
+    learntPercent?.let { stringResource(R.string.exam_learnt, examScope(pickedCount), it) } ?: stringResource(R.string.exam_empty, examScope(pickedCount))

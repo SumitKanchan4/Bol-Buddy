@@ -55,7 +55,7 @@
     <string name="senior_nothing">Nothing planned for today. Put a chapter in the plan, or open Books.</string>
     <string name="senior_weakest">Weakest first</string>
     <string name="senior_no_exam">When is the next exam?</string>
-    <string name="senior_no_exam_text">Tap here, open the month and tap the day.</string>
+    <string name="senior_no_exam_text">Tap here to add it.</string>
     <string name="senior_exam_today">%1$s today</string>
     <plurals name="senior_exam_days">
         <item quantity="one">day to the %1$s</item>
@@ -168,9 +168,6 @@
         <item quantity="one">%1$d day left</item>
         <item quantity="other">%1$d days left</item>
     </plurals>
-    <string name="plan_exams">Other exams in %1$s</string>
-    <string name="plan_exam_add">Exam on %1$s</string>
-    <string name="plan_exam_which">Which exam is on %1$s?</string>
     <string name="plan_remove">Take %1$s out of the plan</string>
     <string name="plan_remove_title">Take out %1$s?</string>
     <string name="plan_remove_text">It leaves the plan only on this day. Everything learnt stays saved.</string>
@@ -203,6 +200,46 @@
     <string name="plan_sum_daily">%1$s at %2$s for %3$d minutes, every day.</string>
     <string name="plan_save">Put it in the plan</string>
     <string name="plan_no_chapters">Add questions, words or a poem to a chapter first. Then you can plan it here.</string>
+
+    <string name="plan_add_which">What do you want to plan?</string>
+    <string name="plan_add_lesson">A lesson, every week</string>
+    <string name="exam_add">Add an exam</string>
+    <string name="exam_change">Change this exam</string>
+    <string name="exam_read">Choose the subject and the day. Then tick the chapters that will be asked, or leave it at the whole subject.</string>
+    <string name="exam_remove">Take out this exam</string>
+    <string name="exam_remove_text">The exam leaves the plan. Everything learnt stays saved.</string>
+    <string name="exam_day">Day</string>
+    <string name="exam_pick">Open the calendar</string>
+    <string name="exam_pick_day">Pick the day of the exam.</string>
+    <string name="exam_which_chapters">What will be asked?</string>
+    <string name="exam_whole">Whole subject</string>
+    <plurals name="exam_picked">
+        <item quantity="one">%1$d chapter</item>
+        <item quantity="other">%1$d chapters</item>
+    </plurals>
+    <string name="exam_learnt">%1$s, %2$d%% learnt</string>
+    <string name="exam_empty">%1$s, nothing to practise yet</string>
+    <string name="exam_sum">%1$s on %2$s, %3$s. %4$s.</string>
+    <string name="exam_save">Save the exam</string>
+    <string name="exam_save_next">Save, and add the next one</string>
+    <string name="exam_saved">%1$s is saved. Now pick the day of the next one.</string>
+    <string name="exam_today">Exam today</string>
+    <plurals name="exam_in_days">
+        <item quantity="one">Exam in %1$d day</item>
+        <item quantity="other">Exam in %1$d days</item>
+    </plurals>
+
+    <!-- Reminders -->
+    <string name="reminder_channel">Planned lessons</string>
+    <string name="reminder_soon">%1$s, your lesson is at %2$s</string>
+    <string name="reminder_now">%1$s, time to start</string>
+    <string name="reminder_offer">Shall Mithu remind you of planned lessons?</string>
+    <string name="reminder_offer_text">A counter appears 15 minutes before each lesson in the plan. You can change this any time in For parents.</string>
+    <string name="reminder_yes">Yes, remind us</string>
+    <string name="reminder_no">Not now</string>
+    <string name="switch_reminders">Lesson reminders</string>
+    <string name="switch_reminders_detail">A counter from 15 minutes before each planned lesson. If it is swiped away, it comes back at 10 and 5 minutes</string>
+    <string name="switch_reminders_blocked">The phone does not allow notifications from BolBuddy. Tap to allow them</string>
 
     <!-- Books -->
     <string name="books_title">%1$s\'s books</string>
