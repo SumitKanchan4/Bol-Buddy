@@ -311,6 +311,7 @@ interface PoemDao {
  */
 @Dao
 interface PlanDao {
+    /** The lessons that are in the timetable now, or with [stillPlannedAt] also those taken out since then. */
     @Query(
         """
         SELECT p.*, t.title AS title, s.name AS subjectName, COUNT(q.id) AS questionCount,
@@ -321,10 +322,11 @@ interface PlanDao {
         LEFT JOIN subjects s ON s.id = b.subjectId
         LEFT JOIN study_questions q ON q.topicId = p.topicId AND (p.kind IS NULL OR q.questionType = p.kind)
         WHERE p.profileId = :profileId AND (p.topicId IS NULL OR s.classLabel = :classLabel)
+            AND COALESCE(p.removedAtEpochMs, $NO_LIMIT) >= :stillPlannedAt
         GROUP BY p.id ORDER BY p.weekday, p.minuteOfDay, p.id
         """,
     )
-    fun observeLessons(profileId: Long, classLabel: String): Flow<List<PlannedLesson>>
+    fun observeLessons(profileId: Long, classLabel: String, stillPlannedAt: Long = NO_LIMIT): Flow<List<PlannedLesson>>
 
     @Query(
         """
@@ -369,23 +371,27 @@ interface PlanDao {
     suspend fun getChoices(profileId: Long, classLabel: String, poemKind: String): List<PlanChoice>
 
     @Query(
-        "DELETE FROM plan_items WHERE profileId = :profileId AND weekday IN (:weekdays) " +
+        "UPDATE plan_items SET removedAtEpochMs = :now WHERE removedAtEpochMs IS NULL AND profileId = :profileId AND weekday IN (:weekdays) " +
             "AND topicId IS :topicId AND kind IS :kind AND tableNumber IS :tableNumber",
     )
-    suspend fun deleteSameLesson(profileId: Long, weekdays: Set<Int>, topicId: Long?, kind: String?, tableNumber: Int?)
+    suspend fun endSameLesson(profileId: Long, weekdays: Set<Int>, topicId: Long?, kind: String?, tableNumber: Int?, now: Long)
 
     @Insert
     suspend fun insertLessons(lessons: List<PlanItemEntity>)
 
     /** Planning the same lesson again on the same day moves it to the new time. */
     @Transaction
-    suspend fun putLessons(profileId: Long, weekdays: Set<Int>, minuteOfDay: Int, minutes: Int?, target: PlanTarget) {
-        deleteSameLesson(profileId, weekdays, target.topicId, target.kind, target.tableNumber)
-        insertLessons(weekdays.map { PlanItemEntity(profileId = profileId, weekday = it, minuteOfDay = minuteOfDay, minutes = minutes, target = target) })
+    suspend fun putLessons(profileId: Long, weekdays: Set<Int>, minuteOfDay: Int, minutes: Int?, target: PlanTarget, now: Long) {
+        endSameLesson(profileId, weekdays, target.topicId, target.kind, target.tableNumber, now)
+        insertLessons(
+            weekdays.map {
+                PlanItemEntity(profileId = profileId, weekday = it, minuteOfDay = minuteOfDay, minutes = minutes, target = target, addedAtEpochMs = now)
+            },
+        )
     }
 
-    @Query("DELETE FROM plan_items WHERE id = :lessonId")
-    suspend fun deleteLesson(lessonId: Long)
+    @Query("UPDATE plan_items SET removedAtEpochMs = :now WHERE id = :lessonId AND removedAtEpochMs IS NULL")
+    suspend fun endLesson(lessonId: Long, now: Long)
 
     @Query("SELECT topicId FROM exam_chapters WHERE examId = :examId")
     suspend fun getExamChapters(examId: Long): List<Long>

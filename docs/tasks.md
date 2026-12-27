@@ -84,7 +84,7 @@ One branch per group of screens. The Phase 4 screens stay in use until replaced.
 ---
 
 ## Backlog (Future Enhancements)
-* [ ] **Parent-Scheduled Practice Quests:** Allow parents to schedule recurring or dated practice assignments per child/class (e.g., specific Tables, Poems, or Study Chapters), surface pending items on the child's Practice Home, and show completion status (`Completed` / `Pending` / `Missed`) in parent Progress Reports.
+* [x] Planned lessons done or missed in Reports ([ADR-034](decisions.md), database version 12). With the plan and the reminders this completes the parent-scheduled practice. Left out: lessons for one single date
 * [x] Several books in one subject, database cleaned of what was stored twice ([ADR-029](decisions.md), database version 9)
 * [x] Home and Subject page for Class 9 to 12 ([ADR-030](decisions.md))
 * [x] Picture pages for KG ([ADR-030](decisions.md))

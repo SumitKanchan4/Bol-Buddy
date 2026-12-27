@@ -46,6 +46,7 @@ import com.bolbuddy.ui.plan.PlanContent
 import com.bolbuddy.ui.plan.tableTitle
 import com.bolbuddy.ui.reports.BookReportContent
 import com.bolbuddy.ui.reports.ItemsReportContent
+import com.bolbuddy.ui.reports.PastLessonsContent
 import com.bolbuddy.ui.reports.ReportPage
 import com.bolbuddy.ui.reports.ReportsContent
 import com.bolbuddy.ui.theme.BolBuddyColors
@@ -200,6 +201,12 @@ fun HomeScreen(
                 onSelectPeriod = onSelectReportPeriod,
                 onOpen = onOpenReport,
                 onPractise = onStartStudyQuiz,
+            )
+            ReportPage.Lessons -> PastLessonsContent(
+                period = reports.period,
+                lessons = reports.pastLessons,
+                reader = reader,
+                onBack = onBack,
             )
             is ReportPage.Book -> BookReportContent(
                 kidName = uiState.kidName,

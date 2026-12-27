@@ -334,6 +334,7 @@ data class ItemAttemptEntity(
 /**
  * One lesson of the weekly timetable, on one weekday. It repeats every week.
  * The child is kept here because a times table belongs to no book. Whether a lesson was done is read from the practice.
+ * A lesson that is taken out or moved keeps its row, so that Reports still knows what was planned in the weeks before.
  */
 @Entity(
     tableName = "plan_items",
@@ -362,6 +363,9 @@ data class PlanItemEntity(
     /** After this many minutes the practice ends with the question being asked. `null`: it goes on to the last question. */
     val minutes: Int? = null,
     @Embedded val target: PlanTarget,
+    val addedAtEpochMs: Long,
+    /** `null` while it is in the timetable. */
+    val removedAtEpochMs: Long? = null,
 )
 
 /**
@@ -425,7 +429,12 @@ data class PlannedLesson(
     /** The [StudyQuestionEntity.questionType] when all of them are of one kind, else `null`. */
     val onlyQuestionType: String?,
     val minutes: Int? = null,
+    val addedAtEpochMs: Long = 0L,
+    val removedAtEpochMs: Long? = null,
 )
+
+/** A planned lesson on a day when its time is over. */
+data class PastLesson(val day: LocalDate, val lesson: PlannedLesson, val isDone: Boolean)
 
 /** An exam, and how much of what it asks is learnt. */
 data class PlannedExam(

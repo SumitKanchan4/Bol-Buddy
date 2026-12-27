@@ -2,6 +2,7 @@ package com.bolbuddy.ui.reports
 
 import com.bolbuddy.core.data.BookReport
 import com.bolbuddy.core.data.ItemReport
+import com.bolbuddy.core.data.PastLesson
 import com.bolbuddy.core.data.WeakSpot
 import com.bolbuddy.core.domain.ReportPeriod
 import com.bolbuddy.core.domain.StudyReport
@@ -13,6 +14,8 @@ sealed interface ReportPage {
     /** `null` for the tables, which belong to no book. */
     data class Book(val subjectId: Long?) : ReportPage
     data class Chapter(val topicId: Long) : ReportPage
+    /** What was planned, day by day. */
+    data object Lessons : ReportPage
     data class Table(val number: Int) : ReportPage
 }
 
@@ -24,4 +27,6 @@ data class ReportsState(
     val weakSpot: WeakSpot? = null,
     val book: BookReport? = null,
     val items: List<ItemReport>? = null,
+    /** What was planned in the period, the newest first. */
+    val pastLessons: List<PastLesson>? = null,
 )

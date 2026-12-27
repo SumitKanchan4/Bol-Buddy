@@ -464,6 +464,47 @@ class BolBuddyDatabaseTest {
     }
 
     @Test
+    fun reportsKnowWhichPlannedLessonsWereDoneAndWhichWereMissed() = runTest {
+        val monday = LocalDate.of(2026, 1, 12)
+        fun goTo(day: LocalDate, hour: Int, minute: Int = 0) {
+            nowMs = day.atTime(hour, minute).toInstant(ZoneOffset.UTC).toEpochMilli()
+        }
+        val kid = repository.createProfile(name = "Aarav", initialClass = "Class 4")
+        val chapter = repository.ensureChapter(repository.ensureSubjectForClass(kid.id, "Class 4", "English", "en").id, "The Banyan Tree")
+        addQuestions(chapter.id, StudyQuestionType.QA)
+        val question = repository.getStudyQuestionsForTopic(chapter.id).single()
+        suspend fun past(from: LocalDate? = null, classLabel: String = "Class 4") =
+            repository.observePastLessons(kid.id, classLabel, from, ZoneOffset.UTC).first().map { Triple(it.day, it.lesson.minuteOfDay / 60, it.isDone) }
+        val table = PlanTarget(tableNumber = 7)
+
+        // Planned on Monday evening: the lesson at five that day was never missed.
+        goTo(monday, 18)
+        repository.addToPlan(kid.id, PlanTarget(topicId = chapter.id), setOf(1, 3), 17 * 60, minutes = 20)
+        repository.addToPlan(kid.id, table, setOf(3), 16 * 60)
+        val wednesday = monday.plusDays(2)
+        goTo(wednesday, 17, 10)
+        assertEquals(listOf(Triple(wednesday, 16, false)), past()) // the lesson at five is still going on
+
+        // Done on the same day counts, whatever the time. The day after does not.
+        goTo(wednesday, 20)
+        answer(kid.id, chapter.id, question to 100)
+        assertEquals(listOf(Triple(wednesday, 17, true), Triple(wednesday, 16, false)), past())
+
+        // Moved on the day itself: one lesson, at its new time. Taken out: the days before stay.
+        goTo(wednesday, 21)
+        repository.addToPlan(kid.id, table, setOf(3), 22 * 60)
+        goTo(wednesday, 23)
+        assertEquals(listOf(Triple(wednesday, 22, false), Triple(wednesday, 17, true)), past())
+        repository.observePlan(kid.id, "Class 4", monday, ZoneOffset.UTC).first().lessons.forEach { repository.removeFromPlan(it.id) }
+        assertTrue(repository.observePlan(kid.id, "Class 4", monday, ZoneOffset.UTC).first().lessons.isEmpty())
+        goTo(monday.plusWeeks(4), 12)
+        assertEquals(2, past().size)
+        assertEquals(2, past(from = wednesday).size)
+        assertTrue(past(from = wednesday.plusDays(1)).isEmpty())
+        assertEquals(listOf(22), past(classLabel = "Class 5").map { it.second }) // a table belongs to every class
+    }
+
+    @Test
     fun migratesV8KeepingEveryRow() = migratesKeepingEveryRow(from = 8)
 
     @Test
@@ -473,6 +514,7 @@ class BolBuddyDatabaseTest {
     private fun migratesKeepingEveryRow(from: Int) = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dbName = "bolbuddy_v${from}_test.db"
+        val startedAt = System.currentTimeMillis()
         context.deleteDatabase(dbName)
         val file = context.getDatabasePath(dbName).apply { parentFile?.mkdirs() }
         val isNewest = from == 8
@@ -519,6 +561,9 @@ class BolBuddyDatabaseTest {
             assertEquals(listOf("11, 21, 1, 90, -", "11, 22, 0, 30, -"), rows("SELECT sessionId, questionId, isCorrect, matchPercent, heardText FROM item_attempts"))
             assertEquals(listOf("1, 1, 1020, 5, QA, -, -", "1, 2, 900, -, -, 7, -"), rows("SELECT profileId, weekday, minuteOfDay, topicId, kind, tableNumber, minutes FROM plan_items"))
             assertEquals(listOf("7, 20000"), rows("SELECT subjectId, epochDay FROM exams"))
+            // When these lessons were planned was never saved: they count from the update on, and none is missed before it.
+            assertEquals(listOf("1"), rows("SELECT COUNT(DISTINCT addedAtEpochMs) FROM plan_items WHERE addedAtEpochMs >= $startedAt AND removedAtEpochMs IS NULL"))
+            assertEquals(emptyList<PastLesson>(), PracticeDataRepository(migrated).observePastLessons(1L, "Class 4", from = null).first())
             assertEquals(emptyList<String>(), rows("PRAGMA foreign_key_check"))
 
             // Deleting still reaches everything inside, and new numbers do not repeat old ones.

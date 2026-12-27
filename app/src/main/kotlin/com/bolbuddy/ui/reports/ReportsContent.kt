@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.bolbuddy.R
+import com.bolbuddy.core.data.PastLesson
 import com.bolbuddy.core.data.SubjectEntity
 import com.bolbuddy.core.data.WeakSpot
 import com.bolbuddy.core.domain.BarLength
@@ -86,7 +87,7 @@ internal fun ReportsContent(
         PageHeader(
             title = stringResource(R.string.report_title, kidName),
             subtitle = null,
-            pageText = report?.let { pageText(kidName, it, state.period, weakSubject) },
+            pageText = report?.let { pageText(kidName, it, state.period, weakSubject, state.pastLessons?.takeIf { past -> past.isNotEmpty() }) },
             reader = reader,
             onBack = null,
             color = BolBuddyColors.NeutralInk,
@@ -113,6 +114,7 @@ internal fun ReportsContent(
             }
             val practised = (subjects + null).mapNotNull { subject -> report.books[subject?.id]?.let { subject to it } }
             ScoreCard(state.period, report, practised.map { (subject, score) -> ChartBar(bookTitle(subject), spokenScore(subject, score), score.percent) })
+            state.pastLessons?.takeIf { it.isNotEmpty() }?.let { PastLessonsCard(it) { onOpen(ReportPage.Lessons) } }
             if (practised.isNotEmpty()) {
                 ReportCard(Modifier.testTag("report_books")) {
                     CardTitle(stringResource(R.string.report_books))
@@ -136,7 +138,7 @@ internal fun ReportsContent(
 }
 
 @Composable
-private fun pageText(kidName: String, report: StudyReport, period: ReportPeriod, weakSubject: String?): String {
+private fun pageText(kidName: String, report: StudyReport, period: ReportPeriod, weakSubject: String?, pastLessons: List<PastLesson>?): String {
     val score = report.score
     val text = if (score == null) {
         stringResource(R.string.report_read_empty, period.fullName())
@@ -148,6 +150,7 @@ private fun pageText(kidName: String, report: StudyReport, period: ReportPeriod,
         text,
         change.takeIf { it > 0 }?.let { stringResource(R.string.report_read_up, it) },
         change.takeIf { it < 0 }?.let { stringResource(R.string.report_read_down, -it) },
+        pastLessons?.let { stringResource(R.string.report_read_planned, it.doneText()) },
         weakSubject?.let { stringResource(R.string.report_read_sentence, it) },
     ).joinToString(" ")
 }
@@ -265,7 +268,7 @@ private fun BookRow(subject: SubjectEntity?, score: Score, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun SmallBook(color: Color) = Row(
+internal fun SmallBook(color: Color) = Row(
     Modifier.size(width = 26.dp, height = 30.dp).background(color, RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp, topEnd = 7.dp, bottomEnd = 7.dp)),
 ) {
     Box(Modifier.size(width = 5.dp, height = 30.dp).background(BolBuddyColors.CoverSpine, RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp)))

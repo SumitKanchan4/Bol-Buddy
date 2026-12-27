@@ -15,6 +15,7 @@ import com.bolbuddy.core.domain.StudyQuizSummary
 import com.bolbuddy.core.domain.TableSessionEngine
 import com.bolbuddy.core.domain.TableSessionSummary
 import com.bolbuddy.core.domain.TimesTableQuestions
+import com.bolbuddy.core.domain.daysOfWeeklyLesson
 import com.bolbuddy.core.domain.mostMissed
 import java.time.Instant
 import java.time.LocalDate
@@ -210,14 +211,49 @@ class PracticeDataRepository(
         StudyPlan(
             lessons = lessons,
             exams = exams,
-            practised = records.map { record ->
-                Instant.ofEpochMilli(record.completedAtEpochMs).atZone(zone).toLocalDate() to PlanTarget(
-                    topicId = record.topicId,
-                    kind = if (record.mode == MODE_POEMS) PlanTarget.POEM else record.questionType,
-                    tableNumber = tableByLabel[record.targetLabel].takeIf { record.topicId == null },
-                )
-            }.toSet(),
+            practised = practisedOnDays(records, zone),
         )
+    }
+
+    private fun practisedOnDays(records: List<PracticeRecord>, zone: ZoneId): Set<Pair<LocalDate, PlanTarget>> = records.map { record ->
+        Instant.ofEpochMilli(record.completedAtEpochMs).atZone(zone).toLocalDate() to PlanTarget(
+            topicId = record.topicId,
+            kind = if (record.mode == MODE_POEMS) PlanTarget.POEM else record.questionType,
+            tableNumber = tableByLabel[record.targetLabel].takeIf { record.topicId == null },
+        )
+    }.toSet()
+
+    /**
+     * What was planned since [from] (`null`: since the beginning) and whether it was done on that day, the newest first.
+     * A lesson counts once its time is over, so nothing looks missed while the child can still be at it.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observePastLessons(
+        profileId: Long,
+        classLabel: String,
+        from: LocalDate?,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Flow<List<PastLesson>> {
+        fun Long.toTime() = Instant.ofEpochMilli(this).atZone(zone).toLocalDateTime()
+        val fromEpochMs = from?.atStartOfDay(zone)?.toInstant()?.toEpochMilli() ?: 0L
+        return planDao.observeLessons(profileId, classLabel, stillPlannedAt = fromEpochMs).flatMapLatest { lessons ->
+            val planned = lessons.flatMap { lesson ->
+                val timeIsOver = clockMs().toTime().minusMinutes(lesson.minutes?.toLong() ?: 0L)
+                daysOfWeeklyLesson(
+                    weekday = lesson.weekday,
+                    minuteOfDay = lesson.minuteOfDay,
+                    from = maxOf(lesson.addedAtEpochMs, fromEpochMs).toTime(),
+                    until = listOfNotNull(timeIsOver, lesson.removedAtEpochMs?.toTime()).min(),
+                ).map { it to lesson }
+            }
+                .sortedWith(compareByDescending<Pair<LocalDate, PlannedLesson>> { it.first }.thenByDescending { it.second.minuteOfDay })
+                .distinctBy { (day, lesson) -> day to lesson.target } // moved to a later time on that day: still one lesson
+            val firstDay = planned.lastOrNull()?.first ?: return@flatMapLatest flowOf(emptyList())
+            sessionDao.observePracticeSince(profileId, firstDay.atStartOfDay(zone).toInstant().toEpochMilli()).map { records ->
+                val practised = practisedOnDays(records, zone).groupBy({ it.first }, { it.second })
+                planned.map { (day, lesson) -> PastLesson(day, lesson, practised[day].orEmpty().any(lesson.target::isDoneBy)) }
+            }
+        }
     }
 
     /** What can be planned in [classLabel]. */
@@ -226,9 +262,9 @@ class PracticeDataRepository(
 
     /** Puts [target] into the timetable on every one of [weekdays] (Monday is 1). */
     suspend fun addToPlan(profileId: Long, target: PlanTarget, weekdays: Set<Int>, minuteOfDay: Int, minutes: Int? = null) =
-        planDao.putLessons(profileId, weekdays, minuteOfDay, minutes, target)
+        planDao.putLessons(profileId, weekdays, minuteOfDay, minutes, target, clockMs())
 
-    suspend fun removeFromPlan(lessonId: Long) = planDao.deleteLesson(lessonId)
+    suspend fun removeFromPlan(lessonId: Long) = planDao.endLesson(lessonId, clockMs())
 
     /** Adds an exam, or changes the one with [examId]. No [topicIds] means it is about the whole subject. */
     suspend fun saveExam(subjectId: Long, day: LocalDate, topicIds: Set<Long> = emptySet(), examId: Long? = null) =

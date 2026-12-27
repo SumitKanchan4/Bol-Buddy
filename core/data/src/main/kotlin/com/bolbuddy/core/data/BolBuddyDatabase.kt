@@ -26,7 +26,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ExamChapterEntity::class,
     ],
     views = [Chapter::class],
-    version = 11,
+    version = 12,
     exportSchema = false,
 )
 abstract class BolBuddyDatabase : RoomDatabase() {
@@ -329,8 +329,20 @@ abstract class BolBuddyDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Adds since when and until when a lesson was planned. The start of the lessons there are was never saved,
+         * so they count from now on and none of them looks missed in the weeks before.
+         */
+        val MIGRATION_11_12: Migration = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `plan_items` ADD COLUMN `addedAtEpochMs` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `plan_items` ADD COLUMN `removedAtEpochMs` INTEGER DEFAULT NULL")
+                db.execSQL("UPDATE `plan_items` SET `addedAtEpochMs` = ?", arrayOf<Any>(System.currentTimeMillis()))
+            }
+        }
+
         val ALL_MIGRATIONS: Array<Migration> =
-            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
 
         fun create(context: Context): BolBuddyDatabase =
             Room.databaseBuilder(

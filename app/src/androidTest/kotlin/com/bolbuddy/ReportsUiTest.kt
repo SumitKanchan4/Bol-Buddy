@@ -35,6 +35,8 @@ import com.bolbuddy.core.data.ItemTry
 import com.bolbuddy.core.data.KidProfileEntity
 import com.bolbuddy.core.data.KindScore
 import com.bolbuddy.core.data.PartReport
+import com.bolbuddy.core.data.PastLesson
+import com.bolbuddy.core.data.PlannedLesson
 import com.bolbuddy.core.data.PracticeDataRepository
 import com.bolbuddy.core.data.SubjectEntity
 import com.bolbuddy.core.data.WeakSpot
@@ -53,6 +55,7 @@ import com.bolbuddy.ui.theme.BolBuddyTheme
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -108,6 +111,16 @@ class ReportsUiTest {
         ItemReport(43, "DICTATION", "banyan", "banyan"),
     )
 
+    private fun past(daysAgo: Long, id: Long, isDone: Boolean) = PastLesson(
+        day = today.minusDays(daysAgo),
+        lesson = if (id == 7L) {
+            PlannedLesson(7, 1, 16 * 60, PlanTarget(tableNumber = 7), null, null, 0, null)
+        } else {
+            PlannedLesson(id, 1, 17 * 60, PlanTarget(12, "WORD_MEANING"), "The Banyan Tree", "English", 4, "WORD_MEANING", 20)
+        },
+        isDone = isDone,
+    )
+
     private var state by mutableStateOf(
         HomeUiState(
             selectedTab = HomeTab.REPORTS,
@@ -118,6 +131,8 @@ class ReportsUiTest {
         ),
     )
 
+    private var pastLessons = emptyList<PastLesson>()
+
     /** What the view model does when a page or a period is picked. */
     private fun show(page: ReportPage = state.reports.page, period: ReportPeriod = state.reports.period, days: List<PracticeDay> = practice) {
         state = state.copy(
@@ -125,6 +140,7 @@ class ReportsUiTest {
                 period = period,
                 page = page,
                 report = StudyReport.of(days, period, today),
+                pastLessons = pastLessons,
                 weakSpot = WeakSpot(12, "The Banyan Tree", "English", "FILL_BLANK", 3).takeIf { days.isNotEmpty() },
                 book = (page as? ReportPage.Book)?.let { if (it.subjectId == null) tables else book },
                 items = when (page) {
@@ -166,6 +182,31 @@ class ReportsUiTest {
         }
         composeRule.onNodeWithTag("report_practise").performScrollTo().performClick()
         composeRule.runOnIdle { assertEquals(listOf("practise 12 FILL_BLANK"), asked) }
+    }
+
+    @Test
+    fun plannedLessonsAreDoneOrMissedDayByDay() {
+        pastLessons = listOf(past(0, 1, true), past(0, 7, false), past(2, 1, true))
+        show()
+        setEnglish()
+        composeRule.onNodeWithTag("read_aloud_button").performClick()
+        composeRule.runOnIdle { assertTrue(voice.spoken.single(), "Planned lessons: 2 of 3 done." in voice.spoken.single()) }
+        composeRule.onNodeWithTag("report_planned").performScrollTo().assertTextContains("2 of 3 done").performClick()
+        composeRule.onNodeWithText("Wednesday 14 January").assertIsDisplayed()
+        composeRule.onNodeWithTag("report_planned_${today}_1").assertTextContains("The Banyan Tree").assertTextContains("Done")
+        composeRule.onNodeWithTag("report_planned_${today}_7").assertTextContains("Missed")
+        composeRule.onNodeWithText("Monday 12 January").assertIsDisplayed()
+        pressBack()
+        composeRule.runOnIdle { assertEquals(ReportPage.Overview, state.openReport) }
+    }
+
+    @Test
+    fun withoutAPlanNothingIsSaidAboutIt() {
+        show()
+        setEnglish()
+        composeRule.onAllNodesWithTag("report_planned").assertCountEquals(0)
+        composeRule.runOnIdle { show(ReportPage.Lessons) } // the period was changed, or the last lesson deleted
+        composeRule.onNodeWithText("In this time no lesson was planned.").assertIsDisplayed()
     }
 
     @Test
@@ -254,6 +295,7 @@ class ReportsUiTest {
 
     @Test
     fun onASmallPhoneWithVeryLargeTextEverythingCanStillBeReached() {
+        pastLessons = listOf(past(0, 1, true), past(0, 7, false))
         show()
         composeRule.setContent {
             InHindi {
@@ -262,6 +304,9 @@ class ReportsUiTest {
                 }
             }
         }
+        composeRule.onNodeWithTag("report_planned").performScrollTo().performClick()
+        composeRule.onNodeWithText("छूट गया").assertIsDisplayed()
+        pressBack()
         composeRule.onNodeWithTag("report_book_1").performScrollTo()
         composeRule.onNodeWithTag("report_practise").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("report_book_1").performScrollTo().performClick()

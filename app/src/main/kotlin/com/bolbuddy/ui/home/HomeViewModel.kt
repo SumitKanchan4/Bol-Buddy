@@ -340,6 +340,14 @@ class HomeViewModel(
             }
 
             launch {
+                whileOpen({ state -> state.profile?.takeIf { state.openReport != null }?.let { it.id to state.activeClass } }) { (pid, classLabel) ->
+                    _uiState.map { it.reports.period.firstDay(it.today) }.distinctUntilChanged()
+                        .flatMapLatest { from -> dataRepository.observePastLessons(pid, classLabel, from) }
+                        .flowOn(Dispatchers.Default)
+                }.collectLatest { lessons -> updateReports { it.copy(pastLessons = lessons) } }
+            }
+
+            launch {
                 whileOpen({ state ->
                     (state.openReport as? ReportPage.Book)?.let { Triple(state.profile?.id ?: return@let null, it, state.reports.period.firstDay(state.today)) }
                 }) { (pid, page, from) -> dataRepository.observeBookReport(pid, page.subjectId, from) }

@@ -25,6 +25,10 @@ Automated tests cannot hear a child or judge how a page feels. Tick a line when 
 * [ ] After adding a child in KG, "Words" soon shows 15 topics instead of 3
 * [ ] Without internet the 3 topics work, and the others come after connecting
 
+## Planned lessons in Reports
+* [ ] A few days after the update: Reports shows how many planned lessons were done, and the list is right
+* [ ] A lesson moved or taken out does not change the days before
+
 ## Class 9 to 12
 * [ ] Home shows the next exam, today's lessons and the weakest chapters
 

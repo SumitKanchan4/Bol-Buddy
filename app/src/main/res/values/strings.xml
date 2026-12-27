@@ -496,6 +496,11 @@
     <string name="report_read_down">That is %1$d less than before.</string>
     <string name="report_read_empty">%1$s: nothing was practised.</string>
     <string name="report_read_sentence">%1$s.</string>
+    <string name="report_planned">Planned lessons</string>
+    <string name="report_read_planned">Planned lessons: %1$s.</string>
+    <string name="report_planned_done">%1$d of %2$d done</string>
+    <string name="report_planned_missed">Missed</string>
+    <string name="report_planned_none">In this time no lesson was planned.</string>
     <string name="report_chapters">Chapters</string>
     <string name="report_learnt">Learnt so far</string>
     <string name="report_learnt_well">Learnt well</string>

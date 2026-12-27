@@ -37,6 +37,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ADR-031 | Handwriting | Read aloud by a person beside the photo; no scanner was reliable enough offline | Active |
 | ADR-032 | Reminders and exams | A counter in the notifications, without the permission for exact alarms; an exam has its own chapters | Active |
 | ADR-033 | KG topics and clear words | 15 picture topics, downloaded only with a child in KG; each word a ready-made sound | Active |
+| ADR-034 | Planned lessons in Reports | Done or missed, counted from the practice; a lesson keeps since when and until when it was planned | Active |
 
 ---
 
@@ -242,3 +243,10 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **Pictures:** Noto Emoji, exactly version 2.042, which is Apache 2.0. Newer versions have an Open Font License file, which we allow for fonts only. Colours, shapes, days, big and small, up and down are our own drawings (`draw.py`).
 * **A new word:** Add it to `words.tsv` and with its sounds to `tools/kg_voice/sounds.tsv`, run `make_sounds.py`, listen to the weak ones in its report, run `make_pack.py`, publish the pack and put its size and SHA-256 into the manifest.
 * **Not done yet:** The words are a little fast (feedback of 27 Dec 2026). The weakest are to be made again then: key, tea, tongue, heart, kiwi, potato, ईख, ऊन, छह, घड़ी, चाय, नहाना. Not measured with children.
+
+### ADR-034: Planned Lessons in Reports
+* **What:** Reports shows "9 of 12 done" for the chosen period, and behind it every planned lesson, day by day, as done or missed. It never changes a learning percentage, and Home and the plan do not speak of missed lessons.
+* **Rule:** Any practice of the lesson on the same day is enough, as on the plan (`PlanTarget.isDoneBy`). A lesson counts only when its time and length are over. A lesson moved on the day itself counts once, at its new time.
+* **History:** Database version 12 adds `addedAtEpochMs` and `removedAtEpochMs` to `plan_items` (`MIGRATION_11_12`). A lesson taken out or moved keeps its row, so earlier weeks stay true. Done or missed is counted, never stored. Lessons planned before this version count from the update, because their start was never saved.
+* **Limits:** Deleting a chapter also deletes its planned lessons from the history. As everywhere in Reports, only this year's class is shown.
+* **Left out:** Telling the parent about a missed lesson, and lessons for one single date.

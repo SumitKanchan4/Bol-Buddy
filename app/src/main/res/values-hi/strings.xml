@@ -493,6 +493,11 @@
     <string name="report_read_down">यह पहले से %1$d कम है।</string>
     <string name="report_read_empty">%1$s: कुछ नहीं पढ़ा।</string>
     <string name="report_read_sentence">%1$s।</string>
+    <string name="report_planned">तय किए गए पाठ</string>
+    <string name="report_read_planned">तय किए गए पाठ: %1$s।</string>
+    <string name="report_planned_done">%2$d में से %1$d हो गए</string>
+    <string name="report_planned_missed">छूट गया</string>
+    <string name="report_planned_none">इस समय में कोई पाठ तय नहीं था।</string>
     <string name="report_chapters">पाठ</string>
     <string name="report_learnt">अब तक सीखा</string>
     <string name="report_learnt_well">अच्छी तरह सीखा</string>

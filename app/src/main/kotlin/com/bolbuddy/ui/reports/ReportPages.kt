@@ -391,7 +391,7 @@ private fun MarkRow(item: ItemReport) {
 }
 
 @Composable
-private fun Mark(isRight: Boolean) = Box(
+internal fun Mark(isRight: Boolean) = Box(
     contentAlignment = Alignment.Center,
     modifier = Modifier.size(26.dp).background(if (isRight) BolBuddyColors.GreenInk else BolBuddyColors.RedInk, CircleShape),
 ) {

@@ -72,6 +72,7 @@
 
 - For today, 7 days, 30 days, 90 days and the whole period, always showing the improvement
 - Can be opened from subject to book to chapter to a single item in the chapter
+- Shows how many planned lessons were done, and day by day which were done or missed
 
 ## Look and feel
 
