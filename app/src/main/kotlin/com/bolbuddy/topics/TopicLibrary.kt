@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -57,16 +58,22 @@ class TopicLibrary(
 ) {
     private val _state = MutableStateFlow(TopicState())
     val state: StateFlow<TopicState> = _state.asStateFlow()
+    private val tries = MutableStateFlow(0)
 
     init {
         scope.launch {
             load()
             @OptIn(ExperimentalCoroutinesApi::class)
             hasLittleKid.distinctUntilChanged()
-                .flatMapLatest { if (it) isOnline else flowOf(false) }
+                .flatMapLatest { if (it) combine(isOnline, tries, ::Pair) else flowOf(false to 0) }
                 .distinctUntilChanged()
-                .collectLatest { if (it) download() }
+                .collectLatest { (canDownload, _) -> if (canDownload) download() }
         }
+    }
+
+    /** The app is on the screen again. A download that failed before gets another try. */
+    fun tryAgain() {
+        if (state.value.folder == null && !state.value.isDownloading) tries.update { it + 1 }
     }
 
     private suspend fun load() = withContext(ioDispatcher) {
@@ -81,7 +88,7 @@ class TopicLibrary(
         }
     }
 
-    /** Gets the newest topics, or does nothing when they are here already. A failed try is repeated at the next start or connection. */
+    /** Gets the newest topics, or does nothing when they are here already. A failed try is repeated with the next connection and by [tryAgain]. */
     private suspend fun download() {
         try {
             val pack = repository.loadManifest().packs.firstOrNull { it.id == PACK_ID } ?: return
@@ -115,15 +122,26 @@ class TopicLibrary(
     }
 }
 
-/** Whether the phone really reaches the internet now. */
+/** Whether this app really reaches the internet now. With battery saver it does not while the screen is off. */
 fun Context.observeOnline(): Flow<Boolean> = callbackFlow {
     val manager = getSystemService(ConnectivityManager::class.java)
     val callback = object : ConnectivityManager.NetworkCallback() {
+        private var isWorking = false
+        private var isBlocked = false
+
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-            trySend(capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+            isWorking = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            trySend(isWorking && !isBlocked)
+        }
+
+        // Only called on Android 10 and newer.
+        override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
+            isBlocked = blocked
+            trySend(isWorking && !isBlocked)
         }
 
         override fun onLost(network: Network) {
+            isWorking = false
             trySend(false)
         }
     }

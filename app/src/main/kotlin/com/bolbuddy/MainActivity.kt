@@ -331,7 +331,10 @@ fun BolBuddyApp(
         navController.navigate(if (setupState.modelDirPath != null) Routes.tablesInAnyOrder(from, to) else Routes.SETUP)
     }
 
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { homeViewModel.refreshToday() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        homeViewModel.refreshToday()
+        container.topicLibrary.tryAgain()
+    }
 
     LaunchedEffect(setupState.modelDirPath) {
         setupState.modelDirPath?.let { dir ->

@@ -107,6 +107,29 @@ class TopicLibraryTest {
     }
 
     @Test
+    fun `opening the app again repeats a failed download, but not a running or finished one`() = runTest {
+        server.answer = Answer.FAIL
+        val library = library()
+        server.answer = Answer.HANG
+        library.tryAgain()
+        runCurrent()
+        assertEquals(2, server.downloads)
+        library.tryAgain()
+        runCurrent()
+        assertEquals("still running", 2, server.downloads)
+
+        isOnline.value = false
+        runCurrent()
+        server.answer = Answer.GOOD
+        isOnline.value = true
+        runCurrent()
+        assertEquals(2, library.state.value.topics.size)
+        library.tryAgain()
+        runCurrent()
+        assertEquals("finished", 3, server.downloads)
+    }
+
+    @Test
     fun `older topics stay until the newer ones are here`() = runTest {
         server.put(list("fruits", "birds"), sha = "old")
         server.answer = Answer.FAIL
