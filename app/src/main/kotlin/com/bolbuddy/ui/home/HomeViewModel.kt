@@ -580,6 +580,19 @@ class HomeViewModel(
         }
     }
 
+    fun renameChapter(topicId: Long, title: String) {
+        viewModelScope.launch { dataRepository.renameChapter(topicId, title) }
+    }
+
+    fun renameSubject(subjectId: Long, name: String) {
+        viewModelScope.launch { dataRepository.renameSubject(subjectId, name) }
+    }
+
+    fun deleteSubject(subjectId: Long) {
+        backToSubjectsGrid()
+        viewModelScope.launch { dataRepository.deleteSubject(subjectId) }
+    }
+
     fun deletePoem(poemId: Long) {
         viewModelScope.launch {
             dataRepository.deletePoem(poemId)

@@ -178,7 +178,9 @@ class BookPagesUiTest {
 
         composeRule.onNodeWithTag("subject_menu").performClick()
         composeRule.onNodeWithTag("rename_book").performClick()
-        composeRule.onNodeWithTag("book_name_input").performTextReplacement("Chemistry 1")
+        composeRule.onNodeWithTag("rename_input").performTextReplacement("physics")
+        composeRule.onNodeWithTag("confirm_name").assertIsNotEnabled() // the other book has this name
+        composeRule.onNodeWithTag("rename_input").performTextReplacement("Chemistry 1")
         composeRule.onNodeWithTag("confirm_name").performClick()
 
         composeRule.onNodeWithTag("subject_menu").performClick()
@@ -186,6 +188,49 @@ class BookPagesUiTest {
         composeRule.onNodeWithText("Delete “Chemistry”?").assertIsDisplayed()
         composeRule.onNodeWithTag("confirm_delete").performClick()
         assertEquals(listOf<Any?>(listOf(1L, "Lab manual", null), 22L to "Chemistry 1", 22L), changes)
+    }
+
+    @Test
+    fun aSubjectAndAChapterCanBeRenamedButNotLikeTheirNeighbours() {
+        val changes = mutableListOf<Any>()
+        var state by mutableStateOf(book)
+        composeRule.setContent {
+            BolBuddyTheme {
+                HomeScreen(
+                    state,
+                    onRenameSubject = { id, name -> changes += id to name },
+                    onDeleteSubject = { changes += it },
+                    onRenameChapter = { id, title -> changes += id to title },
+                )
+            }
+        }
+        composeRule.onNodeWithTag("subject_menu").performClick()
+        composeRule.onNodeWithTag("rename_subject").performClick()
+        composeRule.onNodeWithTag("rename_input").performTextReplacement("maths ")
+        composeRule.onNodeWithText("This name is already used. Choose another one.").assertIsDisplayed()
+        composeRule.onNodeWithTag("confirm_name").assertIsNotEnabled()
+        composeRule.onNodeWithTag("rename_input").performTextReplacement("English Reader ")
+        composeRule.onNodeWithTag("confirm_name").performClick()
+
+        composeRule.onNodeWithTag("subject_menu").performClick()
+        composeRule.onNodeWithTag("delete_subject").performClick()
+        composeRule.onNodeWithText("Delete “English”?").assertIsDisplayed()
+        composeRule.onNodeWithTag("confirm_delete").performClick()
+
+        state = chapter
+        composeRule.onNodeWithTag("chapter_menu").performClick()
+        composeRule.onNodeWithTag("rename_chapter").performClick()
+        composeRule.onNodeWithTag("rename_input").performTextReplacement("The Kind Potter")
+        composeRule.onNodeWithTag("confirm_name").assertIsNotEnabled()
+        composeRule.onNodeWithTag("rename_input").performTextReplacement("The Old Banyan")
+        composeRule.onNodeWithTag("confirm_name").performClick()
+        assertEquals(listOf<Any>(1L to "English Reader", 1L, 12L to "The Old Banyan"), changes)
+
+        // The only subject of a class stays.
+        state = book.copy(allSubjects = book.allSubjects.take(1))
+        composeRule.onNodeWithTag("subject_menu").performClick()
+        composeRule.onNodeWithTag("rename_subject").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("delete_subject").assertCountEquals(0)
     }
 
     @Test

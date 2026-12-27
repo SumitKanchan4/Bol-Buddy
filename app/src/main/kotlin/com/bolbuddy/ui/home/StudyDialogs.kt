@@ -124,10 +124,12 @@ internal fun AddBookDialog(subjectName: String, mustNameFirst: Boolean, onDismis
     onConfirm = { names -> onConfirm(names.last(), names.first().takeIf { mustNameFirst }) },
 )
 
+/** A new name for a subject, book or chapter. [others] are the names beside it, which it cannot have too. */
 @Composable
-internal fun RenameBookDialog(title: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) = NameDialog(
+internal fun RenameDialog(label: String, name: String, others: List<String>, onDismiss: () -> Unit, onConfirm: (String) -> Unit) = NameDialog(
     title = stringResource(R.string.book_rename),
-    fields = listOf(NameField(stringResource(R.string.book_name), "book_name_input", title)),
+    fields = listOf(NameField(label, "rename_input", name)),
+    taken = others,
     onDismiss = onDismiss,
     onConfirm = { (name) -> onConfirm(name) },
     yes = stringResource(R.string.kid_save),
@@ -143,9 +145,12 @@ internal fun NameDialog(
     /** Gets one name for each of [fields]. */
     onConfirm: (List<String>) -> Unit,
     yes: String = stringResource(R.string.new_confirm),
+    /** Names the first field may not have. */
+    taken: List<String> = emptyList(),
     more: @Composable (name: String) -> Unit = {},
 ) {
     var names by rememberSaveable { mutableStateOf(fields.map { it.start }) }
+    val isTaken = taken.any { it.equals(names.first().trim(), ignoreCase = true) }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = BolBuddyColors.PageBackground,
@@ -164,13 +169,14 @@ internal fun NameDialog(
                         modifier = Modifier.fillMaxWidth().testTag(field.tag),
                     )
                 }
+                if (isTaken) Text(stringResource(R.string.name_taken), style = MaterialTheme.typography.bodyLarge, color = BolBuddyColors.RedInk)
                 more(names.first())
             }
         },
         confirmButton = {
             TextButton(
                 onClick = { onConfirm(names.map { it.trim() }) },
-                enabled = names.none { it.isBlank() },
+                enabled = names.none { it.isBlank() } && !isTaken,
                 modifier = Modifier.testTag("confirm_name"),
             ) {
                 Text(yes, style = MaterialTheme.typography.titleSmall)

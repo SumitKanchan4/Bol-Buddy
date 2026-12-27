@@ -322,6 +322,56 @@ class BolBuddyDatabaseTest {
     }
 
     @Test
+    fun aSubjectAndAChapterGetNewNamesAndKeepTheirWork() = runTest {
+        val kid = repository.createProfile(name = "Aarav", initialClass = "Class 4")
+        val science = repository.ensureSubjectForClass(kid.id, "Class 4", "Sience", "hi")
+        val chapter = repository.ensureChapter(science.id, "Plnts")
+        addQuestions(chapter.id, StudyQuestionType.QA)
+        answer(kid.id, chapter.id, repository.getStudyQuestionsForTopic(chapter.id).single() to 100)
+
+        repository.renameSubject(science.id, " Science ")
+        repository.renameChapter(chapter.id, " Plants ")
+
+        val renamed = repository.getSubjectsForProfile(kid.id).single { it.id == science.id }
+        assertEquals("Science" to "hi", renamed.name to renamed.languageTag)
+        val summary = repository.observeChapters(science.id).first().single()
+        assertEquals("Plants" to 1, summary.title to summary.learntCount)
+        repository.renameSubject(science.id, "English 2")
+        repository.deleteSubject(repository.getSubjectsForProfile(kid.id).single { it.name == "English" }.id)
+        repository.renameSubject(science.id, "English")
+        assertEquals("en", repository.getSubjectsForProfile(kid.id).single { it.id == science.id }.languageTag)
+    }
+
+    @Test
+    fun deletingASubjectDeletesItsWorkButNotTheTablesOrTheOtherSubjects() = runTest {
+        val kid = repository.createProfile(name = "Aarav", initialClass = "Class 4")
+        val subjects = repository.getSubjectsForProfile(kid.id)
+        val maths = subjects.single { it.name == "Maths" }
+        val english = subjects.single { it.name == "English" }
+        val chapters = listOf(maths, english).map { repository.ensureChapter(it.id, "One") }
+        chapters.forEach { chapter ->
+            addQuestions(chapter.id, StudyQuestionType.QA)
+            repository.savePoem(kid.id, null, "Rain ${chapter.id}", "Rain on the green grass", "en", "MANUAL", chapter.id)
+            answer(kid.id, chapter.id, repository.getStudyQuestionsForTopic(chapter.id).single() to 40)
+        }
+        repository.saveExam(ExamEntity(subjectId = maths.id, epochDay = 20_000), emptySet())
+        sayTable(kid.id, table = 7, mistakes = 0)
+
+        repository.deleteSubject(maths.id)
+
+        assertEquals(setOf("English", "Hindi"), repository.getSubjectsForProfile(kid.id).map { it.name }.toSet())
+        assertEquals(listOf(chapters[1].id), repository.observePoems(kid.id).first().map { it.topicId })
+        assertEquals(setOf(7), repository.observeMasteredTables(kid.id).first())
+        val practice = repository.observePracticeDays(kid.id, "Class 4").first()
+        assertEquals(mapOf<Long?, Int>(null to 1, english.id to 1), practice.associate { it.subjectId to it.lessons })
+        assertEquals(chapters[1].id, repository.observeSessionToFix(kid.id).first()?.topicId)
+        db.query("SELECT (SELECT COUNT(*) FROM exams) + (SELECT COUNT(*) FROM practice_sessions WHERE subjectId = ${maths.id})", null).use {
+            it.moveToFirst()
+            assertEquals(0, it.getInt(0))
+        }
+    }
+
+    @Test
     fun aReportAddsUpPracticeByDayAndBookInOneClass() = runTest {
         val kid = repository.createProfile(name = "Aarav", initialClass = "Class 4")
         val english = repository.ensureSubjectForClass(kid.id, "Class 4", "English", "en")

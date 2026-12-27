@@ -77,6 +77,9 @@ internal class ChapterEditing(
     val onEditPoem: (PoemItemEntity) -> Unit = {},
     val onDeletePoem: (PoemItemEntity) -> Unit = {},
     val onDeleteChapter: () -> Unit = {},
+    /** The other chapters of the same book. */
+    val otherTitles: List<String> = emptyList(),
+    val onRename: (title: String) -> Unit = {},
 )
 
 /** One chapter: every way to practise what is saved in it, each with the last result. */
@@ -254,6 +257,7 @@ private fun ActivityCard(activity: Activity) {
 @Composable
 private fun ChapterMenu(chapter: Chapter, hasQuestions: Boolean, poems: List<PoemItemEntity>, editing: ChapterEditing) {
     var poemToDelete by remember { mutableStateOf<PoemItemEntity?>(null) }
+    var isRenaming by remember { mutableStateOf(false) }
     var isDeletingChapter by remember { mutableStateOf(false) }
     MenuButton(
         description = stringResource(R.string.chapter_menu),
@@ -264,9 +268,16 @@ private fun ChapterMenu(chapter: Chapter, hasQuestions: Boolean, poems: List<Poe
                 add(MenuChoice(stringResource(R.string.chapter_edit_poem, poem.title), "edit_poem_${poem.id}") { editing.onEditPoem(poem) })
                 add(MenuChoice(stringResource(R.string.chapter_delete_poem, poem.title), "delete_poem_${poem.id}") { poemToDelete = poem })
             }
+            add(MenuChoice(stringResource(R.string.book_rename), "rename_chapter") { isRenaming = true })
             add(MenuChoice(stringResource(R.string.chapter_delete), "delete_chapter") { isDeletingChapter = true })
         },
     )
+    if (isRenaming) {
+        RenameDialog(stringResource(R.string.new_chapter_name), chapter.title, editing.otherTitles, onDismiss = { isRenaming = false }) { title ->
+            isRenaming = false
+            editing.onRename(title)
+        }
+    }
     poemToDelete?.let { poem ->
         ConfirmDelete(stringResource(R.string.delete_title, poem.title), stringResource(R.string.delete_poem_text), onDismiss = { poemToDelete = null }) {
             editing.onDeletePoem(poem)

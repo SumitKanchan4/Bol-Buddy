@@ -200,6 +200,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **Exams and reports** stay with the subject. Where a chapter is chosen or listed outside its book, the book's name stands in front of it.
 * **Removed from the database:** stars total, streak, avatar, age, highest class, "clean run", the class of a practice, and the child of a question. They were not shown any more, or can be reached through the parent. No answer, mistake, poem, plan or exam is lost. The migration test builds real databases of version 6 and 8 and compares every row.
 * **Sample chapters removed:** Every child used to get an empty "Rhymes" and "Poems" chapter. A new child now starts with the subjects only, and database version 10 (`MIGRATION_9_10`) deletes the old ones that were never used.
+* **Names and removing:** A subject, book and chapter can be renamed, but not like a neighbour, because lessons are saved to a place by its name. Removing a subject takes its chapters, exams and practice with it. Tables and KG rounds belong to the child and stay. The last subject of a class cannot be removed.
 * **Not merged:** `poem_items.profileId` and `practice_sessions.subjectId` stay. A poem may have no chapter, and a mix of chapters belongs only to the subject.
 
 ### ADR-030: Three Looks by Class

@@ -97,6 +97,9 @@ fun HomeScreen(
     onStartStudyQuiz: (topicId: Long, filterType: StudyQuestionType?) -> Unit = { _, _ -> },
     onEditStudyChapter: (Long) -> Unit = {},
     onDeleteStudyChapter: (Long) -> Unit = {},
+    onRenameChapter: (topicId: Long, title: String) -> Unit = { _, _ -> },
+    onRenameSubject: (subjectId: Long, name: String) -> Unit = { _, _ -> },
+    onDeleteSubject: (Long) -> Unit = {},
     onSelectReportPeriod: (ReportPeriod) -> Unit = {},
     onOpenReport: (ReportPage) -> Unit = {},
     onSayQuestion: (topicId: Long, questionId: Long) -> Unit = { _, _ -> },
@@ -163,6 +166,8 @@ fun HomeScreen(
                     onEditPoem = { poem -> guardWithParentLock(changeChapterLabel) { onEditPoem(poem) } },
                     onDeletePoem = { poem -> guardWithParentLock(changeChapterLabel) { onDeletePoem(poem.id) } },
                     onDeleteChapter = { guardWithParentLock(changeChapterLabel) { onDeleteStudyChapter(chapter.id) } },
+                    otherTitles = uiState.chapters.filter { it.bookId == chapter.bookId && it.id != chapter.id }.map { it.title },
+                    onRename = { title -> guardWithParentLock(changeChapterLabel) { onRenameChapter(chapter.id, title) } },
                 ),
             )
         } else if (subject != null) {
@@ -187,6 +192,11 @@ fun HomeScreen(
                     onAdd = { title, firstTitle -> guardWithParentLock(changeSubjectLabel) { onAddBook(subject.id, title, firstTitle) } },
                     onRename = { book, title -> guardWithParentLock(changeSubjectLabel) { onRenameBook(book.id, title) } },
                     onDelete = { book -> guardWithParentLock(changeSubjectLabel) { onDeleteBook(book.id) } },
+                ),
+                subjectEditing = SubjectEditing(
+                    otherNames = uiState.allSubjects.filter { it.classLabel == subject.classLabel && it.id != subject.id }.map { subjectTitle(it.name) },
+                    onRename = { name -> guardWithParentLock(changeSubjectLabel) { onRenameSubject(subject.id, name) } },
+                    onDelete = { guardWithParentLock(changeSubjectLabel) { onDeleteSubject(subject.id) } },
                 ),
             )
         }

@@ -105,6 +105,14 @@ internal class BookEditing(
     val onDelete: (BookEntity) -> Unit = {},
 )
 
+/** What can be done with the subject itself. */
+internal class SubjectEditing(
+    /** The names of the other subjects of this class, as shown. */
+    val otherNames: List<String> = emptyList(),
+    val onRename: (name: String) -> Unit = {},
+    val onDelete: () -> Unit = {},
+)
+
 /** One open book: its chapters as a list on ruled paper, each with how much of it is learnt. */
 @Composable
 internal fun SubjectContent(
@@ -122,6 +130,7 @@ internal fun SubjectContent(
     onOpenChapter: (topicId: Long) -> Unit,
     onAddChapter: () -> Unit,
     editing: BookEditing,
+    subjectEditing: SubjectEditing,
     modifier: Modifier = Modifier,
     /** The next one in this subject. */
     exam: PlannedExam? = null,
@@ -148,7 +157,7 @@ internal fun SubjectContent(
                 reader = reader,
                 onBack = onBack,
                 color = ink,
-                menu = { if (chapters != null) SubjectMenu(openBook, onAddBook = { isAddingBook = true }, onAddExam = onOpenExam.takeIf { exam == null }, editing) },
+                menu = { if (chapters != null) SubjectMenu(subjectTitle(subject.name), shelf, openBook, { isAddingBook = true }, onOpenExam.takeIf { exam == null }, editing, subjectEditing) },
             )
         }
         if (chapters == null) return@Column // still being read from the database
@@ -198,7 +207,17 @@ internal fun SubjectContent(
 }
 
 @Composable
-private fun SubjectMenu(openBook: BookEntity?, onAddBook: () -> Unit, onAddExam: (() -> Unit)?, editing: BookEditing) {
+private fun SubjectMenu(
+    subjectName: String,
+    shelf: List<BookEntity>,
+    openBook: BookEntity?,
+    onAddBook: () -> Unit,
+    onAddExam: (() -> Unit)?,
+    editing: BookEditing,
+    subjectEditing: SubjectEditing,
+) {
+    var isRenamingSubject by remember { mutableStateOf(false) }
+    var isDeletingSubject by remember { mutableStateOf(false) }
     var isRenaming by remember { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
     MenuButton(
@@ -212,10 +231,26 @@ private fun SubjectMenu(openBook: BookEntity?, onAddBook: () -> Unit, onAddExam:
                 MenuChoice(stringResource(R.string.chapter_edit_poem, book.title), "rename_book") { isRenaming = true },
                 MenuChoice(stringResource(R.string.chapter_delete_poem, book.title), "delete_book") { isDeleting = true },
             )
-        }.orEmpty(),
+        }.orEmpty() + listOfNotNull(
+            MenuChoice(stringResource(R.string.chapter_edit_poem, subjectName), "rename_subject") { isRenamingSubject = true },
+            // The last subject stays: lessons and exams need one.
+            MenuChoice(stringResource(R.string.chapter_delete_poem, subjectName), "delete_subject") { isDeletingSubject = true }
+                .takeIf { subjectEditing.otherNames.isNotEmpty() },
+        ),
     )
+    if (isRenamingSubject) {
+        RenameDialog(stringResource(R.string.subject_name), subjectName, subjectEditing.otherNames, onDismiss = { isRenamingSubject = false }) { name ->
+            isRenamingSubject = false
+            if (name != subjectName) subjectEditing.onRename(name) // "गणित" is only how "Maths" is shown
+        }
+    }
+    if (isDeletingSubject) {
+        ConfirmDelete(stringResource(R.string.delete_title, subjectName), stringResource(R.string.delete_subject_text), onDismiss = { isDeletingSubject = false }) {
+            subjectEditing.onDelete()
+        }
+    }
     if (isRenaming && openBook != null) {
-        RenameBookDialog(openBook.title, onDismiss = { isRenaming = false }) { title ->
+        RenameDialog(stringResource(R.string.book_name), openBook.title, (shelf - openBook).map { it.title }, onDismiss = { isRenaming = false }) { title ->
             isRenaming = false
             editing.onRename(openBook, title)
         }

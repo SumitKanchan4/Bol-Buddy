@@ -731,6 +731,22 @@ class PracticeDataRepository(
         syllabusDao.deleteBook(bookId)
     }
 
+    suspend fun renameChapter(topicId: Long, title: String) = syllabusDao.renameTopic(topicId, title.trim())
+
+    /** The language stays, except that English and Hindi have their own. */
+    suspend fun renameSubject(subjectId: Long, name: String) {
+        val subject = syllabusDao.getSubjectById(subjectId) ?: return
+        syllabusDao.renameSubject(subjectId, name.trim(), ClassCatalog.defaultLanguageForSubject(name, subject.languageTag))
+    }
+
+    /** Deletes a subject with its books, exams and everything practised in them. Tables and picture rounds belong to the child and stay. */
+    suspend fun deleteSubject(subjectId: Long) = database.withTransaction {
+        sessionDao.deletePracticeOfSubject(subjectId, listOf(MODE_POEMS, MODE_STUDY_QA))
+        sessionDao.forgetSubject(subjectId)
+        poemDao.deletePoemsOfSubject(subjectId) // the database itself would keep them, on no page
+        syllabusDao.deleteSubject(subjectId)
+    }
+
     override suspend fun getWeakestQuestionsFirst(topicId: Long, questionType: StudyQuestionType?): List<StudyQuestionEntity> =
         studyQuestionDao.getWeakestFirst(topicId, questionType?.name)
 

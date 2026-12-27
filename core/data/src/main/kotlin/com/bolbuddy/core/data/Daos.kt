@@ -193,6 +193,15 @@ interface SyllabusDao {
     @Query("DELETE FROM books WHERE id = :bookId")
     suspend fun deleteBook(bookId: Long)
 
+    @Query("UPDATE topics SET title = :title WHERE id = :topicId")
+    suspend fun renameTopic(topicId: Long, title: String)
+
+    @Query("UPDATE subjects SET name = :name, languageTag = :languageTag WHERE id = :subjectId")
+    suspend fun renameSubject(subjectId: Long, name: String, languageTag: String)
+
+    @Query("DELETE FROM subjects WHERE id = :subjectId")
+    suspend fun deleteSubject(subjectId: Long)
+
     @Query("DELETE FROM topics WHERE id = :topicId")
     suspend fun deleteTopicById(topicId: Long)
 
@@ -301,6 +310,9 @@ interface PoemDao {
 
     @Query("DELETE FROM poem_items WHERE topicId = :topicId")
     suspend fun deletePoemsByTopic(topicId: Long)
+
+    @Query("DELETE FROM poem_items WHERE topicId IN (SELECT id FROM chapters WHERE subjectId = :subjectId)")
+    suspend fun deletePoemsOfSubject(subjectId: Long)
 
     @Query("DELETE FROM poem_items WHERE topicId IN (SELECT id FROM topics WHERE bookId = :bookId)")
     suspend fun deletePoemsOfBook(bookId: Long)
@@ -487,6 +499,12 @@ interface PracticeSessionDao {
             "WHERE profileId = :profileId AND mode = :mode AND redCount = 0 AND accuracyPercent >= :minPercent",
     )
     fun observeCleanTargets(profileId: Long, mode: String, minPercent: Int): Flow<List<String>>
+
+    @Query("DELETE FROM practice_sessions WHERE mode IN (:modes) AND (subjectId = :subjectId OR topicId IN (SELECT id FROM chapters WHERE subjectId = :subjectId))")
+    suspend fun deletePracticeOfSubject(subjectId: Long, modes: List<String>)
+
+    @Query("UPDATE practice_sessions SET subjectId = NULL WHERE subjectId = :subjectId")
+    suspend fun forgetSubject(subjectId: Long)
 
     /** Each kind of practice since [fromEpochMs], once for every sitting. */
     @Query(

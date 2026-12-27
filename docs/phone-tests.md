@@ -38,6 +38,7 @@ Automated tests cannot hear a child or judge how a page feels. Tick a line when 
 
 ## Books, plan and practice
 * [ ] A second book in one subject, from the menu of the Subject page
+* [ ] A chapter and a subject get a new name, from the three dots at the top. A subject can be removed
 * [ ] A lesson planned by subject, chapter and what, with a length. It ends when the time is over
 * [ ] Status line of a chapter after practice
 
