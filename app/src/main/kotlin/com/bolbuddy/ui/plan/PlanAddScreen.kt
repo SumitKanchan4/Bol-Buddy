@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -26,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +66,7 @@ import com.bolbuddy.ui.components.DownButton
 import com.bolbuddy.ui.components.Dropdown
 import com.bolbuddy.ui.components.GoldButton
 import com.bolbuddy.ui.components.PageHeader
+import com.bolbuddy.ui.components.PickTile
 import com.bolbuddy.ui.components.RoundButton
 import com.bolbuddy.ui.components.currentLocale
 import com.bolbuddy.ui.components.rememberPageReader
@@ -73,6 +76,8 @@ import com.bolbuddy.ui.home.subjectTitle
 import com.bolbuddy.ui.home.subjectVisualStyle
 import com.bolbuddy.ui.theme.BolBuddyColors
 import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.TextStyle
 
 private const val MINUTES_IN_AN_HOUR = 60
@@ -92,18 +97,21 @@ private val DayNameHeight = 48.dp
 private val HourNameWidth = 48.dp
 private val QuestionWidth = 84.dp
 
-/** Puts one lesson into the timetable: which book, what to do, on which days and when. */
+/** Puts one lesson into the timetable: which book, what to do, and when, either every week or on one day. */
 @Composable
 internal fun PlanAddScreen(
     /** What can be planned, or `null` until it is read from the database. */
     choices: List<PlanChoice>?,
     onSave: (PlanTarget, weekdays: Set<Int>, minuteOfDay: Int, minutes: Int) -> Unit,
     onBack: () -> Unit,
+    onSaveOnce: (PlanTarget, day: LocalDate, minuteOfDay: Int, minutes: Int) -> Unit = { _, _, _, _ -> },
+    today: LocalDate = LocalDate.now(),
     /** The timetable as it is, to see what is free. */
     planned: List<PlannedLesson> = emptyList(),
     /** The chapter this page was opened from, if any. */
     startTopicId: Long? = null,
-    startWeekday: Int? = null,
+    startDay: LocalDate? = null,
+    startsOnce: Boolean = false,
     startTable: Int = TableSessionEngine.MIN_TABLE,
     ttsEngine: TtsEngine? = null,
 ) {
@@ -123,7 +131,12 @@ internal fun PlanAddScreen(
         var pickedTopicId by rememberSaveable { mutableStateOf(startTopicId) }
         var pickedKind by rememberSaveable { mutableStateOf<String?>(null) }
         var table by rememberSaveable { mutableIntStateOf(startTable) }
-        var weekdays by rememberSaveable { mutableStateOf(listOfNotNull(startWeekday)) }
+        var weekdays by rememberSaveable { mutableStateOf(listOfNotNull(startDay?.dayOfWeek?.value)) }
+        var isOnce by rememberSaveable { mutableStateOf(startsOnce) }
+        // This week also shows days that are over.
+        var onlyEpochDay by rememberSaveable { mutableStateOf(startDay?.takeIf { it >= today }?.toEpochDay()) }
+        val onlyDay = onlyEpochDay?.let(LocalDate::ofEpochDay)
+        var month by remember { mutableStateOf(YearMonth.from(onlyDay ?: today)) }
         var minuteOfDay by rememberSaveable { mutableIntStateOf(USUAL_START) }
         var minutes by rememberSaveable { mutableIntStateOf(USUAL_LENGTH) }
 
@@ -185,22 +198,46 @@ internal fun PlanAddScreen(
                 Choice(R.string.plan_starts) { label -> StartTime(label, minuteOfDay) { minuteOfDay = it } }
                 Choice(R.string.plan_length) { LessonLength(minutes) { minutes = it } }
             }
-            WeekPreview(
-                planned = planned,
-                weekdays = weekdays,
-                minuteOfDay = minuteOfDay,
-                minutes = minutes,
-                name = chapter?.let { subjectTitle(it.subjectName) } ?: tableTitle(table),
-                color = chapter?.let { subjectVisualStyle(it.subjectName).cover } ?: BolBuddyColors.Slate,
-                onToggleDay = { day -> weekdays = if (day in weekdays) weekdays - day else weekdays + day },
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.selectableGroup()) {
+                PickTile(stringResource(R.string.plan_weekly), !isOnce, { isOnce = false }, Modifier.weight(1f).testTag("plan_weekly"))
+                PickTile(stringResource(R.string.plan_once), isOnce, { isOnce = true }, Modifier.weight(1f).testTag("plan_once"))
+            }
+            if (isOnce) {
+                Column {
+                    MonthSwitch(today, month) { month = it }
+                    MonthCard(
+                        month = month,
+                        picked = onlyDay,
+                        look = { day ->
+                            DayLook(
+                                description = day.written(DAY_AND_MONTH_PATTERN),
+                                background = if (day == onlyDay) BolBuddyColors.StarGold else BolBuddyColors.PageBackground,
+                                dots = planned.filter { it.isOn(day) }.map { it.color },
+                                isOpen = day >= today,
+                            )
+                        },
+                        onPick = { onlyEpochDay = it.toEpochDay() },
+                    )
+                }
+            } else {
+                WeekPreview(
+                    planned = planned.filter { it.onlyDay == null },
+                    weekdays = weekdays,
+                    minuteOfDay = minuteOfDay,
+                    minutes = minutes,
+                    name = chapter?.let { subjectTitle(it.subjectName) } ?: tableTitle(table),
+                    color = chapter?.let { subjectVisualStyle(it.subjectName).cover } ?: BolBuddyColors.Slate,
+                    onToggleDay = { day -> weekdays = if (day in weekdays) weekdays - day else weekdays + day },
+                )
+            }
         }
 
         val lesson = chapter?.title ?: tableTitle(table)
         val time = clockTime(minuteOfDay)
-        val summary = when (weekdays.size) {
-            0 -> stringResource(R.string.plan_pick_day)
-            DayOfWeek.entries.size -> stringResource(R.string.plan_sum_daily, lesson, time, minutes)
+        val summary = when {
+            isOnce -> onlyDay?.let { stringResource(R.string.plan_sum_once, lesson, time, it.written(DAY_AND_MONTH_PATTERN), minutes) } ?: stringResource(R.string.plan_pick_date)
+            weekdays.isEmpty() -> stringResource(R.string.plan_pick_day)
+            weekdays.size == DayOfWeek.entries.size -> stringResource(R.string.plan_sum_daily, lesson, time, minutes)
             else -> {
                 val names = weekdays.sorted().map { DayOfWeek.of(it).getDisplayName(TextStyle.FULL, currentLocale()) }
                 stringResource(R.string.plan_sum, lesson, time, spokenList(names), minutes)
@@ -209,7 +246,8 @@ internal fun PlanAddScreen(
         val target = chapter?.let { PlanTarget(topicId = it.topicId, kind = kind) } ?: PlanTarget(tableNumber = table)
         // Planning the same lesson again only moves it, so it is never in its own way.
         val clash = planned.firstOrNull {
-            it.weekday in weekdays && it.target != target &&
+            val isSameDay = if (isOnce) onlyDay != null && it.isOn(onlyDay) else it.weekday in weekdays && (it.onlyDay ?: today) >= today
+            isSameDay && it.target != target &&
                 minuteOfDay < it.minuteOfDay + (it.minutes ?: USUAL_LENGTH) && it.minuteOfDay < minuteOfDay + minutes
         }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
@@ -229,10 +267,10 @@ internal fun PlanAddScreen(
             GoldButton(
                 text = stringResource(R.string.plan_save),
                 onClick = {
-                    if (weekdays.isEmpty()) {
-                        reader.toggle(summary) // says what is missing
-                    } else {
-                        onSave(target, weekdays.toSet(), minuteOfDay, minutes)
+                    when {
+                        isOnce && onlyDay != null -> onSaveOnce(target, onlyDay, minuteOfDay, minutes)
+                        isOnce || weekdays.isEmpty() -> reader.toggle(summary) // says what is missing
+                        else -> onSave(target, weekdays.toSet(), minuteOfDay, minutes)
                     }
                 },
                 modifier = Modifier.fillMaxWidth().testTag("plan_save_button"),

@@ -27,7 +27,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ExamChapterEntity::class,
     ],
     views = [Chapter::class],
-    version = 13,
+    version = 14,
     exportSchema = false,
 )
 abstract class BolBuddyDatabase : RoomDatabase() {
@@ -370,8 +370,14 @@ abstract class BolBuddyDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds lessons for a single day. All those there are repeat every week. */
+        val MIGRATION_13_14: Migration = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) =
+                db.execSQL("ALTER TABLE `plan_items` ADD COLUMN `onlyOnEpochDay` INTEGER DEFAULT NULL")
+        }
+
         val ALL_MIGRATIONS: Array<Migration> =
-            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
 
         fun create(context: Context): BolBuddyDatabase =
             Room.databaseBuilder(

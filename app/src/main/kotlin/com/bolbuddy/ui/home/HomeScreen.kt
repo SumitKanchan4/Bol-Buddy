@@ -67,7 +67,7 @@ fun HomeScreen(
     onStartLesson: (topicId: Long) -> Unit = {},
     onStartTable: (tableNumber: Int) -> Unit = {},
     onStartPlanned: (PlanTarget, minutes: Int?) -> Unit = { _, _ -> },
-    onAddToPlan: (topicId: Long?, weekday: Int?) -> Unit = { _, _ -> },
+    onAddToPlan: (topicId: Long?, day: LocalDate?, isOnce: Boolean) -> Unit = { _, _, _ -> },
     onRemoveFromPlan: (lessonId: Long) -> Unit = {},
     /** Opens all exams of the year, or one of the big ones. */
     onOpenExams: (roundId: Long?) -> Unit = {},
@@ -160,7 +160,7 @@ fun HomeScreen(
                 onPractise = { type -> onStartStudyQuiz(chapter.id, type) },
                 onPractisePoem = onSelectPoem,
                 onAddMore = { guardWithParentLock(addMaterialLabel) { addToTopic = chapter.id } },
-                onPlan = { onAddToPlan(chapter.id, null) },
+                onPlan = { onAddToPlan(chapter.id, null, false) },
                 editing = ChapterEditing(
                     onEditQuestions = { guardWithParentLock(changeChapterLabel) { onEditStudyChapter(chapter.id) } },
                     onEditPoem = { poem -> guardWithParentLock(changeChapterLabel) { onEditPoem(poem) } },
@@ -350,7 +350,7 @@ fun HomeScreen(
                     plan = uiState.plan,
                     reader = reader,
                     onOpenLesson = { lesson -> lesson.target.topicId?.let(onOpenChapter) ?: onOpenTables() },
-                    onAdd = { weekday -> onAddToPlan(null, weekday) },
+                    onAdd = { day, isOnce -> onAddToPlan(null, day, isOnce) },
                     onRemoveLesson = onRemoveFromPlan,
                     onAddTest = { day -> onOpenExam(null, null, day) },
                     onOpenExams = onOpenExams,

@@ -103,6 +103,20 @@ class LessonRemindersTest {
     }
 
     @Test
+    fun aSingleLessonIsAnnouncedOnItsDayOnly() = runBlocking {
+        preferences.update { it.copy(remindersEnabled = true) }
+        val start = LocalDateTime.now().plusMinutes(9).withSecond(0).withNano(0)
+        val riya = repository.createProfile("Riya", "Class 4")
+        fun minuteOfDay() = start.hour * 60 + start.minute
+        repository.addToPlanOnce(riya.id, PlanTarget(tableNumber = 7), start.toLocalDate().plusWeeks(1), minuteOfDay())
+        reminders.remind(meantFor = start.minusMinutes(10))
+        assertEquals(0, shown().size)
+        repository.addToPlanOnce(riya.id, PlanTarget(tableNumber = 7), start.toLocalDate(), minuteOfDay())
+        reminders.remind(meantFor = start.minusMinutes(10))
+        assertEquals(1, shown().size)
+    }
+
+    @Test
     fun nothingComesWhenRemindersAreOffOrTheLessonIsLater() = runBlocking {
         val start = planTable(minutesFromNow = 9)
         reminders.remind(meantFor = start.minusMinutes(10)) // not asked yet

@@ -179,7 +179,7 @@
     <string name="plan_read_free">आज %1$s है। कुछ तय नहीं है।</string>
     <string name="plan_read_exam">%1$s अगली परीक्षा %2$s की है, %3$s को।</string>
     <string name="plan_add">टाइम-टेबल में जोड़ो</string>
-    <string name="plan_add_read">विषय, पाठ और काम चुनो। फिर समय चुनो और दिन दबाओ।</string>
+    <string name="plan_add_read">विषय, पाठ और काम चुनो। फिर समय चुनो, और हर हफ़्ते या सिर्फ़ एक बार। फिर दिन दबाओ।</string>
     <string name="plan_what">क्या करना है</string>
     <string name="plan_everything">सब कुछ</string>
     <string name="plan_poem">कविता</string>
@@ -201,11 +201,15 @@
     <string name="plan_pick_day">कम से कम एक दिन चुनो।</string>
     <string name="plan_sum">%1$s, %2$s, %4$d मिनट, हर %3$s।</string>
     <string name="plan_sum_daily">%1$s, %2$s, %3$d मिनट, हर दिन।</string>
+    <string name="plan_sum_once">%1$s, %2$s, %4$d मिनट, %3$s को।</string>
+    <string name="plan_pick_date">पाठ का दिन दबाओ।</string>
+    <string name="plan_weekly">हर हफ़्ते</string>
+    <string name="plan_once">सिर्फ़ एक बार</string>
     <string name="plan_save">टाइम-टेबल में डालो</string>
     <string name="plan_no_chapters">पहले किसी पाठ में सवाल, शब्द या कविता जोड़ो। फिर यहाँ उसका समय तय कर सकते हो।</string>
 
     <string name="plan_add_which">क्या जोड़ना है?</string>
-    <string name="plan_add_lesson">हर हफ़्ते का पाठ</string>
+    <string name="plan_add_lesson">एक पाठ</string>
     <string name="exams_title">इस साल की परीक्षाएँ</string>
     <string name="exams_read">ये इस साल की परीक्षाएँ हैं। दिन जोड़ने के लिए किसी एक पर दबाओ। क्लास टेस्ट नीचे हैं।</string>
     <string name="exams_read_empty">साल की बड़ी परीक्षाएँ अभी जोड़ो। सही दिन बाद में भी डाल सकते हो।</string>

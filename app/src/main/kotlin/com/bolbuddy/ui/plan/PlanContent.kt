@@ -101,7 +101,8 @@ internal fun PlanContent(
     plan: StudyPlan?,
     reader: PageReader,
     onOpenLesson: (PlannedLesson) -> Unit,
-    onAdd: (weekday: Int) -> Unit,
+    /** A lesson on this day: only then, or every week. */
+    onAdd: (day: LocalDate, isOnce: Boolean) -> Unit,
     onRemoveLesson: (lessonId: Long) -> Unit,
     onAddTest: (day: LocalDate?) -> Unit,
     /** Opens the exams of the year, or one of them. */
@@ -173,7 +174,7 @@ internal fun PlanContent(
             choices = listOf(
                 SheetChoice(stringResource(R.string.plan_add_lesson), R.drawable.ic_book, "plan_add_lesson") {
                     isAdding = false
-                    onAdd(picked.dayOfWeek.value)
+                    onAdd(picked, isMonth) // the month shows dates, the week weekdays
                 },
                 SheetChoice(stringResource(R.string.exam_add), R.drawable.ic_plan, "plan_add_exam") {
                     isAdding = false
@@ -345,7 +346,7 @@ private fun LessonRow(lesson: PlannedLesson, isDone: Boolean, onOpen: (PlannedLe
         Box(Modifier.size(width = 34.dp, height = 40.dp).notebookCover(lesson.color, subjectVisualStyle(lesson.subjectName.orEmpty()).ruling))
         Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 6.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = BolBuddyColors.NeutralInk)
-            val details = listOfNotNull(lesson.target.kind?.let { kindTitle(it) }, lesson.minutes?.let { stringResource(R.string.plan_minutes, it) })
+            val details = listOfNotNull(lesson.target.kind?.let { kindTitle(it) }, lesson.minutes?.let { stringResource(R.string.plan_minutes, it) }, lesson.onlyDay?.let { stringResource(R.string.plan_once) })
             if (details.isNotEmpty()) {
                 Text(details.joinToString(), style = MaterialTheme.typography.bodySmall, color = BolBuddyColors.MutedText)
             }

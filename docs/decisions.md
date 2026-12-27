@@ -42,6 +42,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ADR-036 | Encrypted backup | Sent only when the phone encrypts it: Android 9 and a screen lock | Active |
 | ADR-037 | Learn it with Mithu | A chapter is read out line by line before it is practised; nothing is asked or marked | Active |
 | ADR-038 | PDF files | Chosen pages are drawn as pictures and read like photos; no new library | Active |
+| ADR-039 | Lesson on one day | "Every week" or "Only once" in the same form | Active |
 
 ---
 
@@ -157,7 +158,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **Home:** On a day with a plan, the pile shows that plan with the times, and what is done moves to the end. On a day without one, it stays as before: the most neglected chapters and the next table.
 * **Settings:** `Plan` takes its tab (ADR-017). Settings opens from "For parents" under the child's name, still behind the parent check.
 * **Changes to the prototype:** Exams are added by tapping a day in the month, because the prototype showed exams but no way to enter them. Later months can be opened. Every lesson and exam has a remove button that asks first. "Another time" opens the phone's own clock.
-* **Not included:** Lessons for one single date. Reminders and adding exams: see ADR-032.
+* **Lessons for one single date:** see ADR-039. Reminders and adding exams: see ADR-032.
 
 ### ADR-024: "Who Is Studying?" and "For Parents"
 * **Decision:** Tapping the child's name opens one notebook per child. `Settings` and the menu under the name are gone: "For parents" holds the language, the children, the switches, the downloads, and privacy. Its door always asks a sum, so nothing inside asks again, not even the backup switch (ADR-018). `Parent lock` adds the same sum before books are changed or a child is added. A wrong answer brings a new sum.
@@ -254,7 +255,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **Rule:** Any practice of the lesson on the same day is enough, as on the plan (`PlanTarget.isDoneBy`). A lesson counts only when its time and length are over. A lesson moved on the day itself counts once, at its new time.
 * **History:** Database version 12 adds `addedAtEpochMs` and `removedAtEpochMs` to `plan_items` (`MIGRATION_11_12`). A lesson taken out or moved keeps its row, so earlier weeks stay true. Done or missed is counted, never stored. Lessons planned before this version count from the update, because their start was never saved.
 * **Limits:** Deleting a chapter also deletes its planned lessons from the history. As everywhere in Reports, only this year's class is shown.
-* **Left out:** Telling the parent about a missed lesson, and lessons for one single date.
+* **Left out:** Telling the parent about a missed lesson.
 
 ### ADR-035: Exams This Year
 * **Why:** Indian schools hold three or four big exams a year and class tests in between, and parents often get the dates at the start of the year. The old form took five or six taps for each exam. It replaces the exam form of ADR-032.
@@ -289,3 +290,9 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **Also fixed:** The scanner now and then loses the space after a dash ("shelter -a safe place"). That line is now read as a word with its meaning.
 * **Privacy:** The file is copied into the app's cache, never sent, and removed by a later scan once it is a day old.
 * **Limits:** A file with a password does not open; the page says what to do. One PDF at a time.
+
+### ADR-039: A Lesson on One Day Only
+* **Why:** "Revise Chapter 3 this Saturday", for example before a test, had no place in a timetable that repeats every week.
+* **What:** The form for a lesson asks "Every week" or "Only once". Once shows a month instead of the week, with dots for what is planned already. Adding from the month starts with "Only once" and the marked day, adding from the week with "Every week".
+* **Data:** Database version 14 adds `plan_items.onlyOnEpochDay` (`MIGRATION_13_14`), empty for all lessons there are. `weekday` stays filled, so one query and one order serve both kinds. Reports counts it once, on its day. The reminder is asked for even when the day is weeks away.
+* **Beside a weekly one:** The same lesson may stand on the same day twice, at two times. Practising it marks both as done, and Reports counts one.

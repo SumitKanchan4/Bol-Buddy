@@ -42,6 +42,7 @@ Automated tests cannot hear a child or judge how a page feels. Tick a line when 
 * [ ] A second book in one subject, from the menu of the Subject page
 * [ ] A chapter and a subject get a new name, from the three dots at the top. A subject can be removed
 * [ ] A lesson planned by subject, chapter and what, with a length. It ends when the time is over
+* [ ] A lesson for one day only, from the month: it stands on that day, not a week later, and the reminder comes
 * [ ] Status line of a chapter after practice
 
 ## Reminders and exams

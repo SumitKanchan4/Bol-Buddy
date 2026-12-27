@@ -415,20 +415,20 @@ interface PlanDao {
 
     @Query(
         "UPDATE plan_items SET removedAtEpochMs = :now WHERE removedAtEpochMs IS NULL AND profileId = :profileId AND weekday IN (:weekdays) " +
-            "AND topicId IS :topicId AND kind IS :kind AND tableNumber IS :tableNumber",
+            "AND topicId IS :topicId AND kind IS :kind AND tableNumber IS :tableNumber AND onlyOnEpochDay IS :onlyOnEpochDay",
     )
-    suspend fun endSameLesson(profileId: Long, weekdays: Set<Int>, topicId: Long?, kind: String?, tableNumber: Int?, now: Long)
+    suspend fun endSameLesson(profileId: Long, weekdays: Set<Int>, topicId: Long?, kind: String?, tableNumber: Int?, onlyOnEpochDay: Long?, now: Long)
 
     @Insert
     suspend fun insertLessons(lessons: List<PlanItemEntity>)
 
-    /** Planning the same lesson again on the same day moves it to the new time. */
+    /** Planning the same lesson again on the same day moves it to the new time. A single lesson and a weekly one leave each other alone. */
     @Transaction
-    suspend fun putLessons(profileId: Long, weekdays: Set<Int>, minuteOfDay: Int, minutes: Int?, target: PlanTarget, now: Long) {
-        endSameLesson(profileId, weekdays, target.topicId, target.kind, target.tableNumber, now)
+    suspend fun putLessons(profileId: Long, weekdays: Set<Int>, minuteOfDay: Int, minutes: Int?, target: PlanTarget, onlyOnEpochDay: Long?, now: Long) {
+        endSameLesson(profileId, weekdays, target.topicId, target.kind, target.tableNumber, onlyOnEpochDay, now)
         insertLessons(
             weekdays.map {
-                PlanItemEntity(profileId = profileId, weekday = it, minuteOfDay = minuteOfDay, minutes = minutes, target = target, addedAtEpochMs = now)
+                PlanItemEntity(profileId = profileId, weekday = it, minuteOfDay = minuteOfDay, minutes = minutes, target = target, addedAtEpochMs = now, onlyOnEpochDay = onlyOnEpochDay)
             },
         )
     }

@@ -478,6 +478,11 @@ class HomeViewModel(
         viewModelScope.launch { dataRepository.addToPlan(profileId, target, weekdays, minuteOfDay, minutes) }
     }
 
+    fun addToPlanOnce(target: PlanTarget, day: LocalDate, minuteOfDay: Int, minutes: Int) {
+        val profileId = _uiState.value.profile?.id ?: return
+        viewModelScope.launch { dataRepository.addToPlanOnce(profileId, target, day, minuteOfDay, minutes) }
+    }
+
     fun removeFromPlan(lessonId: Long) {
         viewModelScope.launch { dataRepository.removeFromPlan(lessonId) }
     }

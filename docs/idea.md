@@ -68,7 +68,7 @@
 
 ## Timetable
 
-- Parents/kids can plan the week and the month, so that studies are planned better
+- Parents/kids can plan the week and the month, so that studies are planned better. A lesson repeats every week, or stands on one day only
 - All exams of the year stand on one page: the three or four big ones with their first and last day, which most parents know at the start of the year, and the class tests. A big exam opens as a date sheet, where one tap gives a subject its day. What will be asked can be added later: some chapters or the whole subject. From then on the subject shows how much is learnt, and always the days left
 - A counter in the notifications before each planned lesson: from 15 minutes before, back at 10 and 5 minutes if it was removed. Asked for the first time the app opens, and changed in the settings
 
@@ -89,5 +89,4 @@
 ## Still to be decided
 
 - Where the correct answers come from when the parent cannot provide them
-- Whether the app can hear single letters well enough for spelling (b, d, e, p, t sound alike). Tapping the letters is the backup. How Hindi words are spelled is also open
-- Language of the app's own screens (only English today), and whether they are also read aloud
+- Whether the app can hear single letters well enough for spelling (b, d, e, p, t sound alike). Tapping the letters is the backup, and Hindi words are always tapped

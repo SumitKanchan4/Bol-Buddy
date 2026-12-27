@@ -555,6 +555,34 @@ class BolBuddyDatabaseTest {
     }
 
     @Test
+    fun aSingleLessonIsOnItsDayAloneAndLeavesTheWeeklyOnesInPeace() = runTest {
+        val monday = LocalDate.of(2026, 1, 12)
+        fun goTo(day: LocalDate, hour: Int) {
+            nowMs = day.atTime(hour, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+        }
+        val kid = repository.createProfile(name = "Riya", initialClass = "Class 4")
+        val table = PlanTarget(tableNumber = 7)
+        suspend fun plan() = repository.observePlan(kid.id, "Class 4", monday, ZoneOffset.UTC).first()
+        suspend fun hoursOn(day: LocalDate) = plan().lessonsOn(day).map { it.minuteOfDay / 60 }
+        val saturday = monday.plusDays(5)
+
+        goTo(monday, 8)
+        repository.addToPlan(kid.id, table, setOf(6), 17 * 60)
+        repository.addToPlanOnce(kid.id, table, saturday.plusWeeks(1), 9 * 60, minutes = 20)
+        repository.addToPlanOnce(kid.id, table, saturday.plusWeeks(1), 10 * 60, minutes = 20) // again: only the time changes
+        repository.addToPlanOnce(kid.id, table, saturday.plusWeeks(2), 11 * 60)
+        repository.addToPlan(kid.id, table, setOf(6), 18 * 60)
+        assertEquals(listOf(listOf(18), listOf(10, 18), listOf(11, 18), listOf(18)), (0L..3L).map { hoursOn(saturday.plusWeeks(it)) })
+
+        // In Reports it is missed or done once, on its day.
+        val chapter = repository.ensureChapter(repository.ensureSubjectForClass(kid.id, "Class 4", "English", "en").id, "The Banyan Tree")
+        repository.addToPlanOnce(kid.id, PlanTarget(topicId = chapter.id), monday.plusDays(1), 15 * 60, minutes = 20)
+        goTo(monday.plusWeeks(6), 8)
+        val chapterDays = repository.observePastLessons(kid.id, "Class 4", from = null, ZoneOffset.UTC).first().filter { it.lesson.target.topicId == chapter.id }
+        assertEquals(listOf(monday.plusDays(1) to false), chapterDays.map { it.day to it.isDone })
+    }
+
+    @Test
     fun migratesV8KeepingEveryRow() = migratesKeepingEveryRow(from = 8)
 
     @Test
@@ -614,6 +642,7 @@ class BolBuddyDatabaseTest {
             assertEquals(listOf("7, 20000, -, 0"), rows("SELECT subjectId, epochDay, roundId, isWholeSubject FROM exams"))
             // When these lessons were planned was never saved: they count from the update on, and none is missed before it.
             assertEquals(listOf("1"), rows("SELECT COUNT(DISTINCT addedAtEpochMs) FROM plan_items WHERE addedAtEpochMs >= $startedAt AND removedAtEpochMs IS NULL"))
+            assertEquals(listOf("2"), rows("SELECT COUNT(*) FROM plan_items WHERE onlyOnEpochDay IS NULL")) // they all repeat
             assertEquals(emptyList<PastLesson>(), PracticeDataRepository(migrated).observePastLessons(1L, "Class 4", from = null).first())
             assertEquals(emptyList<String>(), rows("PRAGMA foreign_key_check"))
 

@@ -117,7 +117,7 @@ class PlanUiTest {
                     ttsEngine = voice,
                     onOpenChapter = { asked += "chapter $it" },
                     onOpenTables = { asked += "tables" },
-                    onAddToPlan = { topicId, weekday -> asked += "add $topicId $weekday" },
+                    onAddToPlan = { topicId, day, isOnce -> asked += "add $topicId $day $isOnce" },
                     onRemoveFromPlan = { asked += "remove $it" },
                 )
             }
@@ -146,7 +146,7 @@ class PlanUiTest {
         scrollClearOfAddButton("plan_remove_2").performClick()
         composeRule.onNodeWithText("Take out Table of 6?").assertIsDisplayed()
         composeRule.onNodeWithTag("confirm_delete").performClick()
-        assertEquals(listOf("chapter 12", "tables", "add null 7", "remove 2"), asked)
+        assertEquals(listOf("chapter 12", "tables", "add null 2026-01-18 false", "remove 2"), asked)
     }
 
     @Test
@@ -481,8 +481,55 @@ class PlanUiTest {
     }
 
     @Test
+    fun aLessonCanBePlannedForOneDayOnly() {
+        val voice = FakeVoice(TtsVoiceAvailability.READY)
+        val saved = mutableListOf<Pair<PlanTarget, LocalDate>>()
+        val once = plan.lessons[1].copy(id = 9, weekday = 6, minuteOfDay = 17 * 60, onlyOnEpochDay = wednesday.plusDays(10).toEpochDay())
+        composeRule.setContent {
+            BolBuddyTheme {
+                PlanAddScreen(
+                    choices, { _, _, _, _ -> error("not every week") }, onBack = {}, onSaveOnce = { target, day, _, _ -> saved += target to day },
+                    today = wednesday, planned = listOf(once), startTopicId = 12, startDay = monday, ttsEngine = voice,
+                )
+            }
+        }
+        composeRule.onNodeWithTag("plan_weekday_1").performScrollTo().assertIsOn()
+        composeRule.onNodeWithTag("plan_once").performScrollTo().performClick()
+        composeRule.onNodeWithTag("plan_save_button").performClick() // Monday is over, so no day is chosen yet
+        composeRule.runOnIdle { assertEquals("Tap the day of the lesson." to 0, voice.spoken.single() to saved.size) }
+        composeRule.onNodeWithTag("plan_date_12").performScrollTo().assertIsNotEnabled()
+
+        composeRule.onNodeWithTag("plan_date_17").performScrollTo().performClick()
+        composeRule.onNodeWithTag("plan_summary").assertTextContains("for 20 minutes, on Saturday 17 January.", substring = true)
+        composeRule.onNode(hasText("is at the same time", substring = true)).assertDoesNotExist() // that one is a week later
+        composeRule.onNodeWithTag("plan_date_24").performScrollTo().performClick()
+        composeRule.onNodeWithTag("plan_summary").assertTextContains("is at the same time", substring = true)
+        composeRule.onNodeWithTag("plan_month_next").performScrollTo().performClick()
+        composeRule.onNodeWithTag("plan_date_7").performScrollTo().performClick()
+        composeRule.onNodeWithTag("plan_save_button").performClick()
+        assertEquals(listOf(PlanTarget(12) to LocalDate.of(2026, 2, 7)), saved)
+    }
+
+    @Test
+    fun aSingleLessonStandsOnlyOnItsDayAndTheMonthOffersOne() {
+        val asked = mutableListOf<String>()
+        val once = lesson(9, 6, 9, "English", "The Kind Potter", PlanTarget(11)).copy(onlyOnEpochDay = LocalDate.of(2026, 1, 24).toEpochDay())
+        composeRule.setContent {
+            BolBuddyTheme { HomeScreen(state.copy(plan = plan.copy(lessons = plan.lessons + once)), onAddToPlan = { _, day, isOnce -> asked += "$day $isOnce" }) }
+        }
+        composeRule.onNodeWithTag("plan_day_6").performScrollTo().assertContentDescriptionEquals("Saturday 17 January, 1 lesson planned")
+        composeRule.onNodeWithTag("plan_month").performScrollTo().performClick()
+        composeRule.onNodeWithTag("plan_date_31").performScrollTo().assertContentDescriptionEquals("Saturday 31 January, 1 lesson planned")
+        composeRule.onNodeWithTag("plan_date_24").assertContentDescriptionEquals("Saturday 24 January, 2 lessons planned").performClick()
+        composeRule.onNodeWithTag("plan_lesson_9").assertTextContains("Only once", substring = true)
+        composeRule.onNodeWithTag("plan_add_button").performClick()
+        composeRule.onNodeWithTag("plan_add_lesson").performClick()
+        assertEquals(listOf("2026-01-24 true"), asked)
+    }
+
+    @Test
     fun withNothingSavedOnlyTablesCanBePlanned() {
-        composeRule.setContent { BolBuddyTheme { PlanAddScreen(emptyList(), { _, _, _, _ -> }, onBack = {}, startWeekday = 5) } }
+        composeRule.setContent { BolBuddyTheme { PlanAddScreen(emptyList(), { _, _, _, _ -> }, onBack = {}, startDay = wednesday.plusDays(2), today = wednesday) } }
         composeRule.onNodeWithTag("plan_table").assertIsDisplayed()
         composeRule.onNodeWithText("Add questions, words or a poem", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag("plan_weekday_5").performScrollTo().assertIsOn()
@@ -512,7 +559,7 @@ class PlanUiTest {
     @Test
     fun inHindiAndOnASmallPhoneWithLargeTextEverythingCanBeReached() {
         var added = false
-        composeRule.setContent { InHindi { HomeScreen(state, onAddToPlan = { _, _ -> added = true }) } }
+        composeRule.setContent { InHindi { HomeScreen(state, onAddToPlan = { _, _, isOnce -> added = isOnce }) } }
         composeRule.onNodeWithTag("plan_picked_day").assertTextEquals("बुधवार 14, आज")
         composeRule.onNodeWithTag("plan_month").assertTextEquals("जनवरी").performClick()
         composeRule.onNodeWithTag("plan_add_button").performClick()
@@ -527,7 +574,7 @@ class PlanUiTest {
             InHindi {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
                     Box(Modifier.requiredSize(320.dp, 560.dp)) {
-                        PlanAddScreen(choices, { _, _, _, _ -> saved = true }, onBack = {}, startTopicId = 12, startWeekday = 1)
+                        PlanAddScreen(choices, { _, _, _, _ -> saved = true }, onBack = {}, startTopicId = 12, startDay = monday, today = wednesday)
                     }
                 }
             }

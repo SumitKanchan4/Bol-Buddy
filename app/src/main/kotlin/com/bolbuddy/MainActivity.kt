@@ -195,9 +195,10 @@ private object Routes {
 
     const val KIDS = "kids"
     const val PARENTS = "parents"
-    const val PLAN_ADD = "plan_add?topicId={topicId}&weekday={weekday}"
+    const val PLAN_ADD = "plan_add?topicId={topicId}&day={day}&isOnce={isOnce}"
 
-    fun planAdd(topicId: Long?, weekday: Int?): String = "plan_add?topicId=${topicId ?: NO_ID}&weekday=${weekday ?: 0}"
+    fun planAdd(topicId: Long?, day: LocalDate?, isOnce: Boolean): String =
+        "plan_add?topicId=${topicId ?: NO_ID}&day=${day?.toEpochDay() ?: NO_ID}&isOnce=$isOnce"
 
     const val EXAMS = "exams"
     const val DATE_SHEET = "date_sheet/{roundId}"
@@ -438,7 +439,7 @@ fun BolBuddyApp(
                 onStartLesson = { topicId -> launchTopicPractice(topicId) },
                 onStartTable = ::launchTableOrSetup,
                 onStartPlanned = ::launchPlanned,
-                onAddToPlan = { topicId, weekday -> navController.navigate(Routes.planAdd(topicId, weekday)) },
+                onAddToPlan = { topicId, day, isOnce -> navController.navigate(Routes.planAdd(topicId, day, isOnce)) },
                 onRemoveFromPlan = homeViewModel::removeFromPlan,
                 onOpenExam = { examId, subjectId, day -> navController.navigate(Routes.exam(examId, subjectId, day)) },
                 onOpenExams = { roundId -> navController.navigate(roundId?.let(Routes::dateSheet) ?: Routes.EXAMS) },
@@ -764,26 +765,39 @@ fun BolBuddyApp(
                     type = NavType.LongType
                     defaultValue = Routes.NO_ID
                 },
-                navArgument("weekday") {
-                    type = NavType.IntType
-                    defaultValue = 0
+                navArgument("day") {
+                    type = NavType.LongType
+                    defaultValue = Routes.NO_ID
+                },
+                navArgument("isOnce") {
+                    type = NavType.BoolType
+                    defaultValue = false
                 },
             ),
         ) { backStackEntry ->
             val choices by produceState<List<PlanChoice>?>(null, activeProfileId, homeState.activeClass) {
                 value = container.dataRepository.getPlanChoices(activeProfileId, homeState.activeClass)
             }
+            val backToPlan = {
+                homeViewModel.selectTab(HomeTab.PLAN)
+                navController.popBackStack(Routes.HOME, inclusive = false)
+            }
             PlanAddScreen(
                 choices = choices,
+                today = homeState.today,
                 planned = homeState.plan?.lessons.orEmpty(),
                 onSave = { target, weekdays, minuteOfDay, minutes ->
                     homeViewModel.addToPlan(target, weekdays, minuteOfDay, minutes)
-                    homeViewModel.selectTab(HomeTab.PLAN)
-                    navController.popBackStack(Routes.HOME, inclusive = false)
+                    backToPlan()
+                },
+                onSaveOnce = { target, day, minuteOfDay, minutes ->
+                    homeViewModel.addToPlanOnce(target, day, minuteOfDay, minutes)
+                    backToPlan()
                 },
                 onBack = { navController.popBackStack() },
                 startTopicId = backStackEntry.arguments?.getLong("topicId")?.takeIf { it > 0L },
-                startWeekday = backStackEntry.arguments?.getInt("weekday")?.takeIf { it > 0 },
+                startDay = backStackEntry.arguments?.getLong("day")?.takeIf { it != Routes.NO_ID }?.let(LocalDate::ofEpochDay),
+                startsOnce = backStackEntry.arguments?.getBoolean("isOnce") == true,
                 startTable = homeState.nextTable ?: TableSessionEngine.MIN_TABLE,
                 ttsEngine = container.ttsEngine,
             )

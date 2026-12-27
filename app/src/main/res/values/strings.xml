@@ -181,7 +181,7 @@
     <string name="plan_read_free">Today is %1$s. Nothing is planned.</string>
     <string name="plan_read_exam">%1$s The next exam is %2$s, on %3$s.</string>
     <string name="plan_add">Add to the plan</string>
-    <string name="plan_add_read">Choose the subject, the chapter and what to do. Then the time, and tap the days.</string>
+    <string name="plan_add_read">Choose the subject, the chapter and what to do. Then the time, and every week or only once. Then tap the day.</string>
     <string name="plan_what">What</string>
     <string name="plan_everything">Everything</string>
     <string name="plan_poem">Poem</string>
@@ -203,11 +203,15 @@
     <string name="plan_pick_day">Pick at least one day.</string>
     <string name="plan_sum">%1$s at %2$s for %4$d minutes, every %3$s.</string>
     <string name="plan_sum_daily">%1$s at %2$s for %3$d minutes, every day.</string>
+    <string name="plan_sum_once">%1$s at %2$s for %4$d minutes, on %3$s.</string>
+    <string name="plan_pick_date">Tap the day of the lesson.</string>
+    <string name="plan_weekly">Every week</string>
+    <string name="plan_once">Only once</string>
     <string name="plan_save">Put it in the plan</string>
     <string name="plan_no_chapters">Add questions, words or a poem to a chapter first. Then you can plan it here.</string>
 
     <string name="plan_add_which">What do you want to plan?</string>
-    <string name="plan_add_lesson">A lesson, every week</string>
+    <string name="plan_add_lesson">A lesson</string>
     <string name="exams_title">Exams this year</string>
     <string name="exams_read">These are the exams of this year. Tap one to give it its days. Class tests are below.</string>
     <string name="exams_read_empty">Add the big exams of the year now. The exact days can come later.</string>

@@ -246,7 +246,7 @@ class PracticeDataRepository(
                     minuteOfDay = lesson.minuteOfDay,
                     from = maxOf(lesson.addedAtEpochMs, fromEpochMs).toTime(),
                     until = listOfNotNull(timeIsOver, lesson.removedAtEpochMs?.toTime()).min(),
-                ).map { it to lesson }
+                ).filter(lesson::isOn).map { it to lesson }
             }
                 .sortedWith(compareByDescending<Pair<LocalDate, PlannedLesson>> { it.first }.thenByDescending { it.second.minuteOfDay })
                 .distinctBy { (day, lesson) -> day to lesson.target } // moved to a later time on that day: still one lesson
@@ -262,9 +262,13 @@ class PracticeDataRepository(
     suspend fun getPlanChoices(profileId: Long, classLabel: String): List<PlanChoice> =
         planDao.getChoices(profileId, classLabel, PlanTarget.POEM)
 
-    /** Puts [target] into the timetable on every one of [weekdays] (Monday is 1). */
+    /** Puts [target] into the timetable every week, on every one of [weekdays] (Monday is 1). */
     suspend fun addToPlan(profileId: Long, target: PlanTarget, weekdays: Set<Int>, minuteOfDay: Int, minutes: Int? = null) =
-        planDao.putLessons(profileId, weekdays, minuteOfDay, minutes, target, clockMs())
+        planDao.putLessons(profileId, weekdays, minuteOfDay, minutes, target, onlyOnEpochDay = null, clockMs())
+
+    /** Puts [target] into the timetable on [day] alone. */
+    suspend fun addToPlanOnce(profileId: Long, target: PlanTarget, day: LocalDate, minuteOfDay: Int, minutes: Int? = null) =
+        planDao.putLessons(profileId, setOf(day.dayOfWeek.value), minuteOfDay, minutes, target, day.toEpochDay(), clockMs())
 
     suspend fun removeFromPlan(lessonId: Long) = planDao.endLesson(lessonId, clockMs())
 

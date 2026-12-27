@@ -332,7 +332,7 @@ data class ItemAttemptEntity(
 )
 
 /**
- * One lesson of the weekly timetable, on one weekday. It repeats every week.
+ * One lesson of the timetable, on one weekday. It repeats every week, or is there once ([onlyOnEpochDay]).
  * The child is kept here because a times table belongs to no book. Whether a lesson was done is read from the practice.
  * A lesson that is taken out or moved keeps its row, so that Reports still knows what was planned in the weeks before.
  */
@@ -366,6 +366,8 @@ data class PlanItemEntity(
     val addedAtEpochMs: Long,
     /** `null` while it is in the timetable. */
     val removedAtEpochMs: Long? = null,
+    /** The day of a lesson that does not repeat, else `null`. [weekday] is then the one of that day, so that all lessons are read in one way. */
+    val onlyOnEpochDay: Long? = null,
 )
 
 /**
@@ -467,7 +469,13 @@ data class PlannedLesson(
     val minutes: Int? = null,
     val addedAtEpochMs: Long = 0L,
     val removedAtEpochMs: Long? = null,
-)
+    val onlyOnEpochDay: Long? = null,
+) {
+    /** The day of a lesson that does not repeat. */
+    val onlyDay: LocalDate? get() = onlyOnEpochDay?.let(LocalDate::ofEpochDay)
+
+    fun isOn(day: LocalDate): Boolean = weekday == day.dayOfWeek.value && (onlyDay ?: day) == day
+}
 
 /** A planned lesson on a day when its time is over. */
 data class PastLesson(val day: LocalDate, val lesson: PlannedLesson, val isDone: Boolean)
@@ -615,7 +623,7 @@ data class StudyPlan(
     /** What was practised on which day of this week. */
     val practised: Set<Pair<LocalDate, PlanTarget>> = emptySet(),
 ) {
-    fun lessonsOn(day: LocalDate): List<PlannedLesson> = lessons.filter { it.weekday == day.dayOfWeek.value }
+    fun lessonsOn(day: LocalDate): List<PlannedLesson> = lessons.filter { it.isOn(day) }
 
     fun examsOn(day: LocalDate): List<PlannedExam> = exams.filter { it.epochDay == day.toEpochDay() }
 

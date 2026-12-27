@@ -105,8 +105,9 @@ class LessonReminders(
     private fun upcoming(plans: List<Pair<KidProfileEntity, StudyPlan>>): List<Upcoming> {
         val today = LocalDate.now()
         return plans.flatMap { (kid, plan) ->
-            // The same weekday next week is included, for a lesson that is over today.
-            (0L..DAYS_AHEAD).map(today::plusDays).flatMap { day ->
+            // The same weekday next week is included, for a lesson that is over today. A single lesson may be far away.
+            val days = (0L..DAYS_AHEAD).map(today::plusDays) + plan.lessons.mapNotNull { it.onlyDay }.filter { it > today.plusDays(DAYS_AHEAD) }.distinct()
+            days.flatMap { day ->
                 plan.lessonsOn(day).filterNot { plan.isDone(it, day) }.map { Upcoming(kid, it, day.atTime(LocalTime.MIN.plusMinutes(it.minuteOfDay.toLong()))) }
             }
         }
