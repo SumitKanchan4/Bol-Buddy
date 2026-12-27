@@ -41,7 +41,7 @@
 - Students of all classes, KG to Class 12
 - Kids whose parents are not educated enough to help them learn and prepare for exams. The child should be able to use the app alone, without a parent who can read the lesson or check the answers
 - More than one kid on the same phone, each with their own present and past classes
-- A new, lost or broken phone should not mean lost work. The parent can turn on a Google backup in Settings. It keeps only the content and progress; voice models are downloaded again when the app starts
+- A new, lost or broken phone should not mean lost work. The parent can turn on a Google backup in Settings; it is always encrypted, so the phone needs a screen lock and Android 9. It keeps only the content and progress; voice models are downloaded again when the app starts
 
 ## How content is organised
 

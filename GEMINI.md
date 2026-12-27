@@ -64,7 +64,7 @@ These rules are always active for every task in this repository.
 
 ## 12. Children's Privacy and Safety
 * Voice recordings, photos and answers stay on the phone. Audio is never saved. No ads, analytics, tracking or accounts.
-* The one exception is the parent's own Google backup: off until the parent turns it on behind the parent check. It holds only content, progress and settings, never voice packs or anything the app can download again (ADR-018).
+* The one exception is the parent's own Google backup: off until the parent turns it on behind the parent check, and sent only when the phone encrypts it (ADR-036). It holds only content, progress and settings, never voice packs or anything the app can download again (ADR-018).
 * Deleting a kid, a book or a scan needs a clear confirmation. Links out of the app and settings sit behind the parent check.
 
 ## 13. Usable by Every Child

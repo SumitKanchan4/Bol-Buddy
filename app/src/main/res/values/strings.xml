@@ -593,8 +593,10 @@
     <string name="settings_voice_too_slow">This phone is too slow for the natural voice, so Mithu uses the phone\'s own voice.</string>
     <string name="settings_backup">Backup to Google</string>
     <string name="settings_backup_off">Off. If this phone is lost or breaks, the children\'s work is lost too.</string>
-    <string name="settings_backup_on">On. Your Google account keeps a copy for a new phone. Backup must also be on in the phone\'s own settings.</string>
-    <string name="privacy_promise">BolBuddy contains zero ads and zero analytics. Voice processing runs 100% locally on your phone. The internet is used to download verified offline voice packs from GitHub Releases. If a parent turns on backup on the page For parents, the phone also keeps a copy of the children\'s names, books and scores in the parent\'s Google account. Voice is never saved.</string>
+    <string name="settings_backup_needs_lock">Off. Set a screen lock on this phone to turn on backup. Then the copy is encrypted and nobody else can read it. Tap to set a lock.</string>
+    <string name="settings_backup_unavailable">Not available on this phone. It needs Android 9 or newer to encrypt the copy.</string>
+    <string name="settings_backup_on">On. Your Google account keeps an encrypted copy for a new phone. Backup must also be on in the phone\'s own settings.</string>
+    <string name="privacy_promise">BolBuddy contains zero ads and zero analytics. Voice processing runs 100% locally on your phone. The internet is used to download verified offline voice packs from GitHub Releases. If a parent turns on backup on the page For parents, the phone also keeps an encrypted copy of the children\'s names, books and scores in the parent\'s Google account. Voice is never saved.</string>
 
     <!-- Subjects -->
     <string name="label_name">Name</string>

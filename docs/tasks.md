@@ -64,9 +64,10 @@ One branch per group of screens. The Phase 4 screens stay in use until replaced.
 * [x] **Backup switch ([ADR-018](decisions.md)):** the parent turns it on in `Settings`; only content, progress and settings are copied; restore checked on the emulator by removing and reinstalling the app
 * [x] **App language and female voice (`feat/hindi-and-female-voice`, [ADR-019](decisions.md)):** English / Hindi switch in `Settings`, Hindi for Home, Books and page reading, female phone voice. Also fixes Home staying empty on the first start after installing
 * [ ] Hindi texts checked by a Hindi speaker, with a child
-* [ ] Backup and restore with a real Google account on two phones
+* [x] Google backup only when the phone encrypts it ([ADR-036](decisions.md))
+* [ ] Backup and restore with a real Google account on two phones, also after the screen lock was off for a day
 * [x] Play Store check: Google's rules, what ML Kit reports, draft Data safety answers ([store/play-check.md](store/play-check.md))
-* [ ] Before release: correct the privacy text, privacy policy page, signing key and app bundle, and decide about the backup without a screen lock ([store/play-check.md](store/play-check.md))
+* [ ] Before release: correct the privacy text, privacy policy page, signing key and app bundle ([store/play-check.md](store/play-check.md))
 * [ ] Live check of Home and Books on the Pixel 7a and on a low-cost phone
 * [x] **Subject, Chapter and Tables pages ([ADR-020](decisions.md)):** chapters with "learnt" and where the child stopped, one card per way to practise, a real mix over the whole book, the tables slate; every answer is saved (database version 5). Checked on the emulators (Android 8 and 14). "Dictation" and "Plan it" join the Chapter page when those screens exist
 * [x] **Practice pages for Q&A, Blanks, Word Meanings, tables and Poem, and the Result page ([ADR-021](decisions.md))**

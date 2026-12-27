@@ -21,7 +21,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ADR-015 | Phase 4 Student-First UX, Class Scoping & Trend Reports | 4 tabs (`Home`, `Subjects`, `Reports`, `Settings`), dedicated `Tables` screen (`2–5`..`16–20` bands), privacy-safe Kid Profiles (`Avatar Style`, `Active/Highest Class`, no `Sex`), `MIGRATION_3_4`, spoken mistake review, Voice Dictate & `Parent Lock` | Active |
 | ADR-016 | App Voice | `Kokoro-82M` (`Apache 2.0`) voice `hf_beta` as an optional download behind `TtsEngine`; Android TTS stays as fallback | Active |
 | ADR-017 | Notebook UI | Build every screen from the agreed notebook-and-parrot prototype; fonts `Baloo 2`, `Mukta`, `Kalam` (`SIL OFL 1.1`, user-approved) | Active |
-| ADR-018 | Backup to Google | Content, progress and settings only; off until the parent turns it on | Active |
+| ADR-018 | Backup to Google | Content, progress and settings only; off until the parent turns it on; only encrypted (ADR-036) | Active |
 | ADR-019 | App Language and Phone Voice | English / Hindi switch through `AppCompat`; Google's female voices, slower, with the phone's own engine as fallback | Active |
 | ADR-020 | Saved Answers | One row per answer; "learnt" is the newest answer to each question, calculated, never stored | Active |
 | ADR-021 | Practice Pages | A right answer goes on by itself; after a miss the page waits for the child; silence is never marked wrong | Active |
@@ -38,6 +38,8 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ADR-032 | Reminders and exams | A counter in the notifications, without the permission for exact alarms; an exam has its own chapters | Active |
 | ADR-033 | KG topics and clear words | 15 picture topics, downloaded only with a child in KG; each word a ready-made sound | Active |
 | ADR-034 | Planned lessons in Reports | Done or missed, counted from the practice; a lesson keeps since when and until when it was planned | Active |
+| ADR-035 | Exams this year | Big exams with a date sheet, class tests beside them; chapters are added when they are known | Active |
+| ADR-036 | Encrypted backup | Sent only when the phone encrypts it: Android 9 and a screen lock | Active |
 
 ---
 
@@ -259,3 +261,11 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **Data:** Database version 13 (`MIGRATION_12_13`) adds `exam_rounds`, and `roundId` and `isWholeSubject` to `exams`. `roundId` empty means a class test. Old exams become class tests and keep their chapters; those without any become "Chapters not added yet", because nobody can tell whether the whole subject was meant. An exam can be moved into a big one with "Part of".
 * **Limits:** A subject has one day in a big exam. A second paper, such as an oral, is entered as a class test.
 * **Left out:** Reading the dates from a photo of the school's date sheet, until it is measured on real ones.
+
+### ADR-036: The Google Backup Runs Only Encrypted
+* **Decision:** The backup of ADR-018 is sent only when the phone encrypts it with a key that Google does not have. That needs Android 9 and a screen lock. Without a lock the switch asks for one and opens the phone's page for it; on Android 8 it says that backup is not available.
+* **Without encryption nothing is sent,** so the app does not overwrite an earlier encrypted copy when a parent takes the lock away for a while. Turning the switch off replaces the copy with an empty file.
+* **Checked** on the emulator with Android's test service: an encrypted backup comes back after the database was deleted. That service drops the earlier copy when a backup sends nothing. Whether Google's real one does is not known.
+* **How:** `StudyBackupAgent` decides from the flags of each backup. The encryption conditions of the XML rules are not used, because they would also stop the empty file.
+* **Rejected:** Backing up lessons and plans without encryption and only names and progress with it. All of it is in one database, a plan also tells when a child studies, and it would need a second way to restore.
+* **Limits:** No backup on Android 8 or without a lock. The app cannot see whether a backup really ran. A direct copy to a new phone always works.

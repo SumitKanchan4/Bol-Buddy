@@ -37,9 +37,9 @@ Emulator, offline, so that everything stayed in its queue (`com.google.android.d
 | App activity: app interactions | The same (which scan function was started) |
 | Encrypted on the way? | Yes, HTTPS |
 | Can users ask for deletion? | No. ML Kit's page names no way |
-| Voice, photos, names, answers | Not collected: they are used only on the phone. For names and scores this depends on the backup, below |
+| Voice, photos, names, answers | Not collected: they are used only on the phone. The backup is encrypted, below |
 
-**The Google backup** (off until a parent turns it on) holds names, books and scores. Google's pages do not say whether Android's backup counts as "collected". Data encrypted end to end does not count, and [the backup is encrypted that way](https://developer.android.com/identity/data/autobackup) on Android 9 and newer with a screen lock. Without a lock, or on Android 8, it is not. Choice: back up only when it is encrypted, or declare names and content as optional.
+**The Google backup** (off until a parent turns it on) holds names, books and scores. Google's pages do not say whether Android's backup counts as "collected". Data encrypted end to end does not count, and [the backup is encrypted that way](https://developer.android.com/identity/data/autobackup) on Android 9 and newer with a screen lock. Without a lock, or on Android 8, the app sends nothing ([ADR-036](../decisions.md)).
 
 ## Draft answers for the other declarations
 * **Ads:** none. **App access:** no login; tell the reviewer that the parent check is a sum.

@@ -1,6 +1,9 @@
 package com.bolbuddy
 
 import android.Manifest
+import android.app.admin.DevicePolicyManager
+import android.content.ContextWrapper
+import android.content.Intent
 import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
@@ -10,14 +13,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -30,6 +36,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.bolbuddy.backup.CloudBackupSupport
 import com.bolbuddy.core.data.KidProfileEntity
 import com.bolbuddy.core.data.StudyPlan
 import com.bolbuddy.core.data.UserPreferences
@@ -130,6 +137,7 @@ class KidsUiTest {
     private var preferences by mutableStateOf(UserPreferences())
     private var packs by mutableStateOf(VoicePackState())
     private var kids by mutableStateOf(listOf(aarav, meera))
+    private var backupSupport by mutableStateOf(CloudBackupSupport.READY)
 
     @Composable
     private fun Parents(voice: FakeVoice? = null) = ParentsScreen(
@@ -147,7 +155,31 @@ class KidsUiTest {
         onOpenLicenses = { calls += "licences" },
         onBack = {},
         ttsEngine = voice,
+        backupSupport = backupSupport,
     )
+
+    @Test
+    fun backupNeedsAScreenLockAndIsNotOfferedOnOldPhones() {
+        val opened = mutableListOf<String?>()
+        backupSupport = CloudBackupSupport.NEEDS_SCREEN_LOCK
+        composeRule.setContent {
+            val context = LocalContext.current
+            val phone = object : ContextWrapper(context) {
+                override fun startActivity(intent: Intent) {
+                    opened += intent.action
+                }
+            }
+            CompositionLocalProvider(LocalContext provides phone) { BolBuddyTheme { Parents() } }
+        }
+        val switch = composeRule.onNodeWithTag("cloud_backup_switch")
+        switch.performScrollTo().assertTextContains("Set a screen lock", substring = true).performClick().assertIsOff()
+        assertEquals(listOf<String?>(DevicePolicyManager.ACTION_SET_NEW_PASSWORD), opened)
+        backupSupport = CloudBackupSupport.READY // the parent comes back with a lock
+        switch.assertIsOn().assertTextContains("encrypted copy", substring = true)
+        backupSupport = CloudBackupSupport.UNAVAILABLE
+        switch.assertIsOff().assertIsNotEnabled().assertTextContains("Android 9", substring = true)
+        assertEquals(1, opened.size)
+    }
 
     @Test
     fun remindersAreSwitchedOnAndOffWhenThePhoneAllowsThem() {
@@ -173,7 +205,7 @@ class KidsUiTest {
         val switches = listOf("read_pages", "parent_lock", "wait_on_mistake", "noisy_room", "heard_words", "cloud_backup")
         for (name in switches) composeRule.onNodeWithTag("${name}_switch").performScrollTo().assertIsOff().performClick().assertIsOn()
         composeRule.onNodeWithTag("vibration_switch").performScrollTo().assertIsOn().performClick().assertIsOff()
-        composeRule.onNodeWithText("Your Google account keeps a copy", substring = true).assertExists()
+        composeRule.onNodeWithText("Your Google account keeps an encrypted copy", substring = true).assertExists()
         assertEquals(
             UserPreferences(
                 waitOnMistakeDefault = true,

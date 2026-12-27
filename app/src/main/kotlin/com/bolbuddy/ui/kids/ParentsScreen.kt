@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -43,6 +44,9 @@ import com.bolbuddy.core.data.KidProfileEntity
 import com.bolbuddy.core.data.UserPreferences
 import com.bolbuddy.core.models.ModelPackStatus
 import com.bolbuddy.core.speech.TtsEngine
+import com.bolbuddy.backup.CloudBackupSupport
+import com.bolbuddy.backup.openScreenLockSettings
+import com.bolbuddy.backup.rememberCloudBackupSupport
 import com.bolbuddy.reminders.rememberReminderPermission
 import com.bolbuddy.ui.components.ConfirmDelete
 import com.bolbuddy.ui.components.Languages
@@ -74,6 +78,7 @@ fun ParentsScreen(
     onOpenLicenses: () -> Unit,
     onBack: () -> Unit,
     ttsEngine: TtsEngine? = null,
+    backupSupport: CloudBackupSupport = rememberCloudBackupSupport(),
 ) {
     val reader = rememberPageReader(ttsEngine)
     val incomplete = stringResource(R.string.kid_incomplete)
@@ -115,7 +120,7 @@ fun ParentsScreen(
                     },
                 )
             }
-            Section(null) { Switches(preferences, onChangePreferences) }
+            Section(null) { Switches(preferences, backupSupport, onChangePreferences) }
             Section(R.string.parents_listening) {
                 if (packs.englishStatus is ModelPackStatus.Ready) Ready(stringResource(R.string.listening_english_ready))
                 if (packs.isHindiReady) {
@@ -236,8 +241,9 @@ private fun Children(
 }
 
 @Composable
-private fun Switches(preferences: UserPreferences, onChange: ((UserPreferences) -> UserPreferences) -> Unit) {
+private fun Switches(preferences: UserPreferences, backupSupport: CloudBackupSupport, onChange: ((UserPreferences) -> UserPreferences) -> Unit) {
     val permission = rememberReminderPermission()
+    val context = LocalContext.current
     Column {
         SwitchRow(
             name = "reminders",
@@ -269,21 +275,40 @@ private fun Switches(preferences: UserPreferences, onChange: ((UserPreferences) 
         SwitchRow(
             name = "cloud_backup",
             title = R.string.settings_backup,
-            detail = stringResource(if (preferences.cloudBackupEnabled) R.string.settings_backup_on else R.string.settings_backup_off),
-            isOn = preferences.cloudBackupEnabled,
+            detail = stringResource(
+                when {
+                    backupSupport == CloudBackupSupport.UNAVAILABLE -> R.string.settings_backup_unavailable
+                    backupSupport == CloudBackupSupport.NEEDS_SCREEN_LOCK -> R.string.settings_backup_needs_lock
+                    preferences.cloudBackupEnabled -> R.string.settings_backup_on
+                    else -> R.string.settings_backup_off
+                },
+            ),
+            isOn = preferences.cloudBackupEnabled && backupSupport == CloudBackupSupport.READY,
             isLast = true,
-        ) { on -> onChange { it.copy(cloudBackupEnabled = on) } }
+            isEnabled = backupSupport != CloudBackupSupport.UNAVAILABLE,
+        ) { on ->
+            onChange { it.copy(cloudBackupEnabled = on) }
+            if (backupSupport == CloudBackupSupport.NEEDS_SCREEN_LOCK) openScreenLockSettings(context)
+        }
     }
 }
 
 @Composable
-private fun SwitchRow(name: String, title: Int, detail: String, isOn: Boolean, isLast: Boolean = false, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(
+    name: String,
+    title: Int,
+    detail: String,
+    isOn: Boolean,
+    isLast: Boolean = false,
+    isEnabled: Boolean = true,
+    onChange: (Boolean) -> Unit,
+) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .toggleable(value = isOn, role = Role.Switch, onValueChange = onChange)
+            .toggleable(value = isOn, enabled = isEnabled, role = Role.Switch, onValueChange = onChange)
             .testTag("${name}_switch")
             .padding(vertical = 10.dp),
     ) {
@@ -294,6 +319,7 @@ private fun SwitchRow(name: String, title: Int, detail: String, isOn: Boolean, i
         Switch(
             checked = isOn,
             onCheckedChange = null, // the whole row is the switch
+            enabled = isEnabled,
             colors = SwitchDefaults.colors(
                 checkedTrackColor = BolBuddyColors.PrimaryBlue,
                 uncheckedThumbColor = Color.White,

@@ -2,8 +2,6 @@ package com.bolbuddy.backup
 
 import android.app.backup.BackupAgent
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
@@ -12,15 +10,27 @@ import javax.xml.parsers.DocumentBuilderFactory
 class StudyBackupTest {
 
     @Test
-    fun `the cloud gets the children's work only when the parent turned backup on`() {
-        assertFalse(copiesChildrensWork(isCloudBackupOn = false, transportFlags = 0))
-        assertFalse(copiesChildrensWork(false, BackupAgent.FLAG_CLIENT_SIDE_ENCRYPTION_ENABLED))
-        assertTrue(copiesChildrensWork(isCloudBackupOn = true, transportFlags = 0))
+    fun `the cloud gets the children's work only encrypted and when the parent turned backup on`() {
+        assertEquals(BackupContent.CHILDRENS_WORK, backupContent(isCloudBackupOn = true, BackupAgent.FLAG_CLIENT_SIDE_ENCRYPTION_ENABLED))
+        assertEquals(BackupContent.EMPTY_FILE, backupContent(isCloudBackupOn = false, BackupAgent.FLAG_CLIENT_SIDE_ENCRYPTION_ENABLED))
+        assertEquals(BackupContent.EMPTY_FILE, backupContent(isCloudBackupOn = false, transportFlags = 0))
+    }
+
+    @Test
+    fun `without encryption nothing is sent and the earlier copy stays`() {
+        assertEquals(BackupContent.NOTHING, backupContent(isCloudBackupOn = true, transportFlags = 0))
+    }
+
+    @Test
+    fun `backup is offered from Android 9 with a screen lock`() {
+        assertEquals(CloudBackupSupport.UNAVAILABLE, cloudBackupSupport(sdk = 27, hasScreenLock = true))
+        assertEquals(CloudBackupSupport.NEEDS_SCREEN_LOCK, cloudBackupSupport(sdk = 28, hasScreenLock = false))
+        assertEquals(CloudBackupSupport.READY, cloudBackupSupport(sdk = 28, hasScreenLock = true))
     }
 
     @Test
     fun `a direct copy to a new phone always takes the children's work`() {
-        assertTrue(copiesChildrensWork(false, BackupAgent.FLAG_DEVICE_TO_DEVICE_TRANSFER))
+        assertEquals(BackupContent.CHILDRENS_WORK, backupContent(false, BackupAgent.FLAG_DEVICE_TO_DEVICE_TRANSFER))
     }
 
     @Test
