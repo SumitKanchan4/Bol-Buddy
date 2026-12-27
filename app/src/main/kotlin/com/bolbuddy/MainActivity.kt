@@ -44,6 +44,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.bolbuddy.R
 import com.bolbuddy.core.data.PlanChoice
+import com.bolbuddy.core.data.StudyPlan
 import com.bolbuddy.core.data.PracticeDataRepository
 import com.bolbuddy.core.data.UserPreferences
 import com.bolbuddy.core.domain.LessonSorter
@@ -81,7 +82,9 @@ import com.bolbuddy.ui.licenses.LicensesScreen
 import com.bolbuddy.ui.little.LittlePracticeScreen
 import com.bolbuddy.ui.little.LittlePracticeViewModel
 import com.bolbuddy.ui.little.LittleTopicsScreen
+import com.bolbuddy.ui.plan.DateSheetScreen
 import com.bolbuddy.ui.plan.ExamScreen
+import com.bolbuddy.ui.plan.ExamsScreen
 import com.bolbuddy.ui.plan.PlanAddScreen
 import com.bolbuddy.ui.poems.PoemPracticeRouteScreen
 import com.bolbuddy.ui.poems.PoemPracticeViewModel
@@ -189,6 +192,11 @@ private object Routes {
     const val PLAN_ADD = "plan_add?topicId={topicId}&weekday={weekday}"
 
     fun planAdd(topicId: Long?, weekday: Int?): String = "plan_add?topicId=${topicId ?: NO_ID}&weekday=${weekday ?: 0}"
+
+    const val EXAMS = "exams"
+    const val DATE_SHEET = "date_sheet/{roundId}"
+
+    fun dateSheet(roundId: Long): String = "date_sheet/$roundId"
 
     const val EXAM = "exam?examId={examId}&subjectId={subjectId}&day={day}"
 
@@ -415,6 +423,7 @@ fun BolBuddyApp(
                 onAddToPlan = { topicId, weekday -> navController.navigate(Routes.planAdd(topicId, weekday)) },
                 onRemoveFromPlan = homeViewModel::removeFromPlan,
                 onOpenExam = { examId, subjectId, day -> navController.navigate(Routes.exam(examId, subjectId, day)) },
+                onOpenExams = { roundId -> navController.navigate(roundId?.let(Routes::dateSheet) ?: Routes.EXAMS) },
                 onRemoveExam = homeViewModel::removeExam,
                 onStartTableQuiz = ::launchTablesInAnyOrder,
                 onViewClass = homeViewModel::viewClass,
@@ -740,6 +749,39 @@ fun BolBuddyApp(
             )
         }
 
+        composable(Routes.EXAMS) {
+            ExamsScreen(
+                plan = homeState.plan ?: return@composable,
+                subjectCount = homeState.activeClassSubjects.size,
+                today = homeState.today,
+                onAddRounds = homeViewModel::addExamRounds,
+                onOpenRound = { navController.navigate(Routes.dateSheet(it)) },
+                onOpenTest = { navController.navigate(Routes.exam(it, subjectId = null, day = null)) },
+                onBack = { navController.popBackStack() },
+                ttsEngine = container.ttsEngine,
+            )
+        }
+
+        composable(Routes.DATE_SHEET, arguments = listOf(navArgument("roundId") { type = NavType.LongType })) { backStackEntry ->
+            val plan = homeState.plan ?: return@composable
+            val round = plan.rounds.firstOrNull { it.id == backStackEntry.arguments?.getLong("roundId") } ?: return@composable
+            DateSheetScreen(
+                round = round,
+                plan = plan,
+                subjects = homeState.activeClassSubjects,
+                today = homeState.today,
+                onSetDay = { slot, day -> homeViewModel.setExamDay(round.id, slot, day) },
+                onOpenPaper = { navController.navigate(Routes.exam(it, subjectId = null, day = null)) },
+                onRename = { homeViewModel.renameExamRound(round.id, it) },
+                onRemove = {
+                    navController.popBackStack()
+                    homeViewModel.removeExamRound(round.id)
+                },
+                onBack = { navController.popBackStack() },
+                ttsEngine = container.ttsEngine,
+            )
+        }
+
         composable(
             route = Routes.EXAM,
             arguments = listOf("examId", "subjectId", "day").map { name ->
@@ -760,16 +802,16 @@ fun BolBuddyApp(
             ExamScreen(
                 subjects = homeState.activeClassSubjects,
                 chapters = homeState.chapters,
+                plan = homeState.plan ?: StudyPlan(),
                 today = homeState.today,
-                onSave = { subjectId, day, topicIds -> homeViewModel.saveExam(subjectId, day, topicIds, examId) },
-                onLeave = { navController.popBackStack(Routes.HOME, inclusive = false) },
+                onSave = homeViewModel::saveExam,
+                onBack = { navController.popBackStack() },
                 exam = exam,
                 examTopicIds = examTopicIds.orEmpty(),
                 onRemove = {
+                    navController.popBackStack()
                     examId?.let(homeViewModel::removeExam)
-                    navController.popBackStack(Routes.HOME, inclusive = false)
                 },
-                planned = homeState.plan?.exams.orEmpty(),
                 startSubjectId = argument("subjectId"),
                 startDay = argument("day")?.let(LocalDate::ofEpochDay),
                 ttsEngine = container.ttsEngine,

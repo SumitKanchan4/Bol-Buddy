@@ -369,7 +369,33 @@ data class PlanItemEntity(
 )
 
 /**
- * The day of an exam in one subject.
+ * One of the big exams of a school year, such as "Half-yearly". Schools often tell only its first and last day at the
+ * start of the year, and the day of each subject ([ExamEntity]) later. Both days are `null` until they are known.
+ * The child and the class are kept here because it belongs to no single subject.
+ */
+@Entity(
+    tableName = "exam_rounds",
+    foreignKeys = [
+        ForeignKey(
+            entity = KidProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["profileId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("profileId")],
+)
+data class ExamRoundEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val profileId: Long,
+    val classLabel: String,
+    val name: String,
+    val firstEpochDay: Long? = null,
+    val lastEpochDay: Long? = null,
+)
+
+/**
+ * The day of an exam in one subject: a class test, or one paper of an [ExamRoundEntity].
  */
 @Entity(
     tableName = "exams",
@@ -380,17 +406,27 @@ data class PlanItemEntity(
             childColumns = ["subjectId"],
             onDelete = ForeignKey.CASCADE,
         ),
+        ForeignKey(
+            entity = ExamRoundEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["roundId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
     ],
-    indices = [Index(value = ["subjectId", "epochDay"], unique = true)],
+    indices = [Index("subjectId"), Index("roundId")],
 )
 data class ExamEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val subjectId: Long,
     val epochDay: Long,
+    /** `null` for a class test. */
+    val roundId: Long? = null,
+    /** Everything in the subject is asked, also chapters added later. Else only the [ExamChapterEntity] rows. */
+    val isWholeSubject: Boolean = false,
 )
 
 /**
- * One chapter that an exam is about. An exam without any is about the whole subject, with the chapters added later.
+ * One chapter that an exam is about. Without any, and not about the whole subject, nobody has told yet what is asked.
  */
 @Entity(
     tableName = "exam_chapters",
@@ -442,8 +478,12 @@ data class PlannedExam(
     val subjectName: String,
     val epochDay: Long,
     val subjectId: Long = 0L,
-    /** How many chapters were chosen for it. `0` means the whole subject. */
+    /** How many chapters were chosen for it. */
     val pickedCount: Int = 0,
+    val isWholeSubject: Boolean = false,
+    /** `null` for a class test. */
+    val roundId: Long? = null,
+    val roundName: String? = null,
     /** Its chapters that have something to practise. */
     val chapterCount: Int = 0,
     val learntChapterCount: Int = 0,
@@ -453,9 +493,22 @@ data class PlannedExam(
 ) {
     val day: LocalDate get() = LocalDate.ofEpochDay(epochDay)
 
+    /** Whether it is known what will be asked. */
+    val hasChapters: Boolean get() = isWholeSubject || pickedCount > 0
+
     /** `null` while there is nothing to practise. */
     val learntPercent: Int? get() = if (itemCount > 0) learntCount * 100 / itemCount else null
 }
+
+/** What can get a day on the date sheet of an [ExamRoundEntity]. */
+sealed interface ExamSlot {
+    data object FirstDay : ExamSlot
+    data object LastDay : ExamSlot
+    data class Paper(val subjectId: Long) : ExamSlot
+}
+
+/** The next exam: either one [paper], or a [round] whose papers have no day yet. */
+data class ComingExam(val day: LocalDate, val paper: PlannedExam? = null, val round: ExamRoundEntity? = null)
 
 /** One kind of practice that a chapter offers. */
 data class PlanChoice(val topicId: Long, val title: String, val subjectName: String, val kind: String, val bookTitle: String = "")
@@ -557,12 +610,49 @@ data class StudyPlan(
     /** In the order of the week and the clock. */
     val lessons: List<PlannedLesson> = emptyList(),
     val exams: List<PlannedExam> = emptyList(),
+    /** The big exams of the year, by their first day. Those without a day come last. */
+    val rounds: List<ExamRoundEntity> = emptyList(),
     /** What was practised on which day of this week. */
     val practised: Set<Pair<LocalDate, PlanTarget>> = emptySet(),
 ) {
     fun lessonsOn(day: LocalDate): List<PlannedLesson> = lessons.filter { it.weekday == day.dayOfWeek.value }
 
     fun examsOn(day: LocalDate): List<PlannedExam> = exams.filter { it.epochDay == day.toEpochDay() }
+
+    fun papersOf(roundId: Long): List<PlannedExam> = exams.filter { it.roundId == roundId }
+
+    /** From the first to the last day that is known of [round], or `null`. */
+    fun daysOf(round: ExamRoundEntity): ClosedRange<LocalDate>? {
+        val known = listOfNotNull(round.firstEpochDay, round.lastEpochDay) + papersOf(round.id).map { it.epochDay }
+        return if (known.isEmpty()) null else LocalDate.ofEpochDay(known.min())..LocalDate.ofEpochDay(known.max())
+    }
+
+    /** What comes next: a class test, a paper, or a round of which only the dates are known. */
+    fun nextExam(today: LocalDate): ComingExam? {
+        val papers = exams.filter { it.day >= today }.map { ComingExam(it.day, paper = it) }
+        val rounds = rounds.filter { papersOf(it.id).isEmpty() }.mapNotNull { round ->
+            daysOf(round)?.takeIf { it.endInclusive >= today }?.let { ComingExam(maxOf(it.start, today), round = round) }
+        }
+        return (papers + rounds).minByOrNull { it.day }
+    }
+
+    /**
+     * The exams to show a child: the coming papers of the nearest round and the class tests until it is over.
+     * Never the whole year at once.
+     */
+    fun nearestExams(today: LocalDate): List<PlannedExam> {
+        val coming = exams.filter { it.day >= today }
+        val round = nearestRound(today) ?: return coming
+        val lastDay = daysOf(round)!!.endInclusive
+        return coming.filter { it.roundId == round.id || (it.roundId == null && it.day <= lastDay) }
+    }
+
+    /** The big exam that is on, or comes next. */
+    fun nearestRound(today: LocalDate): ExamRoundEntity? =
+        rounds.filter { round -> daysOf(round)?.let { it.endInclusive >= today } == true }.minByOrNull { daysOf(it)!!.start }
+
+    fun roundsWithoutPapersOn(day: LocalDate): List<ExamRoundEntity> =
+        rounds.filter { round -> papersOf(round.id).isEmpty() && daysOf(round)?.contains(day) == true }
 
     fun isDone(lesson: PlannedLesson, day: LocalDate): Boolean =
         practised.any { (practisedOn, what) -> practisedOn == day && lesson.target.isDoneBy(what) }

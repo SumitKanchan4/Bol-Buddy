@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.bolbuddy.core.data.Chapter
 import com.bolbuddy.core.data.ChapterSummary
+import com.bolbuddy.core.data.ExamRoundEntity
 import com.bolbuddy.core.data.KidProfileEntity
 import com.bolbuddy.core.data.LessonSummary
 import com.bolbuddy.core.data.PlannedExam
@@ -126,7 +127,7 @@ class HomeAndBooksUiTest {
             lessons = emptyList(),
             plan = StudyPlan(
                 lessons = listOf(maths, science),
-                exams = listOf(PlannedExam(1, "Maths", today.toEpochDay() - 3, 1), PlannedExam(2, "Science", today.toEpochDay() + 7, 2, chapterCount = 16, learntChapterCount = 9)),
+                exams = listOf(PlannedExam(1, "Maths", today.toEpochDay() - 3, 1), PlannedExam(2, "Science", today.toEpochDay() + 7, 2, roundId = 1, roundName = "Half-yearly", isWholeSubject = true, chapterCount = 16, learntChapterCount = 9)),
             ),
             weakestChapters = listOf(chapter(32, "Light", 46).copy(bookTitle = "Physics"), chapter(31, "Trigonometry", 52)),
         )
@@ -138,7 +139,7 @@ class HomeAndBooksUiTest {
             }
         }
         composeRule.onNodeWithTag("senior_exam").assertTextContains("7").assertTextContains("days to the Science exam")
-            .assertTextContains("9 of 16 chapters learnt. 1 a day will finish it.")
+            .assertTextContains("9 of 16 chapters learnt. 1 a day will finish it.").assertTextContains("Half-yearly")
         composeRule.onNodeWithTag("senior_lesson_0").assertTextContains("Trigonometry").assertTextContains("Start").performClick()
         composeRule.onNodeWithTag("senior_lesson_1").assertTextContains("Light")
         composeRule.onNodeWithTag("weak_32").performScrollTo().assertTextContains("Physics").assertTextContains("46%").performClick()
@@ -148,6 +149,23 @@ class HomeAndBooksUiTest {
         composeRule.runOnIdle {
             assertEquals("Riya, today is Maths and Science. The Science exam is in 7 days. Your weakest chapter is Light.", voice.spoken.single())
         }
+    }
+
+    @Test
+    fun seniorHomeCountsTheDaysToAnExamOfWhichOnlyTheDatesAreKnown() {
+        val today = LocalDate.now()
+        val opened = mutableListOf<Long?>()
+        val plan = StudyPlan(rounds = listOf(ExamRoundEntity(4, 1, "Class 10", "Half-yearly", today.toEpochDay() + 64, today.toEpochDay() + 75)))
+        val voice = FakeVoice(TtsVoiceAvailability.READY)
+        composeRule.setContent {
+            BolBuddyTheme {
+                HomeScreen(home.copy(profile = KidProfileEntity(id = 1, name = "Riya", activeClass = "Class 10"), plan = plan), ttsEngine = voice, onOpenExams = { opened += it })
+            }
+        }
+        composeRule.onNodeWithTag("senior_exam").assertTextContains("64").assertTextContains("days to the Half-yearly").performClick()
+        composeRule.onNodeWithTag("read_aloud_button").performClick()
+        composeRule.runOnIdle { assertTrue(voice.spoken.single(), "Half-yearly: 64 days left." in voice.spoken.single()) }
+        assertEquals(listOf<Long?>(4), opened)
     }
 
     @Test

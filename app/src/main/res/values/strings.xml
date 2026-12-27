@@ -208,14 +208,45 @@
 
     <string name="plan_add_which">What do you want to plan?</string>
     <string name="plan_add_lesson">A lesson, every week</string>
-    <string name="exam_add">Add an exam</string>
-    <string name="exam_change">Change this exam</string>
-    <string name="exam_read">Choose the subject and the day. Then tick the chapters that will be asked, or leave it at the whole subject.</string>
+    <string name="exams_title">Exams this year</string>
+    <string name="exams_read">These are the exams of this year. Tap one to give it its days. Class tests are below.</string>
+    <string name="exams_read_empty">Add the big exams of the year now. The exact days can come later.</string>
+    <string name="exams_add_usual">Add the usual four</string>
+    <string name="exam_round_add">Add another exam</string>
+    <string name="exam_round_name">Name of the exam</string>
+    <string name="exam_round_menu">Change this exam</string>
+    <string name="exam_round_rename">Change the name</string>
+    <string name="exam_round_remove_text">All its days and chapters leave the plan. Everything learnt stays saved.</string>
+    <string name="exam_no_days">Tap to add the days</string>
+    <string name="exam_no_papers">Tap to add the day of each subject.</string>
+    <string name="exam_range">%1$s to %2$s</string>
+    <string name="exam_subjects_set">%1$d of %2$d subjects have a day</string>
+    <string name="exam_class_tests">Class tests</string>
+    <string name="exam_class_test">Class test</string>
+    <string name="exam_test">%1$s test</string>
+    <string name="exam_part_of">Part of</string>
+    <string name="exam_first_day">First day</string>
+    <string name="exam_last_day">Last day</string>
+    <string name="exam_no_day">No day yet</string>
+    <string name="exam_tap_first">Tap the first day of the exams.</string>
+    <string name="exam_tap_last">Now tap the last day.</string>
+    <string name="exam_tap_paper">Tap the day of the %1$s exam.</string>
+    <string name="exam_tap_none">Every subject has its day. To change one, tap it and then the new day.</string>
+    <string name="exam_no_chapters">Chapters not added yet</string>
+    <string name="exam_ask_chapters">Add the chapters for %1$s</string>
+    <string name="exam_read_paper">Tick the chapters that will be asked, or the whole subject.</string>
+    <string name="exam_read_round">%1$s: %2$s.</string>
+    <string-array name="exam_usual">
+        <item>Unit test 1</item>
+        <item>Half-yearly</item>
+        <item>Unit test 2</item>
+        <item>Annual exam</item>
+    </string-array>
+    <string name="exam_add">Add a class test</string>
+    <string name="exam_read">Choose the subject and tap the day. Then tick the chapters that will be asked, if you know them.</string>
     <string name="exam_remove">Take out this exam</string>
     <string name="exam_remove_text">The exam leaves the plan. Everything learnt stays saved.</string>
-    <string name="exam_day">Day</string>
-    <string name="exam_pick">Open the calendar</string>
-    <string name="exam_pick_day">Pick the day of the exam.</string>
+    <string name="exam_pick_day">Tap the day of the test.</string>
     <string name="exam_which_chapters">What will be asked?</string>
     <string name="exam_whole">Whole subject</string>
     <plurals name="exam_picked">
@@ -225,9 +256,7 @@
     <string name="exam_learnt">%1$s, %2$d%% learnt</string>
     <string name="exam_empty">%1$s, nothing to practise yet</string>
     <string name="exam_sum">%1$s on %2$s, %3$s. %4$s.</string>
-    <string name="exam_save">Save the exam</string>
-    <string name="exam_save_next">Save, and add the next one</string>
-    <string name="exam_saved">%1$s is saved. Now pick the day of the next one.</string>
+    <string name="exam_save">Save</string>
     <string name="exam_today">Exam today</string>
     <plurals name="exam_in_days">
         <item quantity="one">Exam in %1$d day</item>

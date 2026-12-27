@@ -330,19 +330,19 @@ interface PlanDao {
 
     @Query(
         """
-        SELECT e.id AS id, s.name AS subjectName, e.epochDay AS epochDay, e.subjectId AS subjectId,
+        SELECT e.id AS id, s.name AS subjectName, e.epochDay AS epochDay, e.subjectId AS subjectId, e.isWholeSubject AS isWholeSubject,
+            e.roundId AS roundId, r.name AS roundName,
             (SELECT COUNT(*) FROM exam_chapters c WHERE c.examId = e.id) AS pickedCount,
             COUNT(CASE WHEN c.items > 0 THEN 1 END) AS chapterCount,
             COUNT(CASE WHEN c.items > 0 AND c.learnt * 100 >= :learntPercent * c.items THEN 1 END) AS learntChapterCount,
             COALESCE(SUM(c.items), 0) AS itemCount, COALESCE(SUM(c.learnt), 0) AS learntCount
-        FROM exams e INNER JOIN subjects s ON s.id = e.subjectId
+        FROM exams e INNER JOIN subjects s ON s.id = e.subjectId LEFT JOIN exam_rounds r ON r.id = e.roundId
         LEFT JOIN (
             SELECT t.id, t.subjectId, $QUESTIONS_IN_CHAPTER + $POEMS_IN_CHAPTER AS items, $LEARNT_IN_CHAPTER AS learnt
             FROM chapters t INNER JOIN subjects own ON own.id = t.subjectId
             WHERE own.profileId = :profileId AND own.classLabel = :classLabel
         ) c ON c.subjectId = e.subjectId AND (
-            NOT EXISTS (SELECT 1 FROM exam_chapters x WHERE x.examId = e.id)
-            OR EXISTS (SELECT 1 FROM exam_chapters x WHERE x.examId = e.id AND x.topicId = c.id)
+            e.isWholeSubject OR EXISTS (SELECT 1 FROM exam_chapters x WHERE x.examId = e.id AND x.topicId = c.id)
         )
         WHERE s.profileId = :profileId AND s.classLabel = :classLabel GROUP BY e.id ORDER BY e.epochDay, e.id
         """,
@@ -354,6 +354,37 @@ interface PlanDao {
         learntPercent: Int,
         beforeSession: Long = NO_LIMIT,
     ): Flow<List<PlannedExam>>
+
+    @Query(
+        "SELECT * FROM exam_rounds WHERE profileId = :profileId AND classLabel = :classLabel " +
+            "ORDER BY COALESCE(firstEpochDay, lastEpochDay, $NO_LIMIT), id",
+    )
+    fun observeRounds(profileId: Long, classLabel: String): Flow<List<ExamRoundEntity>>
+
+    @Insert
+    suspend fun insertRounds(rounds: List<ExamRoundEntity>)
+
+    @Query("UPDATE exam_rounds SET name = :name WHERE id = :roundId")
+    suspend fun renameRound(roundId: Long, name: String)
+
+    /** A last day that is now before the first one was for the old dates, so it is asked again. */
+    @Query("UPDATE exam_rounds SET firstEpochDay = :epochDay, lastEpochDay = CASE WHEN lastEpochDay < :epochDay THEN NULL ELSE lastEpochDay END WHERE id = :roundId")
+    suspend fun setFirstDay(roundId: Long, epochDay: Long)
+
+    @Query("UPDATE exam_rounds SET lastEpochDay = :epochDay, firstEpochDay = CASE WHEN firstEpochDay > :epochDay THEN NULL ELSE firstEpochDay END WHERE id = :roundId")
+    suspend fun setLastDay(roundId: Long, epochDay: Long)
+
+    @Query("DELETE FROM exam_rounds WHERE id = :roundId")
+    suspend fun deleteRound(roundId: Long)
+
+    @Query("UPDATE exams SET epochDay = :epochDay WHERE roundId = :roundId AND subjectId = :subjectId")
+    suspend fun movePaper(roundId: Long, subjectId: Long, epochDay: Long): Int
+
+    /** A subject has one paper in a round. A new day keeps its chapters. */
+    @Transaction
+    suspend fun setPaperDay(roundId: Long, subjectId: Long, epochDay: Long) {
+        if (movePaper(roundId, subjectId, epochDay) == 0) insertExam(ExamEntity(subjectId = subjectId, epochDay = epochDay, roundId = roundId))
+    }
 
     /** What there is to practise in every chapter of a class. Empty chapters are left out. */
     @Query(
@@ -405,14 +436,17 @@ interface PlanDao {
     @Query("DELETE FROM exams WHERE id = :examId")
     suspend fun deleteExam(examId: Long)
 
-    @Query("DELETE FROM exams WHERE subjectId = :subjectId AND epochDay = :epochDay")
-    suspend fun deleteExamOn(subjectId: Long, epochDay: Long)
+    @Query(
+        "DELETE FROM exams WHERE subjectId = :subjectId AND " +
+            "CASE WHEN :roundId IS NULL THEN roundId IS NULL AND epochDay = :epochDay ELSE roundId = :roundId END",
+    )
+    suspend fun deleteSameExam(subjectId: Long, epochDay: Long, roundId: Long?)
 
-    /** Saves a new or changed exam. A subject has one exam a day, so the newer one takes the place of the older. */
+    /** Saves a new or changed exam. It takes the place of a class test on the same day, or of the same paper in its round. */
     @Transaction
     suspend fun putExam(exam: ExamEntity, topicIds: Set<Long>) {
         deleteExam(exam.id)
-        deleteExamOn(exam.subjectId, exam.epochDay)
+        deleteSameExam(exam.subjectId, exam.epochDay, exam.roundId)
         val examId = insertExam(exam)
         insertExamChapters(topicIds.map { ExamChapterEntity(examId, it) })
     }

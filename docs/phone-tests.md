@@ -44,7 +44,10 @@ Automated tests cannot hear a child or judge how a page feels. Tick a line when 
 * [ ] The same with the phone lying untouched for two hours before
 * [ ] Tapping the reminder opens the lesson of the right child
 * [ ] "Lesson reminders" switched off in For parents: nothing comes
-* [ ] Exams added one after the other from the plan, one with only some chapters. The subject shows the days left and how much is learnt
+* [ ] An exam that was there before the update is now under "Class tests", with its chapters
+* [ ] "Exams this year" from the plan: the usual four in one tap, first and last day of one, then a day for each subject on its date sheet
+* [ ] One subject with only some chapters. It shows the days left and how much is learnt; the others say "Chapters not added yet"
+* [ ] A class test: subject, day, save
 
 ## Voice
 * [ ] Mithu's voice after its download: the first word starts soon enough, speed and sound are pleasant

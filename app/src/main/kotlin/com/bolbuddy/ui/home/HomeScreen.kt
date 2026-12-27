@@ -69,7 +69,9 @@ fun HomeScreen(
     onStartPlanned: (PlanTarget, minutes: Int?) -> Unit = { _, _ -> },
     onAddToPlan: (topicId: Long?, weekday: Int?) -> Unit = { _, _ -> },
     onRemoveFromPlan: (lessonId: Long) -> Unit = {},
-    /** Changes an exam, or adds one that may already have its subject or day. */
+    /** Opens all exams of the year, or one of the big ones. */
+    onOpenExams: (roundId: Long?) -> Unit = {},
+    /** Changes an exam, or adds a class test that may already have its subject or day. */
     onOpenExam: (examId: Long?, subjectId: Long?, day: LocalDate?) -> Unit = { _, _, _ -> },
     onRemoveExam: (examId: Long) -> Unit = {},
     onStartTableQuiz: (fromTable: Int, toTable: Int) -> Unit = { _, _ -> },
@@ -312,7 +314,7 @@ fun HomeScreen(
                                 onChangeKid = onChangeKid,
                                 onOpenSettings = onOpenSettings,
                                 onOpenPlan = { onSelectTab(HomeTab.PLAN) },
-                                onOpenExam = { exam -> onOpenExam(exam?.id, null, null) },
+                                onOpenExam = { next -> next?.paper?.let { onOpenExam(it.id, null, null) } ?: onOpenExams(next?.round?.id) },
                                 onOpenChapter = onOpenChapter,
                             )
                     }
@@ -338,7 +340,8 @@ fun HomeScreen(
                     onOpenLesson = { lesson -> lesson.target.topicId?.let(onOpenChapter) ?: onOpenTables() },
                     onAdd = { weekday -> onAddToPlan(null, weekday) },
                     onRemoveLesson = onRemoveFromPlan,
-                    onAddExam = { day -> onOpenExam(null, null, day) },
+                    onAddTest = { day -> onOpenExam(null, null, day) },
+                    onOpenExams = onOpenExams,
                     onOpenExam = { exam -> onOpenExam(exam.id, null, null) },
                     onRemoveExam = onRemoveExam,
                 )

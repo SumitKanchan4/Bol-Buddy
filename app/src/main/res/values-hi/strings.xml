@@ -206,14 +206,45 @@
 
     <string name="plan_add_which">क्या जोड़ना है?</string>
     <string name="plan_add_lesson">हर हफ़्ते का पाठ</string>
-    <string name="exam_add">परीक्षा जोड़ो</string>
-    <string name="exam_change">परीक्षा बदलो</string>
-    <string name="exam_read">विषय और दिन चुनो। फिर जो पाठ परीक्षा में आएँगे उन पर निशान लगाओ, या पूरा विषय रहने दो।</string>
+    <string name="exams_title">इस साल की परीक्षाएँ</string>
+    <string name="exams_read">ये इस साल की परीक्षाएँ हैं। दिन जोड़ने के लिए किसी एक पर दबाओ। क्लास टेस्ट नीचे हैं।</string>
+    <string name="exams_read_empty">साल की बड़ी परीक्षाएँ अभी जोड़ो। सही दिन बाद में भी डाल सकते हो।</string>
+    <string name="exams_add_usual">चार बड़ी परीक्षाएँ जोड़ो</string>
+    <string name="exam_round_add">एक और परीक्षा जोड़ो</string>
+    <string name="exam_round_name">परीक्षा का नाम</string>
+    <string name="exam_round_menu">यह परीक्षा बदलो</string>
+    <string name="exam_round_rename">नाम बदलो</string>
+    <string name="exam_round_remove_text">इसके सारे दिन और पाठ प्लान से हटेंगे। जो सीखा है, वह सब सेव रहेगा।</string>
+    <string name="exam_no_days">दिन जोड़ने के लिए दबाओ</string>
+    <string name="exam_no_papers">हर विषय का दिन जोड़ने के लिए दबाओ।</string>
+    <string name="exam_range">%1$s से %2$s</string>
+    <string name="exam_subjects_set">%2$d में से %1$d विषयों का दिन तय है</string>
+    <string name="exam_class_tests">क्लास टेस्ट</string>
+    <string name="exam_class_test">क्लास टेस्ट</string>
+    <string name="exam_test">%1$s का टेस्ट</string>
+    <string name="exam_part_of">किसमें</string>
+    <string name="exam_first_day">पहला दिन</string>
+    <string name="exam_last_day">आख़िरी दिन</string>
+    <string name="exam_no_day">दिन तय नहीं</string>
+    <string name="exam_tap_first">परीक्षा का पहला दिन दबाओ।</string>
+    <string name="exam_tap_last">अब आख़िरी दिन दबाओ।</string>
+    <string name="exam_tap_paper">%1$s की परीक्षा का दिन दबाओ।</string>
+    <string name="exam_tap_none">हर विषय का दिन तय है। बदलने के लिए विषय दबाओ, फिर नया दिन।</string>
+    <string name="exam_no_chapters">पाठ अभी नहीं जोड़े</string>
+    <string name="exam_ask_chapters">%1$s के पाठ जोड़ो</string>
+    <string name="exam_read_paper">जो पाठ आएँगे उन पर निशान लगाओ, या पूरे विषय पर।</string>
+    <string name="exam_read_round">%1$s: %2$s।</string>
+    <string-array name="exam_usual">
+        <item>यूनिट टेस्ट 1</item>
+        <item>अर्धवार्षिक परीक्षा</item>
+        <item>यूनिट टेस्ट 2</item>
+        <item>वार्षिक परीक्षा</item>
+    </string-array>
+    <string name="exam_add">क्लास टेस्ट जोड़ो</string>
+    <string name="exam_read">विषय चुनो और दिन दबाओ। अगर पता हो, तो जो पाठ आएँगे उन पर निशान लगाओ।</string>
     <string name="exam_remove">यह परीक्षा हटाओ</string>
     <string name="exam_remove_text">यह परीक्षा टाइम-टेबल से हटेगी। जो सीखा है, वह सब सेव रहेगा।</string>
-    <string name="exam_day">दिन</string>
-    <string name="exam_pick">कैलेंडर खोलो</string>
-    <string name="exam_pick_day">परीक्षा का दिन चुनो।</string>
+    <string name="exam_pick_day">टेस्ट का दिन दबाओ।</string>
     <string name="exam_which_chapters">परीक्षा में क्या आएगा?</string>
     <string name="exam_whole">पूरा विषय</string>
     <plurals name="exam_picked">
@@ -223,9 +254,7 @@
     <string name="exam_learnt">%1$s, %2$d%% याद है</string>
     <string name="exam_empty">%1$s, अभी अभ्यास के लिए कुछ नहीं है</string>
     <string name="exam_sum">%1$s, %2$s, %3$s। %4$s।</string>
-    <string name="exam_save">परीक्षा सेव करो</string>
-    <string name="exam_save_next">सेव करो, और अगली जोड़ो</string>
-    <string name="exam_saved">%1$s सेव हो गई। अब अगली का दिन चुनो।</string>
+    <string name="exam_save">सेव करो</string>
     <string name="exam_today">परीक्षा आज है</string>
     <plurals name="exam_in_days">
         <item quantity="one">परीक्षा %1$d दिन बाद</item>

@@ -2,11 +2,14 @@ package com.bolbuddy
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -14,11 +17,13 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
@@ -30,12 +35,18 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.bolbuddy.core.data.Chapter
+import com.bolbuddy.core.data.ExamEntity
+import com.bolbuddy.core.data.ExamRoundEntity
+import com.bolbuddy.core.data.ExamSlot
 import com.bolbuddy.core.data.KidProfileEntity
 import com.bolbuddy.core.data.LessonSummary
 import com.bolbuddy.core.data.PlanChoice
@@ -48,7 +59,9 @@ import com.bolbuddy.core.speech.TtsVoiceAvailability
 import com.bolbuddy.ui.home.HomeScreen
 import com.bolbuddy.ui.home.HomeTab
 import com.bolbuddy.ui.home.HomeUiState
+import com.bolbuddy.ui.plan.DateSheetScreen
 import com.bolbuddy.ui.plan.ExamScreen
+import com.bolbuddy.ui.plan.ExamsScreen
 import com.bolbuddy.ui.plan.PlanAddScreen
 import com.bolbuddy.ui.theme.BolBuddyTheme
 import java.time.LocalDate
@@ -150,7 +163,7 @@ class PlanUiTest {
             }
         }
         composeRule.onNodeWithTag("plan_exam_1").assertIsDisplayed().assertTextContains("Thu 22 Jan, 8 days left").assertTextContains("3 chapters, 45% learnt").performClick()
-        composeRule.onNodeWithTag("plan_exam_2").assertTextContains("Whole subject, nothing to practise yet")
+        composeRule.onNodeWithTag("plan_exam_2").assertTextContains("Chapters not added yet")
         composeRule.onNodeWithTag("plan_add_button").performClick()
         composeRule.onNodeWithTag("plan_add_exam").performClick() // the week chooses a weekday, not the day of an exam
 
@@ -173,80 +186,212 @@ class PlanUiTest {
     @Test
     fun withoutAnyExamThePlanAsksForOne() {
         var isAsked = false
-        composeRule.setContent { BolBuddyTheme { HomeScreen(state.copy(plan = StudyPlan()), onOpenExam = { _, _, _ -> isAsked = true }) } }
+        composeRule.setContent { BolBuddyTheme { HomeScreen(state.copy(plan = StudyPlan()), onOpenExams = { isAsked = true }) } }
         composeRule.onNodeWithTag("plan_no_exam").assertIsDisplayed().performClick()
         assertTrue(isAsked)
     }
 
-    private val syllabus = listOf(Chapter(21, 3, "Fractions"), Chapter(22, 3, "Shapes"), Chapter(31, 1, "The Kind Potter"))
-
-    private data class SavedExam(val subjectId: Long, val day: LocalDate, val topicIds: Set<Long>)
-
     @Test
-    fun aWholeExamTimetableIsEnteredInOneGo() {
-        val voice = FakeVoice(TtsVoiceAvailability.READY)
-        val saved = mutableListOf<SavedExam>()
-        var hasLeft = false
+    fun missingChaptersAreAskedForTwoWeeksBeforeAnExamAndOnlyTheNearestExamShows() {
+        val asked = mutableListOf<String>()
+        fun paper(id: Long, subject: String, daysLeft: Long, round: Long?, picked: Int = 0) =
+            PlannedExam(id, subject, wednesday.plusDays(daysLeft).toEpochDay(), id, pickedCount = picked, roundId = round, roundName = round?.let { "Exam $it" })
+        val rounds = listOf(ExamRoundEntity(1, 1, "Class 4", "Exam 1"), ExamRoundEntity(2, 1, "Class 4", "Exam 2"))
+        val exams = listOf(paper(1, "Maths", 9, 1), paper(2, "Hindi", 10, 1, picked = 2), paper(3, "EVS", 15, 1), paper(4, "Maths", 80, 2), paper(5, "English", 3, null))
         composeRule.setContent {
             BolBuddyTheme {
-                ExamScreen(
-                    subjects = state.activeClassSubjects,
-                    chapters = syllabus,
-                    today = wednesday,
-                    onSave = { subjectId, day, topicIds -> saved += SavedExam(subjectId, day, topicIds) },
-                    onLeave = { hasLeft = true },
-                    startSubjectId = 3,
-                    startDay = wednesday.plusDays(8),
-                    ttsEngine = voice,
-                )
+                HomeScreen(state.copy(plan = StudyPlan(exams = exams, rounds = rounds)), onOpenExam = { id, _, _ -> asked += "exam $id" }, onOpenExams = { asked += "round $it" })
             }
         }
-        composeRule.onNodeWithTag("exam_whole").performScrollTo().assertIsOn()
-        composeRule.onAllNodesWithTag("exam_chapter_31").assertCountEquals(0) // of another subject
-        composeRule.onNodeWithTag("exam_chapter_21").performScrollTo().performClick().assertIsOn()
-        composeRule.onNodeWithTag("exam_whole").assertIsOff()
-        composeRule.onNodeWithTag("exam_summary").assertTextEquals("Maths exam on Thursday 22 January, 8 days left. 1 chapter.")
-        composeRule.onNodeWithTag("exam_save_next").performClick()
+        composeRule.onNodeWithTag("plan_exam_1").assertTextContains("Maths exam").assertTextContains("Exam 1").assertTextContains("Chapters not added yet")
+        composeRule.onNodeWithTag("plan_exam_5").assertTextContains("English test")
+        composeRule.onAllNodesWithTag("plan_exam_4").assertCountEquals(0) // the next big exam comes later
+        composeRule.onNodeWithTag("plan_ask_chapters").assertTextContains("Add the chapters for Maths and English").performClick()
+        composeRule.onNodeWithTag("plan_exams").performClick()
+        assertEquals(listOf("exam 1", "round null"), asked)
+    }
 
-        // Ready for the next one: another subject, the whole of it, and no day that could be saved by mistake.
-        composeRule.onNodeWithTag("exam_summary").assertTextEquals("Maths exam is saved. Now pick the day of the next one.")
-        composeRule.onNodeWithTag("exam_whole").performScrollTo().assertIsOn()
-        composeRule.onNodeWithTag("exam_save").performClick()
-        composeRule.runOnIdle {
-            assertEquals(listOf(SavedExam(3, wednesday.plusDays(8), setOf(21))), saved)
-            assertEquals("Maths exam is saved. Now pick the day of the next one.", voice.spoken.single())
-            assertFalse(hasLeft)
+    @Test
+    fun anExamWithOnlyItsDatesShowsOnThePlanAndInTheMonth() {
+        var opened: Long? = null
+        val round = ExamRoundEntity(4, 1, "Class 4", "Half-yearly", wednesday.toEpochDay() + 5, wednesday.toEpochDay() + 7)
+        composeRule.setContent { BolBuddyTheme { HomeScreen(state.copy(plan = StudyPlan(rounds = listOf(round))), onOpenExams = { opened = it }) } }
+        composeRule.onNodeWithTag("plan_round_4").assertTextContains("Mon 19 Jan to Wed 21 Jan, 5 days left").performClick()
+        assertEquals(4L, opened)
+        composeRule.onNodeWithTag("plan_month").performClick()
+        composeRule.onNodeWithTag("plan_date_20").assertContentDescriptionEquals("Tuesday 20 January, 0 lessons planned, exam: Half-yearly")
+    }
+
+    private val syllabus = listOf(Chapter(21, 3, "Fractions"), Chapter(22, 3, "Shapes"), Chapter(31, 1, "The Kind Potter"))
+
+    @Test
+    fun theUsualExamsAreAddedInOneTapAndClassTestsStandBelow() {
+        val asked = mutableListOf<Any?>()
+        var shown by mutableStateOf(StudyPlan())
+        composeRule.setContent {
+            BolBuddyTheme { ExamsScreen(shown, 4, wednesday, { asked.add(it) }, { asked += "round $it" }, { asked += "test $it" }, onBack = {}) }
+        }
+        composeRule.onNodeWithTag("exams_add_usual").performClick()
+        shown = StudyPlan(
+            exams = listOf(
+                PlannedExam(1, "Maths", wednesday.toEpochDay() - 4, 3, roundId = 1),
+                PlannedExam(7, "Hindi", wednesday.toEpochDay() - 2, 2),
+                PlannedExam(8, "Maths", wednesday.toEpochDay() + 2, 3, pickedCount = 1),
+            ),
+            rounds = listOf(ExamRoundEntity(1, 1, "Class 4", "Unit test 1"), ExamRoundEntity(2, 1, "Class 4", "Annual exam")),
+        )
+        composeRule.onAllNodesWithTag("exams_add_usual").assertCountEquals(0)
+        composeRule.onNodeWithTag("exam_round_1").assertTextContains("Sat 10 Jan, over").assertTextContains("1 of 4 subjects have a day")
+        composeRule.onNodeWithTag("exam_round_2").assertTextContains("Tap to add the days").performClick()
+        composeRule.onNodeWithTag("exam_round_add").performClick()
+        composeRule.onNodeWithTag("exam_round_name_input").performTextInput("Pre-board")
+        composeRule.onNodeWithTag("confirm_name").performClick()
+        composeRule.onNodeWithTag("exams_list").performScrollToNode(hasTestTag("exam_test_7"))
+        composeRule.onNodeWithTag("exam_test_7").assertTextContains("Mon 12 Jan, over")
+        composeRule.onNodeWithTag("exam_test_8").performClick()
+        composeRule.onNodeWithTag("exam_test_add").performClick()
+        assertEquals(listOf<Any?>(listOf("Unit test 1", "Half-yearly", "Unit test 2", "Annual exam"), "round 2", listOf("Pre-board"), "test 8", "test null"), asked)
+    }
+
+    /** The date sheet over a plan that takes every day at once, as the database does. */
+    @Composable
+    private fun DateSheet(taps: MutableList<Pair<ExamSlot, LocalDate>>, onOpenPaper: (Long) -> Unit = {}, onRename: (String) -> Unit = {}, onRemove: () -> Unit = {}) {
+        var round by remember { mutableStateOf(ExamRoundEntity(1, 1, "Class 4", "Unit test 2")) }
+        var papers by remember { mutableStateOf(emptyList<PlannedExam>()) }
+        DateSheetScreen(
+            round = round,
+            plan = StudyPlan(exams = papers, rounds = listOf(round)),
+            subjects = state.activeClassSubjects,
+            today = wednesday,
+            onSetDay = { slot, day ->
+                taps += slot to day
+                when (slot) {
+                    ExamSlot.FirstDay -> round = round.copy(firstEpochDay = day.toEpochDay())
+                    ExamSlot.LastDay -> round = round.copy(lastEpochDay = day.toEpochDay())
+                    is ExamSlot.Paper -> {
+                        val name = state.allSubjects.first { it.id == slot.subjectId }.name
+                        papers = papers.filter { it.subjectId != slot.subjectId } + PlannedExam(slot.subjectId + 100, name, day.toEpochDay(), slot.subjectId, roundId = 1)
+                    }
+                }
+            },
+            onOpenPaper = onOpenPaper,
+            onRename = onRename,
+            onRemove = onRemove,
+            onBack = {},
+        )
+    }
+
+    @Test
+    fun aDateSheetIsEnteredWithOneTapForEachSubject() {
+        val taps = mutableListOf<Pair<ExamSlot, LocalDate>>()
+        val opened = mutableListOf<Any>()
+        composeRule.setContent { BolBuddyTheme { DateSheet(taps, onOpenPaper = { opened += it }, onRename = { opened += it }, onRemove = { opened += "removed" }) } }
+        fun hint(text: String) = composeRule.onNodeWithTag("exam_hint").performScrollTo().assertTextEquals(text)
+        fun tap(day: Int) = composeRule.onNodeWithTag("plan_date_$day").performScrollTo().performClick()
+        hint("Tap the first day of the exams.")
+        composeRule.onNodeWithTag("plan_date_13").assertIsNotEnabled() // is over
+        tap(19)
+        hint("Now tap the last day.")
+        tap(23)
+        hint("Tap the day of the English exam.")
+        tap(19)
+        hint("Tap the day of the हिंदी exam.")
+        composeRule.onNodeWithTag("exam_paper_3").performScrollTo().performClick() // Maths first
+        hint("Tap the day of the Maths exam.")
+        tap(20)
+        hint("Tap the day of the EVS exam.")
+        tap(23)
+        hint("Tap the day of the हिंदी exam.") // the one that was left out
+        tap(22)
+        hint("Every subject has its day. To change one, tap it and then the new day.")
+        tap(21) // no line is marked: nothing changes
+        composeRule.onNodeWithTag("exam_paper_1").performScrollTo().performTouchInput { click(topCenter + Offset(0f, 60f)) } // above the button for the chapters
+        composeRule.onNodeWithTag("exam_hint").assertIsDisplayed() // the calendar is back in view
+        tap(21)
+        composeRule.onNodeWithTag("plan_date_21").assertContentDescriptionEquals("Wednesday 21 January, English")
+        val monday19 = LocalDate.of(2026, 1, 19)
+        assertEquals(
+            listOf(ExamSlot.FirstDay to 0L, ExamSlot.LastDay to 4L, ExamSlot.Paper(1) to 0L, ExamSlot.Paper(3) to 1L, ExamSlot.Paper(4) to 4L, ExamSlot.Paper(2) to 3L, ExamSlot.Paper(1) to 2L)
+                .map { (slot, after) -> slot to monday19.plusDays(after) },
+            taps,
+        )
+        composeRule.onNodeWithTag("exam_scope_3", useUnmergedTree = true).performScrollTo().performClick()
+        composeRule.onNodeWithTag("exam_round_menu").performClick()
+        composeRule.onNodeWithTag("exam_round_rename").performClick()
+        composeRule.onNodeWithTag("exam_round_name_input").performTextReplacement("Term 2")
+        composeRule.onNodeWithTag("confirm_name").performClick()
+        composeRule.onNodeWithTag("exam_round_menu").performClick()
+        composeRule.onNodeWithTag("exam_round_remove").performClick()
+        assertEquals(listOf<Any>(103L, "Term 2"), opened) // asks first
+        composeRule.onNodeWithTag("confirm_delete").performClick()
+        assertEquals("removed", opened.last())
+    }
+
+    @Test
+    fun onASmallPhoneWithVeryLargeTextADateSheetCanStillBeEntered() {
+        val taps = mutableListOf<Pair<ExamSlot, LocalDate>>()
+        composeRule.setContent { SmallInHindi { DateSheet(taps) } }
+        composeRule.onNodeWithTag("exam_paper_4").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("plan_month_next").performScrollTo().performClick()
+        composeRule.onNodeWithTag("plan_date_2").performScrollTo().performClick()
+        composeRule.onNodeWithTag("exam_scope_4", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        assertEquals(listOf<Any>(ExamSlot.Paper(4) to LocalDate.of(2026, 2, 2)), taps)
+    }
+
+    @Composable
+    private fun SmallInHindi(content: @Composable () -> Unit) = InHindi {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+            Box(Modifier.requiredSize(320.dp, 560.dp)) { content() }
         }
     }
 
     @Test
-    fun anExamIsChangedWithItsChaptersAlreadyTickedAlsoOnASmallPhone() {
-        var isRemoved = false
-        val saved = mutableListOf<SavedExam>()
+    fun aClassTestNeedsOnlyASubjectAndADay() {
+        val voice = FakeVoice(TtsVoiceAvailability.READY)
+        val saved = mutableListOf<Pair<ExamEntity, Set<Long>>>()
+        var hasLeft = false
         composeRule.setContent {
-            InHindi {
-                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
-                    Box(Modifier.requiredSize(320.dp, 560.dp)) {
-                        ExamScreen(
-                            subjects = state.activeClassSubjects,
-                            chapters = syllabus,
-                            today = wednesday,
-                            onSave = { subjectId, day, topicIds -> saved += SavedExam(subjectId, day, topicIds) },
-                            onLeave = {},
-                            exam = plan.exams[0].copy(subjectId = 3),
-                            examTopicIds = setOf(21),
-                            onRemove = { isRemoved = true },
-                        )
-                    }
-                }
+            BolBuddyTheme {
+                ExamScreen(state.activeClassSubjects, syllabus, StudyPlan(), wednesday, { exam, topicIds -> saved += exam to topicIds }, { hasLeft = true }, startSubjectId = 3, ttsEngine = voice)
+            }
+        }
+        composeRule.onNodeWithTag("exam_save").performClick() // no day yet: Mithu says so, nothing is saved
+        composeRule.runOnIdle { assertEquals("Tap the day of the test." to 0, voice.spoken.single() to saved.size) }
+        composeRule.onNodeWithTag("plan_date_22").performScrollTo().performClick()
+        composeRule.onNodeWithTag("exam_summary").assertTextEquals("Maths test on Thursday 22 January, 8 days left. Chapters not added yet.")
+        composeRule.onNodeWithTag("exam_whole").performScrollTo().assertIsOff().performClick().assertIsOn()
+        composeRule.onAllNodesWithTag("exam_chapter_31").assertCountEquals(0) // of another subject
+        composeRule.onNodeWithTag("exam_chapter_21").performScrollTo().performClick().assertIsOn()
+        composeRule.onNodeWithTag("exam_whole").assertIsOff()
+        composeRule.onNodeWithTag("exam_save").performClick()
+        assertEquals(listOf(ExamEntity(0, 3, wednesday.toEpochDay() + 8) to setOf(21L)), saved)
+        assertTrue(hasLeft)
+    }
+
+    @Test
+    fun anOldExamCanJoinOneOfTheBigExamsAlsoOnASmallPhone() {
+        var isRemoved = false
+        val saved = mutableListOf<Pair<ExamEntity, Set<Long>>>()
+        val test = plan.exams[0].copy(subjectId = 3)
+        val rounds = listOf(ExamRoundEntity(1, 1, "Class 4", "Unit test 1"), ExamRoundEntity(2, 1, "Class 4", "Unit test 2"))
+        val taken = PlannedExam(9, "Maths", wednesday.toEpochDay() + 40, 3, roundId = 1)
+        composeRule.setContent {
+            SmallInHindi {
+                ExamScreen(
+                    state.activeClassSubjects, syllabus, StudyPlan(exams = listOf(test, taken), rounds = rounds), wednesday,
+                    onSave = { exam, topicIds -> saved += exam to topicIds }, onBack = {}, exam = test, examTopicIds = setOf(21), onRemove = { isRemoved = true },
+                )
             }
         }
         composeRule.onNodeWithTag("exam_chapter_21").performScrollTo().assertIsOn()
         composeRule.onNodeWithTag("exam_chapter_22").performScrollTo().assertIsDisplayed().performClick()
-        composeRule.onAllNodesWithTag("exam_save_next").assertCountEquals(0)
+        composeRule.onNodeWithTag("exam_part_of").performScrollTo().performClick()
+        composeRule.onNode(hasText("Unit test 1") and hasAnyAncestor(isPopup())).assertDoesNotExist() // has a Maths paper already
+        composeRule.onNode(hasText("Unit test 2") and hasAnyAncestor(isPopup())).performScrollTo().performClick()
+        composeRule.onAllNodesWithTag("plan_date_22").assertCountEquals(0) // the day of a paper is on its date sheet
         composeRule.onNodeWithTag("exam_save").assertIsDisplayed().performClick()
-        assertEquals(listOf(SavedExam(3, plan.exams[0].day, setOf(21, 22))), saved)
-        composeRule.onNodeWithTag("exam_remove").performClick()
+        assertEquals(listOf(ExamEntity(1, 3, test.epochDay, roundId = 2) to setOf(21L, 22L)), saved)
+        composeRule.onNodeWithTag("exam_remove").performScrollTo().performClick()
         assertFalse(isRemoved) // asks first
         composeRule.onNodeWithTag("confirm_delete").performClick()
         assertTrue(isRemoved)

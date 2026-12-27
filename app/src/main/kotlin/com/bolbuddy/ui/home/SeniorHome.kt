@@ -37,7 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bolbuddy.R
 import com.bolbuddy.core.data.ChapterSummary
-import com.bolbuddy.core.data.PlannedExam
+import com.bolbuddy.core.data.ComingExam
 import com.bolbuddy.ui.components.CardShape
 import com.bolbuddy.ui.components.MithuSays
 import com.bolbuddy.ui.components.PageReader
@@ -46,6 +46,8 @@ import com.bolbuddy.ui.components.RoundButton
 import com.bolbuddy.ui.components.spokenList
 import com.bolbuddy.ui.practice.TextLink
 import com.bolbuddy.ui.plan.daysLeft
+import com.bolbuddy.ui.plan.examDaysLeft
+import com.bolbuddy.ui.plan.title
 import com.bolbuddy.ui.theme.BolBuddyColors
 import java.time.LocalDate
 
@@ -67,7 +69,7 @@ internal fun SeniorHomeContent(
     onChangeKid: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenPlan: () -> Unit,
-    onOpenExam: (PlannedExam?) -> Unit,
+    onOpenExam: (ComingExam?) -> Unit,
     onOpenChapter: (topicId: Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -116,10 +118,11 @@ private fun pageText(uiState: HomeUiState, today: List<PileBook>): String {
         lessons,
         exam?.let {
             val days = it.daysLeft(uiState.today)
-            if (days == 0) {
-                stringResource(R.string.senior_read_exam_today, subjectSpokenName(it.subjectName))
-            } else {
-                pluralStringResource(R.plurals.senior_read_exam, days, subjectSpokenName(it.subjectName), days)
+            val paper = it.paper
+            when {
+                paper == null -> stringResource(R.string.exam_read_round, it.round!!.name, examDaysLeft(days))
+                days == 0 -> stringResource(R.string.senior_read_exam_today, subjectSpokenName(paper.subjectName))
+                else -> pluralStringResource(R.plurals.senior_read_exam, days, subjectSpokenName(paper.subjectName), days)
             }
         },
         uiState.weakestChapters.firstOrNull()?.let { stringResource(R.string.senior_read_weakest, it.title) },
@@ -136,24 +139,25 @@ private fun SectionTitle(text: String, modifier: Modifier = Modifier) = Text(
 
 /** The days to the next exam, and how much of what it asks is learnt. Tapping it changes the exam, or adds the first one. */
 @Composable
-private fun ExamCard(exam: PlannedExam?, today: LocalDate, onOpen: (PlannedExam?) -> Unit) {
+private fun ExamCard(next: ComingExam?, today: LocalDate, onOpen: (ComingExam?) -> Unit) {
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .clip(CardShape)
             .background(BolBuddyColors.NeutralInk)
-            .clickable { onOpen(exam) }
+            .clickable { onOpen(next) }
             .padding(horizontal = 18.dp, vertical = 16.dp)
             .testTag("senior_exam"),
     ) {
-        if (exam == null) {
+        if (next == null) {
             Text(stringResource(R.string.senior_no_exam), style = MaterialTheme.typography.titleLarge, color = Color.White)
             Text(stringResource(R.string.senior_no_exam_text), style = MaterialTheme.typography.bodyLarge, color = Color.White)
             return@Column
         }
-        val days = exam.daysLeft(today)
-        val examName = stringResource(R.string.plan_exam, subjectTitle(exam.subjectName))
+        val days = next.daysLeft(today)
+        val exam = next.paper
+        val examName = exam?.title() ?: next.round!!.name
         if (days == 0) {
             Text(stringResource(R.string.senior_exam_today, examName), style = MaterialTheme.typography.headlineMedium, color = Color.White)
         } else {
@@ -167,8 +171,13 @@ private fun ExamCard(exam: PlannedExam?, today: LocalDate, onOpen: (PlannedExam?
                 )
             }
         }
+        if (exam == null) {
+            Text(stringResource(R.string.exam_no_papers), style = MaterialTheme.typography.bodyLarge, color = Color.White)
+            return@Column
+        }
+        exam.roundName?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = Color.White) }
         if (exam.chapterCount == 0) {
-            Text(stringResource(R.string.senior_exam_no_chapters), style = MaterialTheme.typography.bodyLarge, color = Color.White)
+            Text(stringResource(if (exam.hasChapters) R.string.senior_exam_no_chapters else R.string.exam_no_chapters), style = MaterialTheme.typography.bodyLarge, color = Color.White)
             return@Column
         }
         val learnt = exam.learntChapterCount

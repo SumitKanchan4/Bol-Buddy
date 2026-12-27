@@ -8,8 +8,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.bolbuddy.R
+import com.bolbuddy.core.data.ComingExam
+import com.bolbuddy.core.data.ExamRoundEntity
 import com.bolbuddy.core.data.PlannedExam
 import com.bolbuddy.core.data.PlannedLesson
+import com.bolbuddy.core.data.StudyPlan
 import com.bolbuddy.core.domain.PlanTarget
 import com.bolbuddy.core.domain.StudyQuestionType
 import com.bolbuddy.ui.components.currentLocale
@@ -76,6 +79,8 @@ internal fun kindTitle(kind: String): String =
 
 internal fun PlannedExam.daysLeft(today: LocalDate): Int = ChronoUnit.DAYS.between(today, day).toInt()
 
+internal fun ComingExam.daysLeft(today: LocalDate): Int = ChronoUnit.DAYS.between(today, day).toInt()
+
 /** `8 days left`, `today` or `over`. */
 @Composable
 internal fun examDaysLeft(daysLeft: Int): String = when {
@@ -84,12 +89,41 @@ internal fun examDaysLeft(daysLeft: Int): String = when {
     else -> pluralStringResource(R.plurals.plan_exam_days, daysLeft, daysLeft)
 }
 
-/** `Whole subject` or `3 chapters`. */
+/** `Maths exam`, or `Maths test` for a class test. */
 @Composable
-internal fun examScope(pickedCount: Int): String =
-    if (pickedCount == 0) stringResource(R.string.exam_whole) else pluralStringResource(R.plurals.exam_picked, pickedCount, pickedCount)
+internal fun PlannedExam.title(): String = examTitle(subjectName, isClassTest = roundId == null)
+
+@Composable
+internal fun examTitle(subjectName: String, isClassTest: Boolean): String =
+    stringResource(if (isClassTest) R.string.exam_test else R.string.plan_exam, subjectTitle(subjectName))
+
+/** `From Mon 11 Jan to Fri 15 Jan, 15 days left`, or `null` while no day is known. */
+@Composable
+internal fun roundDays(plan: StudyPlan, round: ExamRoundEntity, today: LocalDate): String? {
+    val days = plan.daysOf(round) ?: return null
+    val first = days.start.written(SHORT_DAY_PATTERN)
+    val dates = if (days.start == days.endInclusive) first else stringResource(R.string.exam_range, first, days.endInclusive.written(SHORT_DAY_PATTERN))
+    val daysLeft = when {
+        days.endInclusive < today -> -1
+        else -> ChronoUnit.DAYS.between(today, days.start).toInt().coerceAtLeast(0)
+    }
+    return stringResource(R.string.plan_exam_line, dates, examDaysLeft(daysLeft))
+}
+
+/** `Chapters not added yet`, `Whole subject` or `3 chapters`. */
+@Composable
+internal fun examScope(pickedCount: Int, isWholeSubject: Boolean): String = when {
+    isWholeSubject -> stringResource(R.string.exam_whole)
+    pickedCount == 0 -> stringResource(R.string.exam_no_chapters)
+    else -> pluralStringResource(R.plurals.exam_picked, pickedCount, pickedCount)
+}
 
 /** How ready the child is: `3 chapters, 45% learnt`. */
 @Composable
-internal fun PlannedExam.status(): String =
-    learntPercent?.let { stringResource(R.string.exam_learnt, examScope(pickedCount), it) } ?: stringResource(R.string.exam_empty, examScope(pickedCount))
+internal fun PlannedExam.status(): String {
+    val scope = examScope(pickedCount, isWholeSubject)
+    return when {
+        !hasChapters -> scope
+        else -> learntPercent?.let { stringResource(R.string.exam_learnt, scope, it) } ?: stringResource(R.string.exam_empty, scope)
+    }
+}

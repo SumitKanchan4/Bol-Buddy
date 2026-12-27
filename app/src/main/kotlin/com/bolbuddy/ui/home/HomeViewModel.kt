@@ -12,6 +12,9 @@ import com.bolbuddy.core.data.Chapter
 import com.bolbuddy.core.data.ChapterSummary
 import com.bolbuddy.core.data.KidProfileEntity
 import com.bolbuddy.core.data.LessonSummary
+import com.bolbuddy.core.data.ComingExam
+import com.bolbuddy.core.data.ExamEntity
+import com.bolbuddy.core.data.ExamSlot
 import com.bolbuddy.core.data.PlannedExam
 import com.bolbuddy.core.data.PoemItemEntity
 import com.bolbuddy.core.data.PoemWithScore
@@ -159,8 +162,8 @@ data class HomeUiState(
     val openBookChapters: List<ChapterSummary>?
         get() = openBook?.let { book -> subjectChapters?.filter { it.bookId == book.id } } ?: subjectChapters
 
-    val nextExam: PlannedExam?
-        get() = plan?.exams?.firstOrNull { it.day >= today }
+    val nextExam: ComingExam?
+        get() = plan?.nextExam(today)
 
     fun nextExamOf(subjectId: Long): PlannedExam? = plan?.exams?.firstOrNull { it.subjectId == subjectId && it.day >= today }
 
@@ -479,9 +482,26 @@ class HomeViewModel(
         viewModelScope.launch { dataRepository.removeFromPlan(lessonId) }
     }
 
-    /** Adds an exam, or changes the one with [examId]. No [topicIds] means the whole subject. */
-    fun saveExam(subjectId: Long, day: LocalDate, topicIds: Set<Long>, examId: Long?) {
-        viewModelScope.launch { dataRepository.saveExam(subjectId, day, topicIds, examId) }
+    fun saveExam(exam: ExamEntity, topicIds: Set<Long>) {
+        viewModelScope.launch { dataRepository.saveExam(exam, topicIds) }
+    }
+
+    fun addExamRounds(names: List<String>) {
+        val state = _uiState.value
+        val profileId = state.profile?.id ?: return
+        viewModelScope.launch { dataRepository.addExamRounds(profileId, state.activeClass, names) }
+    }
+
+    fun renameExamRound(roundId: Long, name: String) {
+        viewModelScope.launch { dataRepository.renameExamRound(roundId, name) }
+    }
+
+    fun removeExamRound(roundId: Long) {
+        viewModelScope.launch { dataRepository.removeExamRound(roundId) }
+    }
+
+    fun setExamDay(roundId: Long, slot: ExamSlot, day: LocalDate) {
+        viewModelScope.launch { dataRepository.setExamDay(roundId, slot, day) }
     }
 
     fun removeExam(examId: Long) {

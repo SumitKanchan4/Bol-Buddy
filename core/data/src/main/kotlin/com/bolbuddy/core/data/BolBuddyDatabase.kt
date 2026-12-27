@@ -22,11 +22,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         StudyQuestionEntity::class,
         ItemAttemptEntity::class,
         PlanItemEntity::class,
+        ExamRoundEntity::class,
         ExamEntity::class,
         ExamChapterEntity::class,
     ],
     views = [Chapter::class],
-    version = 12,
+    version = 13,
     exportSchema = false,
 )
 abstract class BolBuddyDatabase : RoomDatabase() {
@@ -341,8 +342,36 @@ abstract class BolBuddyDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Adds the big exams of the year. The exams there are become class tests. One without chosen chapters is not taken
+         * for the whole subject any more, because nobody can tell whether that was meant.
+         */
+        val MIGRATION_12_13: Migration = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `exam_rounds` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `profileId` INTEGER NOT NULL,
+                        `classLabel` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `firstEpochDay` INTEGER,
+                        `lastEpochDay` INTEGER,
+                        FOREIGN KEY(`profileId`) REFERENCES `kid_profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_exam_rounds_profileId` ON `exam_rounds` (`profileId`)")
+                db.execSQL("ALTER TABLE `exams` ADD COLUMN `roundId` INTEGER DEFAULT NULL REFERENCES `exam_rounds`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE")
+                db.execSQL("ALTER TABLE `exams` ADD COLUMN `isWholeSubject` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("DROP INDEX IF EXISTS `index_exams_subjectId_epochDay`")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_exams_subjectId` ON `exams` (`subjectId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_exams_roundId` ON `exams` (`roundId`)")
+            }
+        }
+
         val ALL_MIGRATIONS: Array<Migration> =
-            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
 
         fun create(context: Context): BolBuddyDatabase =
             Room.databaseBuilder(

@@ -560,7 +560,8 @@ class BolBuddyDatabaseTest {
             assertEquals(listOf("5, Rain", "10, Machhli"), rows("SELECT topicId, title FROM poem_items"))
             assertEquals(listOf("11, 21, 1, 90, -", "11, 22, 0, 30, -"), rows("SELECT sessionId, questionId, isCorrect, matchPercent, heardText FROM item_attempts"))
             assertEquals(listOf("1, 1, 1020, 5, QA, -, -", "1, 2, 900, -, -, 7, -"), rows("SELECT profileId, weekday, minuteOfDay, topicId, kind, tableNumber, minutes FROM plan_items"))
-            assertEquals(listOf("7, 20000"), rows("SELECT subjectId, epochDay FROM exams"))
+            // An old exam becomes a class test, and nobody can tell whether the whole subject was meant.
+            assertEquals(listOf("7, 20000, -, 0"), rows("SELECT subjectId, epochDay, roundId, isWholeSubject FROM exams"))
             // When these lessons were planned was never saved: they count from the update on, and none is missed before it.
             assertEquals(listOf("1"), rows("SELECT COUNT(DISTINCT addedAtEpochMs) FROM plan_items WHERE addedAtEpochMs >= $startedAt AND removedAtEpochMs IS NULL"))
             assertEquals(emptyList<PastLesson>(), PracticeDataRepository(migrated).observePastLessons(1L, "Class 4", from = null).first())
@@ -636,7 +637,7 @@ class BolBuddyDatabaseTest {
     }
 
     @Test
-    fun anExamCountsOnlyItsChaptersOrTheWholeSubject() = runTest {
+    fun anExamCountsOnlyItsChaptersOrTheWholeSubjectAndNothingWhileTheyAreNotKnown() = runTest {
         val kid = repository.createProfile(name = "Aarav", initialClass = "Class 4")
         val maths = repository.ensureSubjectForClass(kid.id, "Class 4", "Maths", "en")
         val chapters = listOf("Fractions", "Shapes", "Time").map { repository.ensureChapter(maths.id, it) }
@@ -647,23 +648,83 @@ class BolBuddyDatabaseTest {
 
         val day = LocalDate.of(2026, 1, 22)
         suspend fun exams() = repository.observePlan(kid.id, "Class 4", day, ZoneOffset.UTC).first().exams
-        repository.saveExam(maths.id, day)
+        repository.saveExam(ExamEntity(subjectId = maths.id, epochDay = day.toEpochDay()))
+        val unknown = exams().single()
+        assertEquals(listOf(0, 0, null), unknown.run { listOf(pickedCount, chapterCount, learntPercent) })
+        assertFalse(unknown.hasChapters)
+        repository.saveExam(ExamEntity(unknown.id, maths.id, day.toEpochDay(), isWholeSubject = true))
         val whole = exams().single()
         assertEquals(listOf(0, 2, 1, 50), whole.run { listOf(pickedCount, chapterCount, learntChapterCount, learntPercent) }) // "Time" is empty
 
-        repository.saveExam(maths.id, day.plusDays(1), setOf(chapters[0].id, chapters[2].id), whole.id)
+        repository.saveExam(ExamEntity(whole.id, maths.id, day.toEpochDay() + 1), setOf(chapters[0].id, chapters[2].id))
         val changed = exams().single()
         assertEquals(whole.id to day.plusDays(1), changed.id to changed.day)
         assertEquals(listOf(2, 1, 1, 100), changed.run { listOf(pickedCount, chapterCount, learntChapterCount, learntPercent) })
         assertEquals(setOf(chapters[0].id, chapters[2].id), repository.getExamChapters(whole.id))
 
-        repository.saveExam(maths.id, day, setOf(chapters[2].id))
+        repository.saveExam(ExamEntity(subjectId = maths.id, epochDay = day.toEpochDay()), setOf(chapters[2].id))
         assertEquals(listOf(day to null, day.plusDays(1) to 100), exams().map { it.day to it.learntPercent })
         repository.deleteChapter(chapters[0].id)
         assertEquals(setOf(chapters[2].id), repository.getExamChapters(whole.id))
     }
 
     private fun noon(day: LocalDate) = day.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    @Test
+    fun theBigExamsOfAYearEachHaveTheirOwnDaysAndChapters() = runTest {
+        val kid = repository.createProfile(name = "Aarav", initialClass = "Class 4")
+        val maths = repository.ensureSubjectForClass(kid.id, "Class 4", "Maths", "en")
+        val hindi = repository.ensureSubjectForClass(kid.id, "Class 4", "Hindi", "hi")
+        val chapter = repository.ensureChapter(maths.id, "Fractions")
+        val today = LocalDate.of(2026, 4, 1)
+        suspend fun plan() = repository.observePlan(kid.id, "Class 4", today, ZoneOffset.UTC).first()
+        repository.addExamRounds(kid.id, "Class 4", listOf("Unit test 1", " Half-yearly ", "Annual exam"))
+        assertEquals(listOf("Unit test 1", "Half-yearly", "Annual exam"), plan().rounds.map { it.name })
+        assertNull(plan().nextExam(today))
+        val (unit, half, annual) = plan().rounds.map { it.id }
+
+        // At the start of the year only the first and last day are known.
+        val september = LocalDate.of(2026, 9, 14)
+        repository.setExamDay(half, ExamSlot.FirstDay, september)
+        repository.setExamDay(half, ExamSlot.LastDay, september.plusDays(11))
+        assertEquals("Half-yearly", plan().rounds.first().name) // the ones with days come first
+        assertEquals(september to half, plan().nextExam(today)!!.run { day to round?.id })
+        assertEquals(september.plusDays(3), plan().nextExam(september.plusDays(3))!!.day) // it is on
+        assertNull(plan().nextExam(september.plusDays(12)))
+        assertEquals(listOf(half), plan().roundsWithoutPapersOn(september.plusDays(2)).map { it.id })
+
+        // A new first day after the old last one: the last day is asked again. And the other way round.
+        repository.setExamDay(annual, ExamSlot.LastDay, september)
+        repository.setExamDay(annual, ExamSlot.FirstDay, september.plusDays(150))
+        assertEquals(null to september.plusDays(150).toEpochDay(), plan().rounds.first { it.id == annual }.run { lastEpochDay to firstEpochDay })
+        repository.setExamDay(annual, ExamSlot.LastDay, september.plusDays(140))
+        assertNull(plan().rounds.first { it.id == annual }.firstEpochDay)
+
+        // The date sheet. A new day moves the paper and keeps its chapters; the same subject is in every exam.
+        val july = LocalDate.of(2026, 7, 6)
+        repository.setExamDay(unit, ExamSlot.Paper(maths.id), july)
+        repository.setExamDay(unit, ExamSlot.Paper(hindi.id), july.plusDays(2))
+        repository.setExamDay(half, ExamSlot.Paper(maths.id), september.plusDays(1))
+        val paper = plan().papersOf(unit).first()
+        repository.saveExam(ExamEntity(paper.id, maths.id, paper.epochDay, unit), setOf(chapter.id))
+        repository.setExamDay(unit, ExamSlot.Paper(maths.id), july.plusDays(1))
+        assertEquals(listOf(july.plusDays(1) to 1, july.plusDays(2) to 0), plan().papersOf(unit).map { it.day to it.pickedCount })
+        assertEquals(july.plusDays(1)..july.plusDays(2), plan().daysOf(plan().rounds.first { it.id == unit }))
+        assertEquals("Unit test 1", plan().nextExam(today)?.paper?.roundName)
+
+        // A class test on the day of a paper is another exam. A child sees the nearest round and the tests before its end.
+        repository.saveExam(ExamEntity(subjectId = maths.id, epochDay = july.toEpochDay() + 1))
+        repository.saveExam(ExamEntity(subjectId = hindi.id, epochDay = july.toEpochDay() + 30))
+        assertEquals(5, plan().exams.size)
+        assertEquals(listOf(unit, null, unit), plan().nearestExams(today).map { it.roundId }.sortedBy { it == null }.let { listOf(it[0], it[2], it[1]) })
+        assertTrue(plan().nearestExams(today).none { it.day > july.plusDays(2) })
+
+        repository.renameExamRound(unit, "UT 1")
+        assertEquals("UT 1", plan().papersOf(unit).first().roundName)
+        repository.removeExamRound(unit)
+        assertEquals(listOf(half, annual).toSet() to 3, plan().run { rounds.map { it.id }.toSet() to exams.size })
+        assertTrue(repository.observePlan(kid.id, "Class 5", today, ZoneOffset.UTC).first().rounds.isEmpty())
+    }
 
     @Test
     fun theTimetableIsKeptPerWeekdayAndKnowsWhatWasDoneToday() = runTest {
@@ -704,7 +765,7 @@ class BolBuddyDatabaseTest {
         assertTrue(plan(kid.id).first().isDone(lessons[1], monday))
         assertFalse(plan(kid.id).first().isDone(lessons[1], monday.plusDays(1)))
 
-        repeat(2) { repository.saveExam(english.id, monday.plusDays(9)) } // twice is once
+        repeat(2) { repository.saveExam(ExamEntity(subjectId = english.id, epochDay = monday.toEpochDay() + 9)) } // twice is once
         assertEquals(listOf("English" to monday.plusDays(9)), plan(kid.id).first().exams.map { it.subjectName to it.day })
 
         // Another child and another class see nothing of it. A table belongs to every class.
@@ -731,10 +792,11 @@ class BolBuddyDatabaseTest {
             repository.savePoem(kid.id, null, "Rain", "Rain on the green grass", "en", "MANUAL", chapter.id)
             answer(kid.id, chapter.id, repository.getStudyQuestionsForTopic(chapter.id, StudyQuestionType.QA).single() to 20)
             repository.addToPlan(kid.id, PlanTarget(topicId = chapter.id), setOf(1), 17 * 60)
-            repository.saveExam(english.id, LocalDate.of(2026, 1, 22), setOf(chapter.id))
+            repository.addExamRounds(kid.id, "Class 4", listOf("Annual exam"))
+            repository.saveExam(ExamEntity(subjectId = english.id, epochDay = 20475), setOf(chapter.id))
         }
         val tables = listOf(
-            "subjects", "books", "topics", "study_questions", "poem_items", "practice_sessions", "mistake_records", "item_attempts", "plan_items", "exams", "exam_chapters",
+            "subjects", "books", "topics", "study_questions", "poem_items", "practice_sessions", "mistake_records", "item_attempts", "plan_items", "exams", "exam_chapters", "exam_rounds",
         )
         fun rows() = tables.associateWith { table ->
             db.query("SELECT COUNT(*) FROM $table", null).use { it.moveToFirst(); it.getInt(0) }
@@ -1328,7 +1390,7 @@ class BolBuddyDatabaseTest {
 
             // The timetable, new in version 6, works in a database that came from an old version.
             repo.addToPlan(aarav.id, PlanTarget(tableNumber = 7), setOf(1), 17 * 60)
-            repo.saveExam(repo.getSubjectsForProfile(aarav.id).last().id, LocalDate.of(2026, 1, 22))
+            repo.saveExam(ExamEntity(subjectId = repo.getSubjectsForProfile(aarav.id).last().id, epochDay = 20475))
             val plan = repo.observePlan(aarav.id, "Class 3", LocalDate.of(2026, 1, 12)).first()
             assertEquals(1 to 1, plan.lessons.size to plan.exams.size)
 

@@ -206,11 +206,13 @@ class PracticeDataRepository(
     ): Flow<StudyPlan> = combine(
         planDao.observeLessons(profileId, classLabel),
         planDao.observeExams(profileId, classLabel, MODE_POEMS, ACCURACY_GREEN_THRESHOLD),
+        planDao.observeRounds(profileId, classLabel),
         sessionDao.observePracticeSince(profileId, weekStart.atStartOfDay(zone).toInstant().toEpochMilli()),
-    ) { lessons, exams, records ->
+    ) { lessons, exams, rounds, records ->
         StudyPlan(
             lessons = lessons,
             exams = exams,
+            rounds = rounds,
             practised = practisedOnDays(records, zone),
         )
     }
@@ -266,13 +268,27 @@ class PracticeDataRepository(
 
     suspend fun removeFromPlan(lessonId: Long) = planDao.endLesson(lessonId, clockMs())
 
-    /** Adds an exam, or changes the one with [examId]. No [topicIds] means it is about the whole subject. */
-    suspend fun saveExam(subjectId: Long, day: LocalDate, topicIds: Set<Long> = emptySet(), examId: Long? = null) =
-        planDao.putExam(ExamEntity(id = examId ?: 0L, subjectId = subjectId, epochDay = day.toEpochDay()), topicIds)
+    /** Adds an exam, or changes the one with its id. Without [topicIds] and not about the whole subject, its chapters are not known yet. */
+    suspend fun saveExam(exam: ExamEntity, topicIds: Set<Long> = emptySet()) = planDao.putExam(exam, topicIds)
 
     suspend fun getExamChapters(examId: Long): Set<Long> = planDao.getExamChapters(examId).toSet()
 
     suspend fun removeExam(examId: Long) = planDao.deleteExam(examId)
+
+    /** Adds big exams of the year, still without days. */
+    suspend fun addExamRounds(profileId: Long, classLabel: String, names: List<String>) =
+        planDao.insertRounds(names.map { ExamRoundEntity(profileId = profileId, classLabel = classLabel, name = it.trim()) })
+
+    suspend fun renameExamRound(roundId: Long, name: String) = planDao.renameRound(roundId, name.trim())
+
+    /** The papers in it go with it. */
+    suspend fun removeExamRound(roundId: Long) = planDao.deleteRound(roundId)
+
+    suspend fun setExamDay(roundId: Long, slot: ExamSlot, day: LocalDate) = when (slot) {
+        ExamSlot.FirstDay -> planDao.setFirstDay(roundId, day.toEpochDay())
+        ExamSlot.LastDay -> planDao.setLastDay(roundId, day.toEpochDay())
+        is ExamSlot.Paper -> planDao.setPaperDay(roundId, slot.subjectId, day.toEpochDay())
+    }
 
     /** All practice in [classLabel] and in the tables, day by day. */
     fun observePracticeDays(profileId: Long, classLabel: String): Flow<List<PracticeDay>> =

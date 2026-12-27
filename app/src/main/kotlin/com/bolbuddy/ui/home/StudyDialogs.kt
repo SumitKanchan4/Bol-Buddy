@@ -133,10 +133,10 @@ internal fun RenameBookDialog(title: String, onDismiss: () -> Unit, onConfirm: (
     yes = stringResource(R.string.kid_save),
 )
 
-private class NameField(val label: String, val tag: String, val start: String = "")
+internal class NameField(val label: String, val tag: String, val start: String = "")
 
 @Composable
-private fun NameDialog(
+internal fun NameDialog(
     title: String,
     fields: List<NameField>,
     onDismiss: () -> Unit,

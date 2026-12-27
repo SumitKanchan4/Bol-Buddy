@@ -231,7 +231,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **Reminder:** One notification per planned lesson of every child. It appears 15 minutes before and counts down by itself, so the time left is right even when the phone delivers it late. At 10 and 5 minutes it comes back if it was swiped away, and stays quiet if it is still there. At the start it says so; until that arrives the counter stays, because a sleeping phone may bring it some minutes late. A lesson already done that day has none.
 * **Permission:** Asked for the first time the app opens (the user's choice), with one sentence on what it is for. "For parents" has the switch. When the phone no longer shows its question, the switch opens the phone's own settings.
 * **Without `SCHEDULE_EXACT_ALARM`:** It needs a special setting of the phone, and Google wants it only where the exact minute matters. The phone may be late with other alarms, up to an hour on a sleeping phone, the more the longer ahead they were asked for. So the app asks for one alarm at a time and goes half of the way each time (`ReminderTimes.stepTowards`).
-* **Exams:** Database version 11 adds `exam_chapters` (`MIGRATION_10_11`). An exam without any is about the whole subject, with the chapters added later. Days left and "learnt" are counted, never stored, and shown on the plan, the subject, its cover and the senior Home.
+* **Exams:** Database version 11 adds `exam_chapters` (`MIGRATION_10_11`). An exam without any was about the whole subject (changed by ADR-035). Days left and "learnt" are counted, never stored, and shown on the plan, the subject, its cover and the senior Home.
 * **Changes to the look:** The coming exams stand at the top of the plan, in the week and in the month. One add button asks "a lesson or an exam". Before, exams could only be added inside the month, below a second button.
 * **Limits:** Some phone makers stop apps in the background, and then no reminder comes until the app is opened again.
 
@@ -250,3 +250,12 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **History:** Database version 12 adds `addedAtEpochMs` and `removedAtEpochMs` to `plan_items` (`MIGRATION_11_12`). A lesson taken out or moved keeps its row, so earlier weeks stay true. Done or missed is counted, never stored. Lessons planned before this version count from the update, because their start was never saved.
 * **Limits:** Deleting a chapter also deletes its planned lessons from the history. As everywhere in Reports, only this year's class is shown.
 * **Left out:** Telling the parent about a missed lesson, and lessons for one single date.
+
+### ADR-035: Exams This Year
+* **Why:** Indian schools hold three or four big exams a year and class tests in between, and parents often get the dates at the start of the year. The old form took five or six taps for each exam. It replaces the exam form of ADR-032.
+* **Pages:** "Exams this year" lists the big exams and the class tests. The usual four come in one tap and can be renamed or removed. A big exam opens as a date sheet: the calendar stays open, one subject is marked, a tap on a day saves it and marks the next subject. A class test needs a subject and a day.
+* **What will be asked:** "Chapters not added yet" (the start), some chapters, or the whole subject. "Learnt" is shown only when it is known. Two weeks before an exam the plan asks for missing chapters.
+* **What the child sees:** Home and the plan show the nearest big exam and the class tests before its end, never the whole year. While only the dates are known, the days are counted to its first day.
+* **Data:** Database version 13 (`MIGRATION_12_13`) adds `exam_rounds`, and `roundId` and `isWholeSubject` to `exams`. `roundId` empty means a class test. Old exams become class tests and keep their chapters; those without any become "Chapters not added yet", because nobody can tell whether the whole subject was meant. An exam can be moved into a big one with "Part of".
+* **Limits:** A subject has one day in a big exam. A second paper, such as an oral, is entered as a class test.
+* **Left out:** Reading the dates from a photo of the school's date sheet, until it is measured on real ones.
