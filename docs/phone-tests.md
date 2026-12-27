@@ -12,6 +12,10 @@ Automated tests cannot hear a child or judge how a page feels. Tick a line when 
 * [ ] "Say the last one again", and going back asks before anything is lost
 * [ ] Save, then practise the saved questions
 
+## Learn it with Mithu
+* [ ] A chapter with questions, meanings and a poem: the voice is clear, the pauses between lines feel right, and the right line is lit up
+* [ ] A child understands without help that it is their turn when Mithu stops
+
 ## Adding a lesson
 * [ ] A printed page with questions, blanks and word meanings, sorted correctly
 * [ ] "Say it" without a photo, letting Mithu work out the kind

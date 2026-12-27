@@ -227,12 +227,15 @@ class BookPagesUiTest {
         val voice = FakeVoice(TtsVoiceAvailability.READY)
         var type: StudyQuestionType? = null
         var recited = ""
+        var learnt = 0L
         composeRule.setContent {
             BolBuddyTheme {
-                HomeScreen(chapter, ttsEngine = voice, onStartStudyQuiz = { _, picked -> type = picked }, onSelectPoem = { recited = it.title })
+                HomeScreen(chapter, ttsEngine = voice, onLearn = { learnt = it }, onStartStudyQuiz = { _, picked -> type = picked }, onSelectPoem = { recited = it.title })
             }
         }
         composeRule.onNodeWithText("English, chapter 2").assertIsDisplayed()
+        composeRule.onNodeWithTag("learn_with_mithu").assertIsDisplayed().performClick()
+        assertEquals(12L, learnt)
         composeRule.onNodeWithTag("practice_status").assertTextContains("Done 1 time, last: Today")
         composeRule.onNodeWithTag("practise_qa").assertTextContains("8 to say").assertTextContains("72% match")
         composeRule.onNodeWithTag("practise_fill_blank").assertTextContains("5 right")
@@ -282,6 +285,7 @@ class BookPagesUiTest {
 
         state = chapter.copy(openChapterQuestions = emptyList(), openChapterPoems = emptyList())
         composeRule.onNodeWithText("Nothing is saved here yet", substring = true).assertIsDisplayed()
+        composeRule.onAllNodesWithTag("learn_with_mithu").assertCountEquals(0) // nothing to learn yet
         composeRule.onNodeWithTag("chapter_add_button").assertTextEquals("Add to this chapter").performClick() // TalkBack reads this
         composeRule.onNodeWithTag("add_camera").assertIsDisplayed()
     }

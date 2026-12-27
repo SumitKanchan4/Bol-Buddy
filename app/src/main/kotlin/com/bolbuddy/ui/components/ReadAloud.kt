@@ -61,6 +61,10 @@ class PageReader(
     var words by mutableStateOf<String?>(null)
         private set
 
+    /** Which of the things to say he is saying now, or `null` when he is quiet or cannot speak. */
+    var place by mutableStateOf<Int?>(null)
+        private set
+
     fun toggle(text: String) = toggle(listOf(SpokenMistakeCue(text, languageTag)))
 
     /** Says one thing after the other, each in its own language. */
@@ -71,25 +75,30 @@ class PageReader(
         }
         words = cues.firstOrNull()?.speechText
         job = scope.launch {
-            for (cue in cues) {
+            for ((index, cue) in cues.withIndex()) {
                 if (ttsEngine?.checkAvailability(cue.languageTag) != TtsVoiceAvailability.READY) {
+                    place = null
                     words = noVoiceMessage // stays on screen until the button is pressed again
                     return@launch
                 }
                 words = cue.speechText
+                place = index
                 ttsEngine.speak(cue.speechText, cue.languageTag)
             }
             words = null
+            place = null
         }
     }
 
-    suspend fun prepare(text: String) {
-        ttsEngine?.prepare(text, languageTag)
-    }
+    suspend fun prepare(text: String) = prepare(listOf(SpokenMistakeCue(text, languageTag)))
+
+    /** Makes the sound ahead, so that it starts at once later. */
+    suspend fun prepare(cues: List<SpokenMistakeCue>) = cues.forEach { ttsEngine?.prepare(it.speechText, it.languageTag) }
 
     fun stop() {
         job?.cancel()
         words = null
+        place = null
     }
 }
 

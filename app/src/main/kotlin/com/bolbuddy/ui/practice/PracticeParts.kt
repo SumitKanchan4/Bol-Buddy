@@ -120,15 +120,19 @@ fun rememberMicrophoneAccess(askAtOnce: Boolean, allowedOverride: Boolean?, onPa
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { isAllowed = it }
     LaunchedEffect(Unit) { if (!isAllowed && askAtOnce) launcher.launch(Manifest.permission.RECORD_AUDIO) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onPause() }
+    KeepScreenOn()
+    DisposableEffect(Unit) { onDispose { onPause() } }
+    return MicrophoneAccess(isAllowed) { launcher.launch(Manifest.permission.RECORD_AUDIO) }
+}
+
+/** While a child speaks or listens, nobody touches the screen. */
+@Composable
+fun KeepScreenOn() {
     val view = LocalView.current
     DisposableEffect(view) {
         view.keepScreenOn = true
-        onDispose {
-            view.keepScreenOn = false
-            onPause()
-        }
+        onDispose { view.keepScreenOn = false }
     }
-    return MicrophoneAccess(isAllowed) { launcher.launch(Manifest.permission.RECORD_AUDIO) }
 }
 
 /** The frame of every practice page: stop, how far the child is, and the speaker on top; the microphone or the buttons below. */

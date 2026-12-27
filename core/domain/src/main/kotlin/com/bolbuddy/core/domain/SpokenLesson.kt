@@ -11,7 +11,7 @@ object SpokenLesson {
     private val questionOrAnswer = Regex("""(${word("questions?|प्रश्न|सवाल")})|(${word("answers?|उत्तर|जवाब")})""", ignoreCase)
     private val gap = Regex(word("blank|खाली जगह|रिक्त स्थान"), ignoreCase)
     private val means = Regex("""^(.{1,40}?)\s+${word("means|का मतलब|का अर्थ|मतलब|यानी")}[\s,:]*(.+)$""", ignoreCase)
-    private val betweenSentences = Regex("""(?<=[.?!।])\s+""")
+    internal val betweenSentences = Regex("""(?<=[.?!।])\s+""")
     private val punctuation = charArrayOf(' ', ',', '.', ':', ';', '-', '।')
     private const val MAX_WORDS_IN_GAP = 3
 

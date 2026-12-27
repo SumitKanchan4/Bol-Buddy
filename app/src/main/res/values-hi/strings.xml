@@ -361,6 +361,17 @@
     <string name="delete_yes">हटाओ</string>
     <string name="delete_no">रहने दो</string>
 
+    <!-- Learning a chapter before practising it -->
+    <string name="learn_title">मिट्ठू के साथ सीखो</string>
+    <string name="learn_detail">वह पढ़ेगा, तुम सुनो। कुछ पूछा नहीं जाएगा।</string>
+    <string name="learn_card_of">सीखो, %2$d में से %1$d</string>
+    <string name="learn_pause">रुको</string>
+    <string name="learn_go_on">आगे पढ़ो</string>
+    <string name="learn_again">फिर से सुनो</string>
+    <string name="learn_your_turn">अब तुम बोलो</string>
+    <string name="learn_next">आगे</string>
+    <string name="learn_practise">अब अभ्यास करो</string>
+
     <!-- Tables -->
     <string name="tables_subtitle">हर कक्षा के लिए</string>
     <string name="tables_read">एक पहाड़ा चुनो। सुनहरे वाले तुम्हें आते हैं।</string>

@@ -40,6 +40,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ADR-034 | Planned lessons in Reports | Done or missed, counted from the practice; a lesson keeps since when and until when it was planned | Active |
 | ADR-035 | Exams this year | Big exams with a date sheet, class tests beside them; chapters are added when they are known | Active |
 | ADR-036 | Encrypted backup | Sent only when the phone encrypts it: Android 9 and a screen lock | Active |
+| ADR-037 | Learn it with Mithu | A chapter is read out line by line before it is practised; nothing is asked or marked | Active |
 
 ---
 
@@ -269,3 +270,10 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **How:** `StudyBackupAgent` decides from the flags of each backup. The encryption conditions of the XML rules are not used, because they would also stop the empty file.
 * **Rejected:** Backing up lessons and plans without encryption and only names and progress with it. All of it is in one database, a plan also tells when a child studies, and it would need a second way to restore.
 * **Limits:** No backup on Android 8 or without a lock. The app cannot see whether a backup really ran. A direct copy to a new phone always works.
+
+### ADR-037: Learn It with Mithu
+* **Why:** Practice asked at once. A child with nobody at home to read the lesson heard an answer only after missing it.
+* **What:** The first card of every chapter. Mithu reads one question with its answer, one full sentence or meaning, one dictation word with its letters, or one poem, and lights up the line he is saying. Then he waits, so that the child can say it too. "Pause", "Hear it again", and a tap on a line reads from there. The last card leads to the practice.
+* **Order:** As in practice, new questions and those wrong the last time come first, so a long chapter need not be heard again from the start.
+* **Not saved:** It is no practice, so it never counts as learnt, in Reports or as a done lesson in the plan.
+* **Limits:** The line lights up, not each word: neither voice tells reliably which word it is at. A dictation word is shown here, on purpose; the dictation itself still never shows it (ADR-022). Tables are not included.

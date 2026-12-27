@@ -58,7 +58,7 @@ private val ActivityShape = RoundedCornerShape(16.dp)
 private val ActivityMinHeight = 76.dp
 private val ActivityIconSize = 54.dp
 
-/** One way to practise a chapter. */
+/** One way to learn or practise a chapter. */
 private data class Activity(
     val title: String,
     /** The kind of practice, as Mithu says it. */
@@ -91,6 +91,7 @@ internal fun ChapterContent(
     poems: List<PoemWithScore>?,
     reader: PageReader,
     onBack: () -> Unit,
+    onLearn: () -> Unit,
     onPractise: (StudyQuestionType) -> Unit,
     onPractisePoem: (PoemItemEntity) -> Unit,
     onAddMore: () -> Unit,
@@ -101,7 +102,7 @@ internal fun ChapterContent(
     val style = subjectVisualStyle(subject.name)
     val subjectName = chapter.bookTitle.ifEmpty { subjectTitle(subject.name) }
     val isLoaded = questionGroups != null && poems != null
-    val activities = activities(questionGroups.orEmpty(), poems.orEmpty(), onPractise, onPractisePoem)
+    val activities = activities(questionGroups.orEmpty(), poems.orEmpty(), onLearn, onPractise, onPractisePoem)
     Column(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxWidth().notebookHeader(style.cover, style.ruling)) {
         PageHeader(
@@ -157,9 +158,22 @@ internal fun ChapterContent(
 private fun activities(
     groups: List<QuestionGroup>,
     poems: List<PoemWithScore>,
+    onLearn: () -> Unit,
     onPractise: (StudyQuestionType) -> Unit,
     onPractisePoem: (PoemItemEntity) -> Unit,
 ): List<Activity> {
+    if (groups.isEmpty() && poems.isEmpty()) return emptyList()
+    val learnTitle = stringResource(R.string.learn_title)
+    val learn = Activity(
+        title = learnTitle,
+        spokenKind = learnTitle,
+        detail = stringResource(R.string.learn_detail),
+        score = "",
+        icon = R.drawable.ic_speak,
+        color = BolBuddyColors.PrimaryBlue,
+        tag = "learn_with_mithu",
+        onStart = onLearn,
+    )
     val new = stringResource(R.string.home_lesson_new)
     val questions = StudyQuestionType.entries.mapNotNull { type ->
         val group = groups.firstOrNull { it.questionType == type.name } ?: return@mapNotNull null
@@ -189,7 +203,7 @@ private fun activities(
             onStart = { onPractise(type) },
         )
     }
-    return questions + poems.map { (poem, lastPercent) ->
+    return listOf(learn) + questions + poems.map { (poem, lastPercent) ->
         val lines = poem.bodyText.lines().count { it.isNotBlank() }
         Activity(
             title = poem.title,

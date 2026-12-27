@@ -47,6 +47,7 @@ import com.bolbuddy.core.data.PlanChoice
 import com.bolbuddy.core.data.StudyPlan
 import com.bolbuddy.core.data.PracticeDataRepository
 import com.bolbuddy.core.data.UserPreferences
+import com.bolbuddy.core.domain.LearnCard
 import com.bolbuddy.core.domain.LessonSorter
 import com.bolbuddy.core.domain.LittleKind
 import com.bolbuddy.core.domain.PlanTarget
@@ -94,6 +95,7 @@ import com.bolbuddy.ui.setup.ModelSetupScreen
 import com.bolbuddy.ui.setup.ModelSetupViewModel
 import com.bolbuddy.ui.study.DictationScreen
 import com.bolbuddy.ui.study.DictationViewModel
+import com.bolbuddy.ui.study.LearnScreen
 import com.bolbuddy.ui.study.LessonTime
 import com.bolbuddy.ui.study.StudyQuizRouteScreen
 import com.bolbuddy.ui.study.StudyQuizViewModel
@@ -202,6 +204,10 @@ private object Routes {
 
     fun exam(examId: Long?, subjectId: Long?, day: LocalDate?): String =
         "exam?examId=${examId ?: NO_ID}&subjectId=${subjectId ?: NO_ID}&day=${day?.toEpochDay() ?: NO_ID}"
+
+    const val LEARN = "learn/{topicId}"
+
+    fun learn(topicId: Long): String = "learn/$topicId"
 
     const val DICTATION = "dictation/{topicId}?minutes={minutes}"
 
@@ -453,6 +459,7 @@ fun BolBuddyApp(
                 onEditPoem = { poem -> openLesson(LessonSource.SavedPoem(poem.id)) },
                 onDeletePoem = homeViewModel::deletePoem,
                 onAddLesson = ::addLesson,
+                onLearn = { topicId -> navController.navigate(Routes.learn(topicId)) },
                 onStartStudyQuiz = { topicId, filterType ->
                     navController.navigate(Routes.practise(topicId, filterType))
                 },
@@ -814,6 +821,28 @@ fun BolBuddyApp(
                 },
                 startSubjectId = argument("subjectId"),
                 startDay = argument("day")?.let(LocalDate::ofEpochDay),
+                ttsEngine = container.ttsEngine,
+            )
+        }
+
+        composable(Routes.LEARN, arguments = listOf(navArgument("topicId") { type = NavType.LongType })) { backStackEntry ->
+            val topicId = backStackEntry.arguments?.getLong("topicId") ?: Routes.NO_ID
+            val cards by produceState<List<LearnCard>?>(null, topicId) {
+                val repository = container.dataRepository
+                val questions = repository.getWeakestQuestionsFirst(topicId).map {
+                    LearnCard.ofQuestion(StudyQuestionType.fromStorage(it.questionType), it.promptText, it.answerText, it.languageTag)
+                }
+                value = questions + repository.observePoemsInChapter(topicId).first().map { (poem, _) ->
+                    LearnCard.ofPoem(poem.title, poem.bodyText, poem.languageTag)
+                }
+            }
+            LearnScreen(
+                cards = cards,
+                onPractise = {
+                    navController.popBackStack()
+                    launchTopicPractice(topicId)
+                },
+                onLeave = { navController.popBackStack() },
                 ttsEngine = container.ttsEngine,
             )
         }

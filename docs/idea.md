@@ -56,6 +56,10 @@
 - Scan with the camera, speak, copy paste, or share from another app. It has to be easy enough for a kid or a parent who is not used to apps
 - Many scans will be handwritten pages (school notebook), not only printed text books. A person reads those aloud with the photo on the page, because no offline reader is reliable enough yet
 
+## Learning before practising
+
+- Mithu can read a whole chapter to the child first, line by line, without asking anything. Then the child practises it
+
 ## Checking answers
 
 - Question/answers and similar long answers: show the % of the answer that matched, so the kid can be more precise
