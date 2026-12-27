@@ -13,25 +13,32 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.bolbuddy.core.data.KidProfileEntity
 import com.bolbuddy.core.data.LittleStore
 import com.bolbuddy.core.data.PoemItemEntity
 import com.bolbuddy.core.domain.LittleKind
+import com.bolbuddy.core.domain.LittleTopic
 import com.bolbuddy.core.models.ModelPackStatus
 import com.bolbuddy.core.speech.TtsVoiceAvailability
+import com.bolbuddy.topics.TopicLibrary
+import com.bolbuddy.topics.TopicState
 import com.bolbuddy.ui.home.HomeScreen
 import com.bolbuddy.ui.home.HomeTab
 import com.bolbuddy.ui.home.HomeUiState
 import com.bolbuddy.ui.little.LittlePracticeScreen
 import com.bolbuddy.ui.little.LittlePracticeViewModel
+import com.bolbuddy.ui.little.LittleTopicsScreen
 import com.bolbuddy.ui.theme.BolBuddyTheme
 import com.bolbuddy.voice.VoicePackState
 import java.io.File
@@ -55,6 +62,12 @@ class LittlePagesUiTest {
         HomeUiState(profile = KidProfileEntity(id = 1, name = "Meera", activeClass = "KG"), littleStars = 2),
     )
 
+    private val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
+    private val starter = assets.open("${TopicLibrary.STARTER_FOLDER}/${TopicLibrary.TOPIC_LIST}").bufferedReader().use { LittleTopic.parse(it.readText()) }
+
+    private suspend fun readPicture(name: String): ByteArray? =
+        runCatching { assets.open("${TopicLibrary.STARTER_FOLDER}/pictures/$name.webp").use { it.readBytes() } }.getOrNull()
+
     private fun tag(name: String) = composeRule.onNodeWithTag(name)
 
     @Composable
@@ -75,6 +88,7 @@ class LittlePagesUiTest {
         LittlePracticeScreen(
             uiState = state,
             packState = pack,
+            readPicture = ::readPicture,
             onHome = { calls += "home" },
             onSayCard = vm::sayCard,
             onMicTap = vm::onMicTapped,
@@ -95,10 +109,11 @@ class LittlePagesUiTest {
         LittlePracticeViewModel(
             kind, 1L, language, ear, voice,
             object : LittleStore {
-                override suspend fun countLittleRounds(profileId: Long, kind: LittleKind, languageTag: String) = finished
-                override suspend fun saveLittleRound(profileId: Long, kind: LittleKind, languageTag: String, heardCount: Int) = 1L
+                override suspend fun countLittleRounds(profileId: Long, kind: LittleKind, languageTag: String, topicId: String?) = finished
+                override suspend fun saveLittleRound(profileId: Long, kind: LittleKind, languageTag: String, heardCount: Int, topicId: String?) = 1L
             },
             packs,
+            topic = starter.first(),
         )
 
     private fun poem(id: Long, title: String) =
@@ -137,12 +152,33 @@ class LittlePagesUiTest {
     }
 
     @Test
+    fun topicsShowTheirStarsAndSayWhenMoreCome() {
+        var topicState by mutableStateOf(TopicState(starter))
+        composeRule.setContent {
+            BolBuddyTheme {
+                LittleTopicsScreen(topicState, "hi", mapOf("fruits" to 2, "animals" to 99), ::readPicture, voice, { calls += "home" }, { calls += it.id })
+            }
+        }
+        starter.forEach { topic -> composeRule.onNodeWithTag("little_topics").performScrollToNode(hasTestTag("little_topic_${topic.id}")) }
+        tag("little_topic_fruits").assert(hasContentDescription("2 of 5 stars")).assert(hasTextInside("फल")).performClick()
+        tag("little_topic_animals").assert(hasContentDescription("5 of 5 stars"))
+        composeRule.onNodeWithTag("little_topics").performScrollToNode(hasTestTag("little_topics_note"))
+        tag("little_topics_note").assertTextEquals("More pictures come as soon as this phone is on the internet.")
+        topicState = topicState.copy(isDownloading = true)
+        tag("little_topics_note").assertTextEquals("More pictures are on their way.")
+        topicState = topicState.copy(folder = File("here"), isDownloading = false)
+        tag("little_topics_note").assertDoesNotExist()
+        tag("little_home").performClick()
+        assertEquals(listOf("fruits", "home"), calls)
+    }
+
+    @Test
     fun threePicturesAreHeardSaidAndRewarded() {
         val vm = viewModel(LittleKind.WORDS)
         composeRule.setContent { Practice(vm) }
         tag("little_tip").assert(hasTextInside("Listen!"))
         tag("little_language").assertIsDisplayed()
-        for (word in listOf("mango", "moon", "fish")) {
+        for (word in listOf("mango", "apple", "banana")) {
             tag("mic_button").performClick()
             tag("little_tip").assert(hasTextInside("Say it!"))
             ear.hear(word)
@@ -153,7 +189,7 @@ class LittlePagesUiTest {
         tag("little_round_stars").assertContentDescriptionEquals("3 of 3 stars")
         tag("little_round_done").assertIsDisplayed()
         tag("little_more").performScrollTo().performClick()
-        tag("little_word").assert(hasTextInside("Apple"))
+        tag("little_word").assert(hasTextInside("Orange"))
         tag("little_home").performClick()
         assertEquals(listOf("home"), calls)
     }
@@ -167,7 +203,7 @@ class LittlePagesUiTest {
         composeRule.onNodeWithText("Mithu has to learn to hear Hindi").performScrollTo().assertIsDisplayed()
         tag("mic_button").assertDoesNotExist()
         tag("little_next").performClick()
-        tag("little_word").assert(hasTextInside("चाँद"))
+        tag("little_word").assert(hasTextInside("सेब"))
         packs.value = packs.value.copy(hindiStatus = ModelPackStatus.Ready(File("hi")))
         tag("mic_button").assertIsDisplayed()
     }
@@ -191,7 +227,7 @@ class LittlePagesUiTest {
         composeRule.setContent { Practice(vm, isMicAllowed = false) }
         tag("grant_mic_button").performScrollTo().assertIsDisplayed()
         tag("little_next").performClick()
-        tag("little_word").assert(hasTextInside("Moon"))
+        tag("little_word").assert(hasTextInside("Apple"))
     }
 
     @Test

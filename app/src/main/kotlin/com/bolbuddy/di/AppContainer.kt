@@ -5,11 +5,14 @@ import android.content.Context
 import com.bolbuddy.core.data.BolBuddyDatabase
 import com.bolbuddy.core.data.BolBuddyPreferences
 import com.bolbuddy.core.data.PracticeDataRepository
+import com.bolbuddy.core.domain.ClassCatalog
+import com.bolbuddy.core.domain.PageLook
 import com.bolbuddy.core.models.GitHubModelRepository
 import com.bolbuddy.core.models.ModelRepository
 import com.bolbuddy.core.speech.AndroidOfflineTtsEngine
 import com.bolbuddy.core.speech.AsrEngine
 import com.bolbuddy.core.speech.KokoroTtsEngine
+import com.bolbuddy.core.speech.RecordedWordsEngine
 import com.bolbuddy.core.speech.SherpaModelCache
 import com.bolbuddy.core.speech.SherpaParakeetAsrEngine
 import com.bolbuddy.core.speech.TtsEngine
@@ -17,6 +20,8 @@ import com.bolbuddy.ocr.AndroidPhotoReader
 import com.bolbuddy.ocr.MlKitOcrTextExtractor
 import com.bolbuddy.ocr.PhotoReader
 import com.bolbuddy.reminders.LessonReminders
+import com.bolbuddy.topics.TopicLibrary
+import com.bolbuddy.topics.observeOnline
 import com.bolbuddy.voice.VoicePackManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +38,10 @@ interface AppContainer {
     val dataRepository: PracticeDataRepository
     val preferences: BolBuddyPreferences
     val ttsEngine: TtsEngine
+
+    /** The voice of the KG picture cards. */
+    val wordVoice: TtsEngine
+    val topicLibrary: TopicLibrary
     val photoReader: PhotoReader
     val voicePackManager: VoicePackManager
     val lessonReminders: LessonReminders
@@ -70,6 +79,19 @@ class DefaultAppContainer(context: Context) : AppContainer {
                 voicePackManager.state.map { it.mithuDirPath }.distinctUntilChanged().collect(engine::use)
             }
         }
+    }
+
+    override val wordVoice: TtsEngine by lazy { RecordedWordsEngine(appContext, otherVoice = ttsEngine) { topicLibrary.state.value.folder } }
+
+    override val topicLibrary: TopicLibrary by lazy {
+        TopicLibrary(
+            filesDir = appContext.filesDir,
+            repository = modelRepository,
+            openStarter = { path -> appContext.assets.open("${TopicLibrary.STARTER_FOLDER}/$path") },
+            hasLittleKid = dataRepository.observeProfiles().map { kids -> kids.any { ClassCatalog.lookOf(it.activeClass) == PageLook.LITTLE } },
+            isOnline = appContext.observeOnline(),
+            scope = appScope,
+        )
     }
 
     override val photoReader: PhotoReader by lazy { AndroidPhotoReader(appContext, MlKitOcrTextExtractor()) }

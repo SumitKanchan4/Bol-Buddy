@@ -21,6 +21,9 @@ Automated tests cannot hear a child or judge how a page feels. Tick a line when 
 * [ ] A small child says the words, letters and numbers, in English and in Hindi. How often is a right word not heard?
 * [ ] The arrow comes when the child stays silent
 * [ ] The pictures are clear to a child
+* [ ] Mithu's single words and letters are clear, in English and in Hindi
+* [ ] After adding a child in KG, "Words" soon shows 15 topics instead of 3
+* [ ] Without internet the 3 topics work, and the others come after connecting
 
 ## Class 9 to 12
 * [ ] Home shows the next exam, today's lessons and the weakest chapters

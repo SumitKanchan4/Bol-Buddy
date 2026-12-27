@@ -21,6 +21,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -79,6 +80,7 @@ import com.bolbuddy.ui.kids.ParentsScreen
 import com.bolbuddy.ui.licenses.LicensesScreen
 import com.bolbuddy.ui.little.LittlePracticeScreen
 import com.bolbuddy.ui.little.LittlePracticeViewModel
+import com.bolbuddy.ui.little.LittleTopicsScreen
 import com.bolbuddy.ui.plan.ExamScreen
 import com.bolbuddy.ui.plan.PlanAddScreen
 import com.bolbuddy.ui.poems.PoemPracticeRouteScreen
@@ -169,7 +171,8 @@ private object Routes {
     /** "Is this right?" */
     const val LESSON = "lesson"
     const val POEM_PRACTICE = "poem_practice/{poemId}"
-    const val LITTLE = "little/{kind}"
+    const val LITTLE = "little/{kind}?topic={topic}"
+    const val LITTLE_TOPICS = "little_topics"
     const val STUDY_QUIZ = "study_quiz/{topicId}/{type}?mixSubjectId={mixSubjectId}&mixBookId={mixBookId}&fromTable={fromTable}&toTable={toTable}&questionId={questionId}&minutes={minutes}"
 
     fun practice(tableNumber: Int, modelDir: String): String {
@@ -177,7 +180,7 @@ private object Routes {
         return "practice/$tableNumber/$encoded"
     }
 
-    fun little(kind: LittleKind): String = "little/${kind.name}"
+    fun little(kind: LittleKind, topicId: String = ""): String = "little/${kind.name}?topic=$topicId"
 
     fun poemPractice(poemId: Long): String = "poem_practice/$poemId"
 
@@ -367,6 +370,7 @@ fun BolBuddyApp(
     }
 
     val activeProfileId = homeState.profile?.id ?: 1L
+    val topicState by container.topicLibrary.state.collectAsStateWithLifecycle()
 
     NavHost(navController = navController, startDestination = Routes.SETUP) {
         composable(Routes.SETUP) {
@@ -433,7 +437,7 @@ fun BolBuddyApp(
                 onCreateChapter = homeViewModel::createChapter,
                 onPracticeSubjectMix = { subject -> navController.navigate(Routes.subjectMix(subject.id, homeState.openBook?.id)) },
                 onSelectPoem = { poem -> navController.navigate(Routes.poemPractice(poem.id)) },
-                onStartLittle = { kind -> navController.navigate(Routes.little(kind)) },
+                onStartLittle = { kind -> navController.navigate(if (kind == LittleKind.WORDS) Routes.LITTLE_TOPICS else Routes.little(kind)) },
                 onEditPoem = { poem -> openLesson(LessonSource.SavedPoem(poem.id)) },
                 onDeletePoem = homeViewModel::deletePoem,
                 onAddLesson = ::addLesson,
@@ -809,20 +813,51 @@ fun BolBuddyApp(
             )
         }
 
+        composable(Routes.LITTLE_TOPICS) {
+            val languageTag = homeState.preferences.littleLanguageTag
+            val finishedRounds by remember(activeProfileId, languageTag) { container.dataRepository.observeTopicRounds(activeProfileId, languageTag) }
+                .collectAsStateWithLifecycle(emptyMap())
+            LittleTopicsScreen(
+                topicState = topicState,
+                languageTag = languageTag,
+                finishedRounds = finishedRounds,
+                readPicture = container.topicLibrary::readPicture,
+                ttsEngine = container.ttsEngine,
+                onHome = { navController.popBackStack(Routes.HOME, inclusive = false) },
+                onOpen = { topic -> navController.navigate(Routes.little(LittleKind.WORDS, topic.id)) },
+            )
+        }
+
         composable(
             route = Routes.LITTLE,
-            arguments = listOf(navArgument("kind") { type = NavType.StringType }),
+            arguments = listOf(
+                navArgument("kind") { type = NavType.StringType },
+                navArgument("topic") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
+            ),
         ) { backStackEntry ->
+            val kind = LittleKind.valueOf(backStackEntry.arguments?.getString("kind").orEmpty())
+            val topicId = backStackEntry.arguments?.getString("topic")
+            // Kept while the page is open, also when newer topics arrive.
+            val topic = remember(topicState.topics.isEmpty()) { topicState.topics.firstOrNull { it.id == topicId } }
+            if (kind == LittleKind.WORDS && topic == null) {
+                // The app was restarted here. The topics are read in a moment, or this one is gone.
+                if (topicState.topics.isNotEmpty()) LaunchedEffect(Unit) { navController.popBackStack(Routes.HOME, inclusive = false) }
+                return@composable
+            }
             val littleViewModel: LittlePracticeViewModel = viewModel(
                 factory = LittlePracticeViewModel.Factory(
-                    kind = LittleKind.valueOf(backStackEntry.arguments?.getString("kind").orEmpty()),
+                    kind = kind,
                     profileId = activeProfileId,
                     startLanguage = homeState.preferences.littleLanguageTag,
                     asrEngine = container.createAsrEngine(),
-                    ttsEngine = container.ttsEngine,
+                    ttsEngine = container.wordVoice,
                     store = container.dataRepository,
                     voicePackStateFlow = container.voicePackManager.state,
                     noisyRoomFilter = homeState.preferences.noisyRoomFilterEnabled,
+                    topic = topic,
                 ),
             )
             val littleState by littleViewModel.uiState.collectAsStateWithLifecycle()
@@ -830,6 +865,7 @@ fun BolBuddyApp(
             LittlePracticeScreen(
                 uiState = littleState,
                 packState = packState,
+                readPicture = container.topicLibrary::readPicture,
                 onHome = { navController.popBackStack(Routes.HOME, inclusive = false) },
                 onSayCard = littleViewModel::sayCard,
                 onMicTap = littleViewModel::onMicTapped,

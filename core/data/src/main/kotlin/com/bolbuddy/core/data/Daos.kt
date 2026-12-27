@@ -466,6 +466,9 @@ interface PracticeSessionDao {
     @Query("SELECT COUNT(*) FROM practice_sessions WHERE profileId = :profileId AND mode = :mode AND targetLabel = :label")
     suspend fun countRounds(profileId: Long, mode: String, label: String): Int
 
+    @Query("SELECT targetLabel AS label, COUNT(*) AS rounds FROM practice_sessions WHERE profileId = :profileId AND mode = :mode GROUP BY targetLabel")
+    fun observeRoundsByLabel(profileId: Long, mode: String): Flow<List<RoundCount>>
+
     /** Saves a finished practice with its mistakes and answers, or nothing at all. */
     @Transaction
     suspend fun record(session: PracticeSessionEntity, mistakes: List<MistakeRecordEntity>, attempts: List<ItemAttemptEntity>): Long {

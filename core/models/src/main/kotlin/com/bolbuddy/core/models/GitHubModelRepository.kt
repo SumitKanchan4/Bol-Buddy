@@ -299,7 +299,7 @@ class GitHubModelRepository(
         private const val READ_TIMEOUT_MS = 20_000
 
         const val DEFAULT_MANIFEST_URL =
-            "https://github.com/SumitKanchan4/Bol-Buddy/releases/download/models-v5/manifest.json"
+            "https://github.com/SumitKanchan4/Bol-Buddy/releases/download/models-v6/manifest.json"
 
         const val DEFAULT_FALLBACK_MANIFEST_JSON = """
             {
@@ -337,6 +337,17 @@ class GitHubModelRepository(
                   "sizeBytes": 328597899,
                   "license": "Apache-2.0",
                   "noticeText": "Kokoro-82M by hexgrad (Apache License 2.0), ONNX export by k2-fsa, powered by Sherpa-ONNX (Apache License 2.0)."
+                },
+                {
+                  "id": "kg-topics",
+                  "name": "Picture topics for KG",
+                  "language": "mul",
+                  "version": "1.0",
+                  "downloadUrl": "https://github.com/SumitKanchan4/Bol-Buddy/releases/download/models-v6/bolbuddy-kg-topics.zip",
+                  "sha256": "2ee222b98a7586dec05942d71b751d903449b4a86cc45f22b1b3837ff0e9c097",
+                  "sizeBytes": 4392750,
+                  "license": "Apache-2.0",
+                  "noticeText": "Pictures from Noto Emoji 2.042 by Google (Apache License 2.0), saved as WebP. Words spoken with Kokoro-82M by hexgrad (Apache License 2.0)."
                 }
               ]
             }

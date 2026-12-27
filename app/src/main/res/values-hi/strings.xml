@@ -96,6 +96,11 @@
     <string name="little_picture">चित्र: %1$s</string>
     <string name="little_no_poems">अभी कोई कविता नहीं है। किसी बड़े से कहो कि किताबों में जोड़ दें।</string>
     <string name="little_which_poem">कौन सी कविता?</string>
+    <string name="little_topics_title">क्या बोलें?</string>
+    <string name="little_topics_read">क्या बोलें? कोई चित्र दबाओ।</string>
+    <string name="little_topics_coming">और चित्र आ रहे हैं।</string>
+    <string name="little_topics_need_internet">फ़ोन इंटरनेट से जुड़ते ही और चित्र आ जाएँगे।</string>
+    <string name="little_topic_stars">%2$d में से %1$d तारे</string>
     <string name="home_book_open">यह किताब खोलो</string>
     <string name="home_book_close">यह किताब बंद करो</string>
     <string name="home_start">शुरू करो</string>

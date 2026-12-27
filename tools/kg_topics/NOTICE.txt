@@ -1,0 +1,11 @@
+Picture topics for BolBuddy
+
+Pictures: Noto Emoji 2.042, Copyright Google LLC, Apache License 2.0.
+https://github.com/googlefonts/noto-emoji/tree/v2.042
+Changed: saved as WebP. The picture of "Small" and "Big" is put together from one of them.
+The pictures of colours, shapes, days, up and down are BolBuddy's own.
+
+Sounds: made with Kokoro-82M by hexgrad, Apache License 2.0.
+https://huggingface.co/hexgrad/Kokoro-82M
+
+The licence is in LICENSE-APACHE-2.0.txt.

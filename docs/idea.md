@@ -75,7 +75,7 @@
 
 ## Look and feel
 
-- Clean UI, probably different for different classes (a KG kid and a Class 10 student should not get the same screens). KG has picture pages, Class 1 to 8 notebook pages, Class 9 to 12 calm pages with the next exam first
+- Clean UI, probably different for different classes (a KG kid and a Class 10 student should not get the same screens). KG has picture pages with topics such as fruits, vehicles and animals, Class 1 to 8 notebook pages, Class 9 to 12 calm pages with the next exam first
 
 ## Voice
 

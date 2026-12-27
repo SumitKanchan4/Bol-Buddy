@@ -2,6 +2,8 @@ package com.bolbuddy
 
 import com.bolbuddy.core.data.LittleStore
 import com.bolbuddy.core.domain.LittleKind
+import com.bolbuddy.core.domain.LittleTopic
+import com.bolbuddy.core.domain.LittleWord
 import com.bolbuddy.core.models.ModelPackStatus
 import com.bolbuddy.core.speech.AsrConfig
 import com.bolbuddy.core.speech.AsrEngine
@@ -41,8 +43,13 @@ class LittlePracticeViewModelTest {
     private val store = Store()
     private val packs = MutableStateFlow(VoicePackState(isLoading = false, englishStatus = ModelPackStatus.Ready(File("en"))))
 
+    private val things = LittleTopic(
+        "things", "Things", "चीज़ें",
+        listOf(LittleWord("Mango", "आम", "a"), LittleWord("Moon", "चाँद", "b"), LittleWord("Fish", "मछली", "c"), LittleWord("Apple", "सेब", "d")),
+    )
+
     private fun TestScope.page(kind: LittleKind = LittleKind.WORDS, language: String = "en", isMicAllowed: Boolean = true) =
-        LittlePracticeViewModel(kind, 1L, language, ear, voice, store, packs).also {
+        LittlePracticeViewModel(kind, 1L, language, ear, voice, store, packs, topic = things).also {
             it.setMicAllowed(isMicAllowed)
             runCurrent()
         }
@@ -55,7 +62,7 @@ class LittlePracticeViewModelTest {
     @Test
     fun `Mithu says the word, listens, praises, and a round of three is saved once`() = runTest {
         val vm = page()
-        assertEquals("Mango. Mango.", voice.spoken.single())
+        assertEquals("Mango.", voice.spoken.single())
         assertTrue(vm.uiState.value.isListening)
 
         child("mango")
@@ -68,7 +75,7 @@ class LittlePracticeViewModelTest {
             child(word)
         }
         assertEquals(3, vm.uiState.value.stars)
-        assertEquals(listOf("WORDS en 3"), store.saved)
+        assertEquals(listOf("WORDS en things 3"), store.saved)
 
         vm.next()
         runCurrent()
@@ -129,7 +136,7 @@ class LittlePracticeViewModelTest {
         vm.changeLanguage("hi")
         runCurrent()
         assertEquals("आम", vm.uiState.value.card?.shown)
-        assertEquals("आम. आम.", voice.spoken.last())
+        assertEquals("आम.", voice.spoken.last())
         assertTrue(vm.uiState.value.needsPack)
         assertFalse(vm.uiState.value.isListening)
 
@@ -203,9 +210,9 @@ class LittlePracticeViewModelTest {
     private class Store : LittleStore {
         var finished = 0
         val saved = mutableListOf<String>()
-        override suspend fun countLittleRounds(profileId: Long, kind: LittleKind, languageTag: String) = finished
-        override suspend fun saveLittleRound(profileId: Long, kind: LittleKind, languageTag: String, heardCount: Int): Long {
-            saved += "$kind $languageTag $heardCount"
+        override suspend fun countLittleRounds(profileId: Long, kind: LittleKind, languageTag: String, topicId: String?) = finished
+        override suspend fun saveLittleRound(profileId: Long, kind: LittleKind, languageTag: String, heardCount: Int, topicId: String?): Long {
+            saved += "$kind $languageTag $topicId $heardCount"
             return 1L
         }
     }

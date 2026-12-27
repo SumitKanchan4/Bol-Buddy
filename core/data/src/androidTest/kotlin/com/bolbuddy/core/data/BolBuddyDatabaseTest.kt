@@ -154,6 +154,21 @@ class BolBuddyDatabaseTest {
     }
 
     @Test
+    fun eachPictureTopicHasItsOwnRoundsInEachLanguage() = runTest {
+        val kid = repository.createProfile(name = "Meera", initialClass = "KG")
+        val other = repository.createProfile(name = "Aarav", initialClass = "KG")
+        repeat(2) { repository.saveLittleRound(kid.id, LittleKind.WORDS, "en", heardCount = 3, topicId = "fruits") }
+        repository.saveLittleRound(kid.id, LittleKind.WORDS, "hi", heardCount = 1, topicId = "fruits")
+        repository.saveLittleRound(kid.id, LittleKind.WORDS, "en", heardCount = 2, topicId = "birds")
+        repository.saveLittleRound(other.id, LittleKind.WORDS, "en", heardCount = 2, topicId = "animals")
+
+        assertEquals(mapOf("fruits" to 2, "birds" to 1), repository.observeTopicRounds(kid.id, "en").first())
+        assertEquals(mapOf("fruits" to 1), repository.observeTopicRounds(kid.id, "hi").first())
+        assertEquals(2, repository.countLittleRounds(kid.id, LittleKind.WORDS, "en", "fruits"))
+        assertEquals(0, repository.countLittleRounds(kid.id, LittleKind.WORDS, "en", "animals"))
+    }
+
+    @Test
     fun pictureRoundsAreCountedByKindLanguageAndDayAndLowerNoReport() = runTest {
         val kid = repository.createProfile(name = "Meera", initialClass = "KG")
         val other = repository.createProfile(name = "Aarav", initialClass = "KG")
@@ -165,6 +180,7 @@ class BolBuddyDatabaseTest {
         assertEquals(1, repository.countLittleRounds(kid.id, LittleKind.WORDS, "en"))
         assertEquals(1, repository.countLittleRounds(kid.id, LittleKind.WORDS, "hi"))
         assertEquals(0, repository.countLittleRounds(kid.id, LittleKind.LETTERS, "en"))
+        assertEquals("rounds from before there were topics", emptyMap<String, Int>(), repository.observeTopicRounds(kid.id, "en").first())
         val day = Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()).toLocalDate()
         assertEquals(3, repository.observeLittleStars(kid.id, day).first())
         assertEquals(0, repository.observeLittleStars(kid.id, day.plusDays(1)).first())

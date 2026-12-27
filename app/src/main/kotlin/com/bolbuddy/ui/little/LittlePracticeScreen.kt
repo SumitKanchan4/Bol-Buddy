@@ -94,6 +94,7 @@ private const val EMOJI_OF_CELL = 0.8f
 fun LittlePracticeScreen(
     uiState: LittlePracticeState,
     packState: VoicePackState,
+    readPicture: suspend (String) -> ByteArray?,
     onHome: () -> Unit,
     onSayCard: () -> Unit,
     onMicTap: () -> Unit,
@@ -146,7 +147,7 @@ fun LittlePracticeScreen(
                 PictureOverWords(
                     largest = min(LargestDisc, this@BoxWithConstraints.maxWidth * DISC_OF_WIDTH),
                     height = if (notice == null) this@BoxWithConstraints.maxHeight - CardGap * 2 else 0.dp,
-                    picture = { PictureDisc(card) },
+                    picture = { PictureDisc(card, readPicture) },
                     words = { CardText(card, onChangeLanguage) },
                 )
                 notice?.invoke()
@@ -268,21 +269,20 @@ private fun NextButton(size: Dp, onClick: () -> Unit) {
 
 /** The picture in a circle. A letter without a good picture stands there itself, and numbers are shown to be counted. */
 @Composable
-private fun PictureDisc(card: LittleCard) {
-    val color = if (card.picture == LittleLessons.PICTURE_MOON) BolBuddyColors.LittleNight else BolBuddyColors.CardSurface
+private fun PictureDisc(card: LittleCard, readPicture: suspend (String) -> ByteArray?) {
     val description = stringResource(R.string.little_picture, card.word)
     BoxWithConstraints(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.background(color, CircleShape).clearAndSetSemantics { contentDescription = description },
+        modifier = Modifier.background(BolBuddyColors.CardSurface, CircleShape).clearAndSetSemantics { contentDescription = description },
     ) {
         val inside = maxWidth * SQUARE_IN_CIRCLE
         val drawing = when (card.picture) {
             LittleLessons.PICTURE_MANGO -> R.drawable.pic_mango
-            LittleLessons.PICTURE_MOON -> R.drawable.pic_moon
             LittleLessons.PICTURE_PARROT -> R.drawable.mithu_sit
             else -> null
         }
         when {
+            card.kind == LittleKind.WORDS -> TopicPicture(card.picture, readPicture, Modifier.size(inside))
             drawing != null -> Image(painterResource(drawing), contentDescription = null, modifier = Modifier.size(inside))
             card.picture.isEmpty() -> PictureText(card.shown, inside, LittleWordStyle.copy(color = BolBuddyColors.CoverHindi))
             else -> {

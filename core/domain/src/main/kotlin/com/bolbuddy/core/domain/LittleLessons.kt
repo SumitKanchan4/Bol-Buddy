@@ -1,6 +1,6 @@
 package com.bolbuddy.core.domain
 
-/** What a KG child can say without any saved lesson. */
+/** What a KG child can say without any saved lesson. The words come in topics, see [LittleTopic]. */
 enum class LittleKind { WORDS, LETTERS, NUMBERS }
 
 /** One picture card. [shown] is written large: a word, a letter or a number. */
@@ -10,15 +10,15 @@ data class LittleCard(
     val shown: String,
     /** The word for the picture, or how the number is said. */
     val word: String,
-    /** An emoji, the name of an own drawing, or empty when there is no good picture. */
+    /** For a word the name of its picture file. Else an emoji, the name of an own drawing, or empty when there is no good picture. */
     val picture: String,
     /** How often the picture is shown, to count it. */
     val count: Int = 1,
     /** The same card in the other language, for a word or number. */
     val otherLanguage: String = "",
 ) {
-    /** What Mithu says. The word comes twice, because his voice is unclear on a single short word. */
-    val spoken: String get() = (if (kind == LittleKind.LETTERS) "$shown. " else "") + "$word. $word."
+    /** What Mithu says: the word once, and for a letter its name first. Each has its own sound in `tools/kg_voice`. */
+    val spoken: String get() = if (kind == LittleKind.LETTERS) "$shown. $word." else "$word."
 
     /**
      * Whether the child said it. Single words are often written down as another word that sounds the same ("Son" for
@@ -100,28 +100,9 @@ internal object SoundsAlike {
 object LittleLessons {
     const val CARDS_IN_ROUND = 3
     const val PICTURE_MANGO = "mango"
-    const val PICTURE_MOON = "moon"
     const val PICTURE_PARROT = "parrot"
 
     private const val HIGHEST_NUMBER = 20
-
-    // picture, English, Hindi
-    private val words = listOf(
-        Triple(PICTURE_MANGO, "Mango", "आम"), Triple(PICTURE_MOON, "Moon", "चाँद"), Triple("🐟", "Fish", "मछली"),
-        Triple("🍎", "Apple", "सेब"), Triple("🐱", "Cat", "बिल्ली"), Triple("⚽", "Ball", "गेंद"),
-        Triple("🌞", "Sun", "सूरज"), Triple("🐶", "Dog", "कुत्ता"), Triple("🍌", "Banana", "केला"),
-        Triple("🐘", "Elephant", "हाथी"), Triple("🏠", "House", "घर"), Triple("🌸", "Flower", "फूल"),
-        Triple("🐄", "Cow", "गाय"), Triple("🌳", "Tree", "पेड़"), Triple("🚌", "Bus", "बस"),
-        Triple(PICTURE_PARROT, "Parrot", "तोता"), Triple("🍊", "Orange", "संतरा"), Triple("⭐", "Star", "तारा"),
-        Triple("🐒", "Monkey", "बंदर"), Triple("🥛", "Milk", "दूध"), Triple("🚗", "Car", "गाड़ी"),
-        Triple("🐰", "Rabbit", "खरगोश"), Triple("🍇", "Grapes", "अंगूर"), Triple("✋", "Hand", "हाथ"),
-        Triple("🦁", "Lion", "शेर"), Triple("💧", "Water", "पानी"), Triple("👟", "Shoe", "जूता"),
-        Triple("🐎", "Horse", "घोड़ा"), Triple("🥚", "Egg", "अंडा"), Triple("👃", "Nose", "नाक"),
-        Triple("🐦", "Bird", "चिड़िया"), Triple("🚂", "Train", "रेल"), Triple("👂", "Ear", "कान"),
-        Triple("🦋", "Butterfly", "तितली"), Triple("📖", "Book", "किताब"), Triple("👁️", "Eye", "आँख"),
-        Triple("🐸", "Frog", "मेंढक"), Triple("🌧️", "Rain", "बारिश"), Triple("⏰", "Clock", "घड़ी"),
-        Triple("🦆", "Duck", "बत्तख"), Triple("⛵", "Boat", "नाव"), Triple("🔑", "Key", "चाबी"),
-    )
 
     // letter, word, picture
     private val englishLetters = listOf(
@@ -161,10 +142,11 @@ object LittleLessons {
 
     fun praise(languageTag: String): String = if (languageTag == PoemTextNormalizer.LANG_HINDI) "शाबाश! बहुत अच्छे!" else "Well done! Very good!"
 
-    fun cards(kind: LittleKind, languageTag: String): List<LittleCard> {
+    /** All cards of one kind; for words those of the [topic]. */
+    fun cards(kind: LittleKind, languageTag: String, topic: LittleTopic? = null): List<LittleCard> {
         val isHindi = languageTag == PoemTextNormalizer.LANG_HINDI
         return when (kind) {
-            LittleKind.WORDS -> words.map { (picture, english, hindi) ->
+            LittleKind.WORDS -> topic?.words.orEmpty().map { (english, hindi, picture) ->
                 val (word, other) = if (isHindi) hindi to english else english to hindi
                 LittleCard(kind, languageTag, shown = word, word = word, picture = picture, otherLanguage = other)
             }
@@ -180,8 +162,8 @@ object LittleLessons {
     }
 
     /** The cards of one round. After the last ones it begins again, so there is always a next round. */
-    fun round(kind: LittleKind, languageTag: String, finishedRounds: Int): List<LittleCard> {
-        val rounds = cards(kind, languageTag).chunked(CARDS_IN_ROUND)
+    fun round(kind: LittleKind, languageTag: String, finishedRounds: Int, topic: LittleTopic? = null): List<LittleCard> {
+        val rounds = cards(kind, languageTag, topic).chunked(CARDS_IN_ROUND)
         return rounds[finishedRounds % rounds.size]
     }
 }

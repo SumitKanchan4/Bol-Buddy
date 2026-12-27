@@ -70,6 +70,12 @@ private val openSourceAttributions = listOf(
         notice = "Mithu's own voice, with the English word list of the misaki project. Licensed under the Apache License, Version 2.0; converted to ONNX via k2-fsa/sherpa-onnx.",
     ),
     LicenseEntry(
+        name = "Noto Emoji (2.042)",
+        author = "Google LLC",
+        license = "Apache License 2.0",
+        notice = "The pictures of the KG topics, saved as WebP. Copyright Google LLC. Licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).",
+    ),
+    LicenseEntry(
         name = "Google ML Kit Text Recognition v2 (Latin & Devanagari)",
         author = "Google LLC",
         license = "Google APIs Terms of Service / Apache License 2.0",

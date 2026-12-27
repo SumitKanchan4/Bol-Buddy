@@ -7,6 +7,7 @@ import com.bolbuddy.core.data.LittleStore
 import com.bolbuddy.core.domain.LittleCard
 import com.bolbuddy.core.domain.LittleKind
 import com.bolbuddy.core.domain.LittleLessons
+import com.bolbuddy.core.domain.LittleTopic
 import com.bolbuddy.core.domain.PoemTextNormalizer
 import com.bolbuddy.core.speech.AsrConfig
 import com.bolbuddy.core.speech.AsrEngine
@@ -56,6 +57,8 @@ class LittlePracticeViewModel(
     private val store: LittleStore,
     private val voicePackStateFlow: StateFlow<VoicePackState>,
     private val noisyRoomFilter: Boolean = false,
+    /** The pictures to say, only for [LittleKind.WORDS]. */
+    private val topic: LittleTopic? = null,
 ) : ViewModel() {
     private var cards: List<LittleCard> = emptyList()
     private var roundNumber = 0
@@ -114,8 +117,8 @@ class LittlePracticeViewModel(
         isSaved = false
         place = 0
         turn = viewModelScope.launch {
-            roundNumber = maxOf(atLeast, store.countLittleRounds(profileId, kind, languageTag))
-            cards = LittleLessons.round(kind, languageTag, roundNumber)
+            roundNumber = maxOf(atLeast, store.countLittleRounds(profileId, kind, languageTag, topic?.id))
+            cards = LittleLessons.round(kind, languageTag, roundNumber, topic)
             showCard()
         }
     }
@@ -129,7 +132,7 @@ class LittlePracticeViewModel(
         stopAudio()
         _uiState.update { it.copy(languageTag = languageTag) }
         _uiState.update { it.copy(needsPack = modelDir() == null) }
-        cards = LittleLessons.round(kind, languageTag, roundNumber)
+        cards = LittleLessons.round(kind, languageTag, roundNumber, topic)
         showCard()
     }
 
@@ -238,7 +241,7 @@ class LittlePracticeViewModel(
         val state = _uiState.value
         if (isSaved || state.stars == 0) return
         isSaved = true
-        viewModelScope.launch { runCatching { store.saveLittleRound(profileId, kind, state.languageTag, state.stars) } }
+        viewModelScope.launch { runCatching { store.saveLittleRound(profileId, kind, state.languageTag, state.stars, topic?.id) } }
     }
 
     private fun stopListening() {
@@ -281,10 +284,11 @@ class LittlePracticeViewModel(
         private val store: LittleStore,
         private val voicePackStateFlow: StateFlow<VoicePackState>,
         private val noisyRoomFilter: Boolean,
+        private val topic: LittleTopic?,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            LittlePracticeViewModel(kind, profileId, startLanguage, asrEngine, ttsEngine, store, voicePackStateFlow, noisyRoomFilter) as T
+            LittlePracticeViewModel(kind, profileId, startLanguage, asrEngine, ttsEngine, store, voicePackStateFlow, noisyRoomFilter, topic) as T
     }
 
     companion object {

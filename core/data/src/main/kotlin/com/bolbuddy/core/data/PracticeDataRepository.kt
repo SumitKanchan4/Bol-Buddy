@@ -39,8 +39,8 @@ interface PracticeHistoryStore {
 /** The rounds of the KG picture pages. */
 interface LittleStore {
     /** How many rounds the child finished, to know which cards come next. */
-    suspend fun countLittleRounds(profileId: Long, kind: LittleKind, languageTag: String): Int
-    suspend fun saveLittleRound(profileId: Long, kind: LittleKind, languageTag: String, heardCount: Int): Long
+    suspend fun countLittleRounds(profileId: Long, kind: LittleKind, languageTag: String, topicId: String? = null): Int
+    suspend fun saveLittleRound(profileId: Long, kind: LittleKind, languageTag: String, heardCount: Int, topicId: String? = null): Long
 }
 
 /**
@@ -165,11 +165,18 @@ class PracticeDataRepository(
             day.atStartOfDay(zone).toInstant().toEpochMilli(),
         )
 
-    override suspend fun countLittleRounds(profileId: Long, kind: LittleKind, languageTag: String): Int =
-        sessionDao.countRounds(profileId, littleMode(kind), languageTag)
+    /** The finished rounds of each picture topic in one language, by the topic's id. */
+    fun observeTopicRounds(profileId: Long, languageTag: String): Flow<Map<String, Int>> =
+        sessionDao.observeRoundsByLabel(profileId, littleMode(LittleKind.WORDS)).map { counts ->
+            val before = littleLabel(languageTag, "")
+            counts.filter { it.label.startsWith(before) }.associate { it.label.removePrefix(before) to it.rounds }
+        }
+
+    override suspend fun countLittleRounds(profileId: Long, kind: LittleKind, languageTag: String, topicId: String?): Int =
+        sessionDao.countRounds(profileId, littleMode(kind), littleLabel(languageTag, topicId))
 
     /** It counts for the subject it belongs to. What was not heard is no mistake: it is left out, so it lowers no report. */
-    override suspend fun saveLittleRound(profileId: Long, kind: LittleKind, languageTag: String, heardCount: Int): Long {
+    override suspend fun saveLittleRound(profileId: Long, kind: LittleKind, languageTag: String, heardCount: Int, topicId: String?): Long {
         val subjectName = when {
             kind == LittleKind.NUMBERS -> SUBJECT_MATHS
             languageTag == PoemTextNormalizer.LANG_HINDI -> SUBJECT_HINDI
@@ -180,7 +187,7 @@ class PracticeDataRepository(
             topicId = null,
             subjectId = ensureSubjectForClass(profileId, resolveActiveClass(profileId), subjectName, languageTag).id,
             mode = littleMode(kind),
-            targetLabel = languageTag,
+            targetLabel = littleLabel(languageTag, topicId),
             redCount = 0,
             starsEarned = heardCount,
             accuracyPercent = 100,
@@ -815,8 +822,11 @@ class PracticeDataRepository(
         const val MODE_POEMS = "POEMS"
         const val MODE_STUDY_QA = "STUDY_QA"
 
-        /** The [PracticeSessionEntity.mode] of a KG round. Its label is the language. */
+        /** The [PracticeSessionEntity.mode] of a KG round. */
         private fun littleMode(kind: LittleKind) = "LITTLE_${kind.name}"
+
+        /** The [PracticeSessionEntity.targetLabel] of a KG round: the language, and for words the topic after it. */
+        private fun littleLabel(languageTag: String, topicId: String?) = listOfNotNull(languageTag, topicId).joinToString(" ")
         private val TABLE_MODES = listOf(MODE_TABLES, MODE_RANDOM_TABLES)
 
         /** One slip is no reason to say that a child needs help. */

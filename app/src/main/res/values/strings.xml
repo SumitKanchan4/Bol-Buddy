@@ -98,6 +98,11 @@
     <string name="little_picture">Picture: %1$s</string>
     <string name="little_no_poems">No poem is saved yet. Ask a grown-up to add one in Books.</string>
     <string name="little_which_poem">Which poem?</string>
+    <string name="little_topics_title">What shall we say?</string>
+    <string name="little_topics_read">What shall we say? Tap a picture.</string>
+    <string name="little_topics_coming">More pictures are on their way.</string>
+    <string name="little_topics_need_internet">More pictures come as soon as this phone is on the internet.</string>
+    <string name="little_topic_stars">%1$d of %2$d stars</string>
     <string name="home_book_open">Open this book</string>
     <string name="home_book_close">Close this book</string>
     <string name="home_start">Start</string>

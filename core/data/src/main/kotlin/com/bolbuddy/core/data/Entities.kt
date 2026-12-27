@@ -558,3 +558,9 @@ data class StudyPlan(
     fun isDone(lesson: PlannedLesson, day: LocalDate): Boolean =
         practised.any { (practisedOn, what) -> practisedOn == day && lesson.target.isDoneBy(what) }
 }
+
+/** How often something was practised to the end. */
+data class RoundCount(
+    val label: String,
+    val rounds: Int,
+)

@@ -88,5 +88,7 @@ One branch per group of screens. The Phase 4 screens stay in use until replaced.
 * [x] Several books in one subject, database cleaned of what was stored twice ([ADR-029](decisions.md), database version 9)
 * [x] Home and Subject page for Class 9 to 12 ([ADR-030](decisions.md))
 * [x] Picture pages for KG ([ADR-030](decisions.md))
+* [x] KG: 15 picture topics, downloaded only for a child in KG, and each word said once and clearly ([ADR-033](decisions.md))
+* [ ] KG words a little slower ([ADR-033](decisions.md)); pictures for okra, cauliflower, guava and papaya
 * [x] Handwritten pages: tested on real notebook pages, and read aloud by a person with the photo on the page ([ADR-031](decisions.md)). Left: a real voice reading long answers
 * [ ] Optional English handwriting reader for phones with enough memory ([ADR-031](decisions.md))

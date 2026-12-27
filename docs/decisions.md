@@ -36,6 +36,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ADR-030 | Looks by class | KG picture pages, Class 1 to 8 notebook, Class 9 to 12 calm pages | Active |
 | ADR-031 | Handwriting | Read aloud by a person beside the photo; no scanner was reliable enough offline | Active |
 | ADR-032 | Reminders and exams | A counter in the notifications, without the permission for exact alarms; an exam has its own chapters | Active |
+| ADR-033 | KG topics and clear words | 15 picture topics, downloaded only with a child in KG; each word a ready-made sound | Active |
 
 ---
 
@@ -203,7 +204,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **Senior Subject page:** the same page as for the other classes, without notebook paper.
 * **KG Home:** Mithu and four pictures (words, poems, letters, numbers), up to five stars for what was finished today, no bottom bar. Books, Plan and Reports are small links for grown-ups.
 * **KG practice:** Mithu says the word, the microphone opens by itself, three cards make a round. Nothing is marked wrong: a word not understood is said again, the arrow comes after two tries, and after three Mithu waits. Only cards that were heard are saved, so an unheard word lowers no report.
-* **KG content:** 42 words, 26 English and 45 Hindi letters and the numbers 1 to 20, in `LittleLessons` and not in `strings.xml`, because both languages are taught whatever the language of the app. Pictures are the phone's own emoji (version 5 or older, for Android 8), or drawings of our own.
+* **KG content:** Words in topics ([ADR-033](#adr-033-kg-topics-and-clear-words)); 26 English and 45 Hindi letters and the numbers 1 to 20, in `LittleLessons` and not in `strings.xml`, because both languages are taught whatever the language of the app. Pictures of letters and numbers are the phone's own emoji (version 5 or older, for Android 8), or drawings of our own.
 * **KG matching compares sounds, not spelling** (`SoundsAlike`), because a single short word is often written down as another ("Son" for "Sun", "घरी" for "घड़ी"). Measured with computer voices, one try each: English words 79% (56% by spelling), letter with its word 89%, numbers 90%; Hindi words 68%, letter with its word 70%, numbers 90%. Another card was taken for the right one in at most 3%. A letter alone is heard too rarely (Hindi 6%), so its word is enough. Not measured with children yet.
 
 ### ADR-031: Handwriting Is Read Aloud by a Person
@@ -232,3 +233,12 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **Exams:** Database version 11 adds `exam_chapters` (`MIGRATION_10_11`). An exam without any is about the whole subject, with the chapters added later. Days left and "learnt" are counted, never stored, and shown on the plan, the subject, its cover and the senior Home.
 * **Changes to the look:** The coming exams stand at the top of the plan, in the week and in the month. One add button asks "a lesson or an exam". Before, exams could only be added inside the month, below a second button.
 * **Limits:** Some phone makers stop apps in the background, and then no reminder comes until the app is opened again.
+
+### ADR-033: KG Topics and Clear Words
+* **One word, said once:** The live voice (ADR-016) is clear in a sentence but not on a single word. So every KG word, letter and number is a sound made once on a computer: Mithu says it at the end of a sentence, only the word is kept, and our own recognisers check it. It plays on every phone, also without his voice pack. A word without a sound is said by the live voice.
+* **Measured,** single words the recognisers understood: live voice, said once, English 21 of 41 and Hindi 19 of 41. Ready-made, all words, letters and numbers, heard again from the finished files: English 168 of 230 (195 nearly right), Hindi 156 of 270 (209 nearly right). A letter is judged together with its word.
+* **Topics:** 15 topics with 175 pictures (`tools/kg_topics/words.tsv`) replace the mixed list of 42 words. Fruits, vehicles and animals come with the app. All 15 are one pack of 4.4 MB, `kg-topics`, downloaded by itself once a child is in KG and the phone is on the internet, so other families do not pay for it. A failed download is tried again with the next start or connection; older topics stay until newer ones are complete.
+* **Stars:** One for each finished round of a topic, in each language. They are counted from the saved rounds; the topic stands beside the language in `targetLabel`, so the database did not change. Rounds of the old mixed list still count for the reports and the stars of that day, not for a topic.
+* **Pictures:** Noto Emoji, exactly version 2.042, which is Apache 2.0. Newer versions have an Open Font License file, which we allow for fonts only. Colours, shapes, days, big and small, up and down are our own drawings (`draw.py`).
+* **A new word:** Add it to `words.tsv` and with its sounds to `tools/kg_voice/sounds.tsv`, run `make_sounds.py`, listen to the weak ones in its report, run `make_pack.py`, publish the pack and put its size and SHA-256 into the manifest.
+* **Not done yet:** The words are a little fast (feedback of 27 Dec 2026). The weakest are to be made again then: key, tea, tongue, heart, kiwi, potato, ईख, ऊन, छह, घड़ी, चाय, नहाना. Not measured with children.

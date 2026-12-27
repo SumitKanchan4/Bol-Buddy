@@ -1,0 +1,191 @@
+# topic, English, Hindi, picture: the number of a Noto emoji, or "draw" for our own. A line without a picture names the topic.
+fruits	Fruits	फल	
+fruits	Mango	आम	1f96d
+fruits	Apple	सेब	1f34e
+fruits	Banana	केला	1f34c
+fruits	Orange	संतरा	1f34a
+fruits	Grapes	अंगूर	1f347
+fruits	Watermelon	तरबूज़	1f349
+fruits	Pineapple	अनानास	1f34d
+fruits	Pear	नाशपाती	1f350
+fruits	Peach	आड़ू	1f351
+fruits	Strawberry	स्ट्रॉबेरी	1f353
+fruits	Cherry	चेरी	1f352
+fruits	Lemon	नींबू	1f34b
+fruits	Coconut	नारियल	1f965
+fruits	Kiwi	कीवी	1f95d
+vegetables	Vegetables	सब्ज़ियाँ	
+vegetables	Potato	आलू	1f954
+vegetables	Tomato	टमाटर	1f345
+vegetables	Onion	प्याज़	1f9c5
+vegetables	Carrot	गाजर	1f955
+vegetables	Brinjal	बैंगन	1f346
+vegetables	Corn	भुट्टा	1f33d
+vegetables	Cucumber	खीरा	1f952
+vegetables	Peas	मटर	1fadb
+vegetables	Chilli	मिर्च	1f336
+vegetables	Garlic	लहसुन	1f9c4
+vegetables	Ginger	अदरक	1fada
+vegetables	Capsicum	शिमला मिर्च	1fad1
+vegetables	Broccoli	ब्रोकली	1f966
+vehicles	Vehicles	गाड़ियाँ	
+vehicles	Car	कार	1f697
+vehicles	Bus	बस	1f68c
+vehicles	Train	रेलगाड़ी	1f682
+vehicles	Bicycle	साइकिल	1f6b2
+vehicles	Motorcycle	मोटरसाइकिल	1f3cd
+vehicles	Scooter	स्कूटर	1f6f5
+vehicles	Auto	ऑटो	1f6fa
+vehicles	Truck	ट्रक	1f69a
+vehicles	Tractor	ट्रैक्टर	1f69c
+vehicles	Aeroplane	हवाई जहाज़	2708
+vehicles	Helicopter	हेलीकॉप्टर	1f681
+vehicles	Boat	नाव	26f5
+vehicles	Ship	पानी का जहाज़	1f6a2
+vehicles	Ambulance	एम्बुलेंस	1f691
+vehicles	Fire engine	दमकल	1f692
+food	Food and drink	खाना-पीना	
+food	Milk	दूध	1f95b
+food	Water	पानी	1f4a7
+food	Rice	चावल	1f35a
+food	Roti	रोटी	1fad3
+food	Bread	ब्रेड	1f35e
+food	Egg	अंडा	1f95a
+food	Butter	मक्खन	1f9c8
+food	Honey	शहद	1f36f
+food	Tea	चाय	2615
+food	Juice	जूस	1f9c3
+food	Biscuit	बिस्कुट	1f36a
+food	Cake	केक	1f370
+food	Ice cream	आइसक्रीम	1f368
+home	At home	घर में	
+home	House	घर	1f3e0
+home	Door	दरवाज़ा	1f6aa
+home	Window	खिड़की	1fa9f
+home	Bed	पलंग	1f6cf
+home	Chair	कुर्सी	1fa91
+home	Clock	घड़ी	23f0
+home	Key	चाबी	1f511
+home	Spoon	चम्मच	1f944
+home	Bucket	बाल्टी	1faa3
+home	Soap	साबुन	1f9fc
+home	Bulb	बल्ब	1f4a1
+home	Umbrella	छाता	2602
+home	Book	किताब	1f4d6
+home	Phone	फ़ोन	1f4f1
+animals	Animals	जानवर	
+animals	Cat	बिल्ली	1f408
+animals	Dog	कुत्ता	1f415
+animals	Cow	गाय	1f404
+animals	Goat	बकरी	1f410
+animals	Horse	घोड़ा	1f40e
+animals	Sheep	भेड़	1f411
+animals	Elephant	हाथी	1f418
+animals	Lion	शेर	1f981
+animals	Tiger	बाघ	1f405
+animals	Monkey	बंदर	1f412
+animals	Bear	भालू	1f43b
+animals	Rabbit	खरगोश	1f407
+animals	Camel	ऊँट	1f42a
+animals	Deer	हिरण	1f98c
+animals	Fish	मछली	1f41f
+birds	Birds	पक्षी	
+birds	Parrot	तोता	1f99c
+birds	Peacock	मोर	1f99a
+birds	Sparrow	गौरैया	1f426
+birds	Crow	कौआ	1f426_200d_2b1b
+birds	Pigeon	कबूतर	1f54a
+birds	Hen	मुर्गी	1f414
+birds	Chick	चूज़ा	1f425
+birds	Duck	बत्तख	1f986
+birds	Owl	उल्लू	1f989
+birds	Eagle	चील	1f985
+birds	Swan	हंस	1f9a2
+birds	Penguin	पेंगुइन	1f427
+body	My body	मेरा शरीर	
+body	Eye	आँख	1f441
+body	Ear	कान	1f442
+body	Nose	नाक	1f443
+body	Mouth	मुँह	1f444
+body	Tooth	दाँत	1f9b7
+body	Tongue	जीभ	1f445
+body	Hand	हाथ	270b
+body	Finger	उँगली	261d
+body	Leg	टाँग	1f9b5
+body	Foot	पैर	1f9b6
+family	My family	मेरा परिवार	
+family	Mother	माँ	1f469
+family	Father	पिताजी	1f468
+family	Brother	भाई	1f466
+family	Sister	बहन	1f467
+family	Baby	छोटा बच्चा	1f476
+family	Grandmother	दादी	1f475
+family	Grandfather	दादाजी	1f474
+nature	Nature	प्रकृति	
+nature	Sun	सूरज	2600
+nature	Moon	चाँद	1f319
+nature	Star	तारा	2b50
+nature	Cloud	बादल	2601
+nature	Rain	बारिश	1f327
+nature	Rainbow	इंद्रधनुष	1f308
+nature	Tree	पेड़	1f333
+nature	Flower	फूल	1f33a
+nature	Leaf	पत्ता	1f343
+nature	Mountain	पहाड़	26f0
+nature	Sea	समुद्र	1f30a
+nature	Snow	बर्फ़	2744
+nature	Fire	आग	1f525
+colours	Colours	रंग	
+colours	Red	लाल	draw
+colours	Blue	नीला	draw
+colours	Yellow	पीला	draw
+colours	Green	हरा	draw
+colours	Orange	नारंगी	draw
+colours	Pink	गुलाबी	draw
+colours	Purple	बैंगनी	draw
+colours	Brown	भूरा	draw
+colours	Black	काला	draw
+colours	White	सफ़ेद	draw
+shapes	Shapes	आकार	
+shapes	Circle	गोला	draw
+shapes	Square	वर्ग	draw
+shapes	Triangle	त्रिभुज	draw
+shapes	Rectangle	आयत	draw
+shapes	Oval	अंडाकार	draw
+shapes	Star	तारा	draw
+shapes	Heart	दिल	draw
+shapes	Diamond	बर्फ़ी	draw
+opposites	Opposites	उल्टे शब्द	
+opposites	Big	बड़ा	draw
+opposites	Small	छोटा	draw
+opposites	Hot	गरम	1f525
+opposites	Cold	ठंडा	1f9ca
+opposites	Day	दिन	1f31e
+opposites	Night	रात	1f303
+opposites	Happy	खुश	1f603
+opposites	Sad	उदास	1f622
+opposites	Up	ऊपर	draw
+opposites	Down	नीचे	draw
+opposites	Fast	तेज़	1f406
+opposites	Slow	धीरे	1f422
+days	Days of the week	हफ़्ते के दिन	
+days	Monday	सोमवार	draw
+days	Tuesday	मंगलवार	draw
+days	Wednesday	बुधवार	draw
+days	Thursday	गुरुवार	draw
+days	Friday	शुक्रवार	draw
+days	Saturday	शनिवार	draw
+days	Sunday	रविवार	draw
+actions	Actions	काम	
+actions	Run	दौड़ना	1f3c3
+actions	Walk	चलना	1f6b6
+actions	Sleep	सोना	1f6cc
+actions	Eat	खाना	1f60b
+actions	Swim	तैरना	1f3ca
+actions	Dance	नाचना	1f483
+actions	Laugh	हँसना	1f602
+actions	Cry	रोना	1f62d
+actions	Write	लिखना	270d
+actions	Bathe	नहाना	1f6c0
+actions	Cycle	साइकिल चलाना	1f6b4
+actions	Clap	ताली बजाना	1f44f
