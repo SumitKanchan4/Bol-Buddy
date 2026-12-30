@@ -3,8 +3,6 @@ package com.bolbuddy.ui.add
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.bolbuddy.core.domain.LessonGroup
-import com.bolbuddy.core.domain.LessonSorter
 import com.bolbuddy.core.domain.PoemTextNormalizer
 import com.bolbuddy.core.domain.SortedLesson
 import com.bolbuddy.core.domain.SpokenLesson
@@ -168,10 +166,8 @@ class SpeakViewModel(
     /** What was said, sorted; or as one kind when the speaker chose it. */
     fun finish(onLesson: (SortedLesson) -> Unit) = afterLastWords { onLesson(lesson(_uiState.value)) }
 
-    private fun lesson(state: SpeakUiState): SortedLesson {
-        val lines = SpokenLesson.write(if (state.isInTurns) state.turns + state.everythingSaid.joinToString(" ") else state.everythingSaid, state.kind)
-        return state.kind?.let { SortedLesson(listOf(LessonGroup(it, lines)), emptyList()) } ?: LessonSorter.sort(listOf(lines.joinToString("\n")))
-    }
+    private fun lesson(state: SpeakUiState): SortedLesson =
+        SpokenLesson.write(if (state.isInTurns) state.turns + state.everythingSaid.joinToString(" ") else state.everythingSaid, state.kind)
 
     override fun onCleared() {
         asrEngine.release()

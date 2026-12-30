@@ -11,6 +11,7 @@ import com.bolbuddy.core.domain.LessonGroup
 import com.bolbuddy.core.domain.LessonSorter
 import com.bolbuddy.core.domain.PlanTarget
 import com.bolbuddy.core.domain.SortedLesson
+import com.bolbuddy.core.domain.SpokenLesson
 import com.bolbuddy.core.domain.StudyQuestionDraft
 import com.bolbuddy.core.domain.StudyQuestionType
 import com.bolbuddy.core.models.ModelPackStatus
@@ -63,6 +64,7 @@ class AddLessonTest {
     private val qa = StudyQuestionType.QA.name
     private val meaning = StudyQuestionType.WORD_MEANING.name
     private val dictation = StudyQuestionType.DICTATION.name
+    private val blank = StudyQuestionType.FILL_BLANK.name
 
     // ---- Photo
 
@@ -316,6 +318,28 @@ class AddLessonTest {
     }
 
     @Test
+    fun `blanks are read all at once, and a missing word said after its sentence becomes the gap`() = runTest {
+        val ear = Ear()
+        val vm = speaking(ear, kind = blank)
+        assertFalse(vm.uiState.value.isInTurns)
+        vm.onMicTapped()
+        runCurrent()
+        ear.events.emit(AsrEvent.FinalText("The sun rises in the east."))
+        ear.events.emit(AsrEvent.FinalText("East."))
+        ear.events.emit(AsrEvent.FinalText("Water boils at 100 degrees."))
+        runCurrent()
+        var lesson: SortedLesson? = null
+        vm.finish { lesson = it }
+        runCurrent()
+        val group = lesson!!.groups.single()
+        assertEquals(blank, group.kind)
+        assertEquals(
+            listOf("The sun rises in the ____." to "East", "Water boils at 100 degrees." to ""),
+            LessonSorter.items(blank, group.lines).map { it.prompt to it.answer },
+        )
+    }
+
+    @Test
     fun `the language can be changed on the page, and what was said stays`() = runTest {
         val ear = Ear()
         val vm = speaking(ear, "hi", qa)
@@ -511,5 +535,22 @@ class AddLessonTest {
     private companion object {
         inline fun <reified T> unused(): T =
             Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, _ -> error("${method.name} is not used here") } as T
+    }
+
+    @Test
+    fun `a blank without its gap is not saved until a word is tapped or written as in the sentence`() = runTest {
+        val vm = lesson(LessonSource.New(SpokenLesson.write(listOf("The sun rises in the east.", "Water boils at 100 degrees."), blank), LessonViewModel.SOURCE_SPOKEN, 10L))
+        val (sun, water) = vm.uiState.value.parts.single().entries
+        assertTrue(vm.uiState.value.parts.single().lacksGap(sun))
+        assertEquals(0, vm.uiState.value.readyCount)
+
+        val tapped = LessonSorter.gapChoices(sun.prompt).single { it.answer == "east" }
+        vm.change(sun.id, tapped.prompt, tapped.answer)
+        vm.change(water.id, water.prompt, "100") // written in the form
+        assertEquals(
+            listOf("The sun rises in the ____." to "east", "Water boils at ____ degrees." to "100"),
+            vm.uiState.value.parts.single().entries.map { it.prompt to it.answer },
+        )
+        assertEquals(2, vm.uiState.value.readyCount)
     }
 }

@@ -680,9 +680,9 @@
     <string name="speak_title">Say it to Mithu</string>
     <string name="speak_what">What are you saying?</string>
     <string name="speak_any">Mithu works it out</string>
-    <string name="speak_how_any">Just talk. Say “question” and “answer”, or “brave means not afraid”.</string>
-    <string name="speak_how_blanks">Say the sentence, with “blank” for the gap. Then say the missing word.</string>
-    <string name="speak_how_meanings">Say “brave means not afraid”.</string>
+    <string name="speak_how_any">Just talk. Say “question” and “answer”, “blank” or “dash” for a gap, or “brave means not afraid”.</string>
+    <string name="speak_how_blanks">Read all the sentences, one after the other. After a sentence you can say its missing word, or say “blank” for the gap. Or tap the gaps afterwards.</string>
+    <string name="speak_how_meanings">Say all the words one after the other, each like “brave means not afraid”.</string>
     <string name="speak_how_dictation">Say the words one after the other.</string>
     <string name="speak_how_poem">Say the poem line by line.</string>
     <string name="speak_nothing_yet">Your words show here.</string>
@@ -709,6 +709,7 @@
     <string name="lesson_kind">Kind</string>
     <string name="lesson_no_answer">No answer found. Tap to add it</string>
     <string name="lesson_no_word">No word found. Tap to add it</string>
+    <string name="lesson_no_gap">Tap the missing word</string>
     <string name="lesson_no_meaning">No meaning found. Tap to add it</string>
     <string name="lesson_question">Question</string>
     <string name="lesson_answer">Answer</string>

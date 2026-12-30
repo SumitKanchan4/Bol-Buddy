@@ -674,9 +674,9 @@
     <string name="speak_title">मिट्ठू को बताओ</string>
     <string name="speak_what">तुम क्या बोल रहे हो?</string>
     <string name="speak_any">मिट्ठू खुद समझ लेगा</string>
-    <string name="speak_how_any">बस बोलो। “सवाल” और “जवाब” कहो, या “नभ मतलब आकाश”।</string>
-    <string name="speak_how_blanks">वाक्य बोलो और खाली जगह पर “खाली जगह” कहो। फिर छूटा हुआ शब्द बोलो।</string>
-    <string name="speak_how_meanings">ऐसे बोलो: “नभ मतलब आकाश”।</string>
+    <string name="speak_how_any">बस बोलो। “सवाल” और “जवाब” कहो, खाली जगह पर “खाली जगह” या “डैश” कहो, या “नभ मतलब आकाश”।</string>
+    <string name="speak_how_blanks">सारे वाक्य एक-एक करके पढ़ो। किसी वाक्य के बाद उसका छूटा हुआ शब्द बोल सकते हो, या खाली जगह पर “खाली जगह” कहो। या बाद में छूटा हुआ शब्द दबाकर चुनो।</string>
+    <string name="speak_how_meanings">सारे शब्द एक-एक करके बोलो, हर एक ऐसे: “नभ मतलब आकाश”।</string>
     <string name="speak_how_dictation">एक के बाद एक शब्द बोलो।</string>
     <string name="speak_how_poem">कविता की एक-एक पंक्ति बोलो।</string>
     <string name="speak_nothing_yet">तुम्हारे शब्द यहाँ दिखेंगे।</string>
@@ -703,6 +703,7 @@
     <string name="lesson_kind">किस तरह का</string>
     <string name="lesson_no_answer">जवाब नहीं मिला। लिखने के लिए दबाओ</string>
     <string name="lesson_no_word">शब्द नहीं मिला। लिखने के लिए दबाओ</string>
+    <string name="lesson_no_gap">छूटा हुआ शब्द दबाओ</string>
     <string name="lesson_no_meaning">अर्थ नहीं मिला। लिखने के लिए दबाओ</string>
     <string name="lesson_question">सवाल</string>
     <string name="lesson_answer">जवाब</string>

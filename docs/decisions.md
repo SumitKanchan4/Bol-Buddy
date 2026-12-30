@@ -43,6 +43,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ADR-037 | Learn it with Mithu | A chapter is read out line by line before it is practised; nothing is asked or marked | Active |
 | ADR-038 | PDF files | Chosen pages are drawn as pictures and read like photos; no new library | Active |
 | ADR-039 | Lesson on one day | "Every week" or "Only once" in the same form | Active |
+| ADR-040 | Speaking blanks and meanings | Read all at once; a gap is tapped when it was not said; nothing is guessed | Active |
 
 ---
 
@@ -296,3 +297,9 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **What:** The form for a lesson asks "Every week" or "Only once". Once shows a month instead of the week, with dots for what is planned already. Adding from the month starts with "Only once" and the marked day, adding from the week with "Every week".
 * **Data:** Database version 14 adds `plan_items.onlyOnEpochDay` (`MIGRATION_13_14`), empty for all lessons there are. `weekday` stays filled, so one query and one order serve both kinds. Reports counts it once, on its day. The reminder is asked for even when the day is weeks away.
 * **Beside a weekly one:** The same lesson may stand on the same day twice, at two times. Practising it marks both as done, and Reports counts one.
+
+### ADR-040: Blanks and Meanings Are Read All at Once
+* **Blanks:** Read one after the other, with no button between them. A few words after a sentence that stand in it exactly once are its missing word: pairs are found by their words, not their order, so a pause shifts nothing. "blank", "blanks" or "dash" still mark the gap. On "Is this right?" a sentence without a gap shows its words, and one tap makes the gap (`LessonSorter.gapChoices`). Two or more missing words are written in the form, and `LessonSorter.withGap` cuts them out, for every way in.
+* **Meanings:** "brave means not afraid", one after the other. A pause after "means" keeps the pair. Only questions are said in turns (ADR-031).
+* **Never guessed:** A blank without a gap is marked and not saved, so the child never reads the answer. A sentence without "means", or with two pairs in one breath, is listed as left out.
+* **Reason:** "dash" and "blank" were said and missed: signal words must be known beforehand and heard exactly. One turn per blank or meaning was too slow.

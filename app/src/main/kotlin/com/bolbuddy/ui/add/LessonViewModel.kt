@@ -42,7 +42,10 @@ data class LessonPart(val kind: String, val lines: List<String>, val entries: Li
     private val needsAnswer: Boolean get() = !isPoem && StudyQuestionType.fromStorage(kind).hasAnswer
 
     fun lacksAnswer(entry: LessonEntry): Boolean = needsAnswer && entry.answer.isBlank()
-    fun isReady(entry: LessonEntry): Boolean = entry.prompt.isNotBlank() && !lacksAnswer(entry)
+
+    /** A blank to fill whose gap could not be placed. Saved like this, the child would read the answer. */
+    fun lacksGap(entry: LessonEntry): Boolean = kind == StudyQuestionType.FILL_BLANK.name && LessonSorter.GAP !in entry.prompt
+    fun isReady(entry: LessonEntry): Boolean = entry.prompt.isNotBlank() && !lacksAnswer(entry) && !lacksGap(entry)
 }
 
 /** Where to save: a [chapter] of a book, or a new one when it is `null`. */
@@ -152,7 +155,11 @@ class LessonViewModel(
             part.copy(
                 lines = emptyList(), // reading them again would undo this correction
                 isUnsure = false,
-                entries = part.entries.map { if (it.id == id) it.copy(prompt = prompt.trim(), answer = answer.trim()) else it },
+                entries = part.entries.map {
+                    if (it.id != id) return@map it
+                    val sentence = if (part.kind == StudyQuestionType.FILL_BLANK.name) LessonSorter.withGap(prompt.trim(), answer.trim()) else prompt.trim()
+                    it.copy(prompt = sentence, answer = answer.trim())
+                },
             )
         }
     }

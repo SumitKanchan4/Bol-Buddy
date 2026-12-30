@@ -1,6 +1,7 @@
 package com.bolbuddy.ui.add
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.bolbuddy.R
+import com.bolbuddy.core.domain.LessonItem
+import com.bolbuddy.core.domain.LessonSorter
 import com.bolbuddy.core.domain.PlanTarget
 import com.bolbuddy.core.domain.StudyQuestionType
 import com.bolbuddy.core.speech.TtsEngine
@@ -62,8 +65,6 @@ import com.bolbuddy.ui.plan.LessonKinds
 import com.bolbuddy.ui.plan.kindTitle
 import com.bolbuddy.ui.practice.TextLink
 import com.bolbuddy.ui.theme.BolBuddyColors
-
-private const val GAP = "____"
 
 /**
  * "Is this right?": what Mithu found, each kind in its own form. Tapping anything changes it, and the heading of a group
@@ -124,7 +125,7 @@ fun LessonScreen(
                         modifier = Modifier.testTag("lesson_kind_$index"),
                         color = if (part.isUnsure) BolBuddyColors.StarGold else BolBuddyColors.SoftBlueBg,
                     )
-                    Entries(part, editing, onEdit = { editing = it }) { entry ->
+                    Entries(part, editing, onEdit = { editing = it }, onChange = onChange) { entry ->
                         EntryForm(
                             part = part,
                             entry = entry,
@@ -160,7 +161,13 @@ fun LessonScreen(
 /** The entries in the form a child knows from the book. The one being edited turns into [form]. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Entries(part: LessonPart, editing: Int?, onEdit: (Int) -> Unit, form: @Composable (LessonEntry) -> Unit) {
+private fun Entries(
+    part: LessonPart,
+    editing: Int?,
+    onEdit: (Int) -> Unit,
+    onChange: (id: Int, prompt: String, answer: String) -> Unit,
+    form: @Composable (LessonEntry) -> Unit,
+) {
     fun Modifier.opens(entry: LessonEntry) =
         clip(CardShape).clickable(role = Role.Button) { onEdit(entry.id) }.testTag("lesson_entry_${entry.id}")
 
@@ -208,9 +215,12 @@ private fun Entries(part: LessonPart, editing: Int?, onEdit: (Int) -> Unit, form
                         Text(entry.answer, style = MaterialTheme.typography.titleMedium, color = BolBuddyColors.NeutralInk, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                         Text(entry.prompt, style = MaterialTheme.typography.bodyLarge, color = BolBuddyColors.NeutralInk, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                     }
-                    StudyQuestionType.FILL_BLANK.name -> {
+                    StudyQuestionType.FILL_BLANK.name -> if (part.lacksGap(entry)) {
+                        Missing(R.string.lesson_no_gap)
+                        GapChoices(entry.prompt) { choice -> onChange(entry.id, choice.prompt, choice.answer) }
+                    } else {
                         Text(filledIn(entry), style = MaterialTheme.typography.bodyLarge, color = BolBuddyColors.NeutralInk)
-                        if (part.lacksAnswer(entry)) AnswerOrMissing(part, entry, R.string.lesson_no_word)
+                        if (part.lacksAnswer(entry)) Missing(R.string.lesson_no_word)
                     }
                     else -> {
                         Text(entry.prompt, style = MaterialTheme.typography.titleMedium, color = BolBuddyColors.NeutralInk)
@@ -224,7 +234,7 @@ private fun Entries(part: LessonPart, editing: Int?, onEdit: (Int) -> Unit, form
 
 /** The sentence as it is when the blank is filled, with the missing word marked. */
 private fun filledIn(entry: LessonEntry) = buildAnnotatedString {
-    val gap = entry.prompt.indexOf(GAP)
+    val gap = entry.prompt.indexOf(LessonSorter.GAP)
     val word = SpanStyle(background = BolBuddyColors.GreenBg, color = BolBuddyColors.GreenInk, fontWeight = FontWeight.SemiBold)
     when {
         entry.answer.isBlank() -> append(entry.prompt)
@@ -235,7 +245,7 @@ private fun filledIn(entry: LessonEntry) = buildAnnotatedString {
         else -> {
             append(entry.prompt.substring(0, gap))
             withStyle(word) { append(" ${entry.answer} ") }
-            append(entry.prompt.substring(gap + GAP.length))
+            append(entry.prompt.substring(gap + LessonSorter.GAP.length))
         }
     }
 }
@@ -243,16 +253,38 @@ private fun filledIn(entry: LessonEntry) = buildAnnotatedString {
 @Composable
 private fun AnswerOrMissing(part: LessonPart, entry: LessonEntry, missing: Int) {
     if (part.lacksAnswer(entry)) {
-        Text(
-            text = stringResource(missing),
-            style = MaterialTheme.typography.bodyLarge,
-            color = BolBuddyColors.AmberInk,
-            modifier = Modifier.background(BolBuddyColors.AmberBg, CardShape).padding(horizontal = 10.dp, vertical = 4.dp),
-        )
+        Missing(missing)
     } else {
         Text(entry.answer, style = MaterialTheme.typography.bodyLarge, color = BolBuddyColors.NeutralInk)
     }
 }
+
+/** The words of a sentence whose gap is not known. The one tapped becomes the gap, and the missing word. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GapChoices(sentence: String, onChoose: (LessonItem) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LessonSorter.gapChoices(sentence).forEachIndexed { index, choice ->
+            Text(
+                text = choice.answer,
+                style = MaterialTheme.typography.titleMedium,
+                color = BolBuddyColors.NeutralInk,
+                modifier = Modifier.raised(CardShape, BolBuddyColors.CardSurface, BolBuddyColors.CardEdge, depth = 3.dp).clip(CardShape)
+                    .clickable(role = Role.Button) { onChoose(choice) }.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp)
+                    .testTag("gap_choice_$index"),
+            )
+        }
+    }
+}
+
+/** What is still to be done before this can be saved. */
+@Composable
+private fun Missing(@StringRes text: Int) = Text(
+    text = stringResource(text),
+    style = MaterialTheme.typography.bodyLarge,
+    color = BolBuddyColors.AmberInk,
+    modifier = Modifier.background(BolBuddyColors.AmberBg, CardShape).padding(horizontal = 10.dp, vertical = 4.dp),
+)
 
 @Composable
 private fun EntryForm(part: LessonPart, entry: LessonEntry, canRemove: Boolean, onDone: (String, String) -> Unit, onRemove: () -> Unit) {

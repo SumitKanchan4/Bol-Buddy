@@ -2,15 +2,19 @@ package com.bolbuddy.core.domain
 
 /**
  * Writes down what a parent or child dictates the way it would stand in a notebook, so that [LessonSorter] can read it.
- * They say "question" and "answer", "brave means not afraid", or "blank" for a gap followed by the missing word.
+ * Without a chosen kind they say "question" and "answer", "brave means not afraid", or "blank" or "dash" for a gap.
+ * Blanks and meanings are read one after the other; the missing word may follow its sentence, or a person taps it later.
  */
 object SpokenLesson {
     private fun word(words: String) = """(?<![\p{L}\p{M}])(?:$words)(?![\p{L}\p{M}])"""
     private val ignoreCase = setOf(RegexOption.IGNORE_CASE)
 
     private val questionOrAnswer = Regex("""(${word("questions?|प्रश्न|सवाल")})|(${word("answers?|उत्तर|जवाब")})""", ignoreCase)
-    private val gap = Regex(word("blank|खाली जगह|रिक्त स्थान"), ignoreCase)
-    private val means = Regex("""^(.{1,40}?)\s+${word("means|का मतलब|का अर्थ|मतलब|यानी")}[\s,:]*(.+)$""", ignoreCase)
+    private val gap = Regex(word("blanks?|dash|खाली जगह|रिक्त स्थान|डैश|ब्लैंक"), ignoreCase)
+    private const val MEANS = "means|का मतलब|का अर्थ|मतलब|यानी"
+    private val means = Regex("""^(.{1,40}?)\s+${word(MEANS)}[\s,:]*(.+)$""", ignoreCase)
+    private val meansWord = Regex(word(MEANS), ignoreCase)
+    private val endsWithMeans = Regex("""${word(MEANS)}[\s,:;.।-]*$""", ignoreCase)
     internal val betweenSentences = Regex("""(?<=[.?!।])\s+""")
     private val punctuation = charArrayOf(' ', ',', '.', ':', ';', '-', '।')
     private const val MAX_WORDS_IN_GAP = 3
@@ -22,23 +26,47 @@ object SpokenLesson {
     /** "उत्तर" is also the north: "उत्तर दिशा में". */
     private val answerLabel = Regex("""^${word("answer|उत्तर|जवाब")}(?!\s+(?:दिशा|भारत|प्रदेश|की ओर|में|से|कोरिया|अमेरिका))$NUMBER""", ignoreCase)
 
-    /** One line per thing said. [kind] is what the speaker chose, or `null` to work it out from the words. */
-    fun write(utterances: List<String>, kind: String? = null): List<String> {
-        if (kind == StudyQuestionType.QA.name) return inTurns(utterances)
+    /**
+     * What was said, as a lesson. [kind] is what the speaker chose, or `null` to work it out from the words.
+     * Questions are said in turns, so [utterances] are a question, its answer, the next question and so on.
+     */
+    fun write(utterances: List<String>, kind: String? = null): SortedLesson {
+        if (kind == StudyQuestionType.QA.name) return SortedLesson(listOf(LessonGroup(kind, inTurns(utterances))), emptyList())
         val said = utterances.map { it.trim() }.filter { it.isNotEmpty() }
         return when (kind) {
-            StudyQuestionType.DICTATION.name, PlanTarget.POEM -> said
-            StudyQuestionType.FILL_BLANK.name -> withGaps(said) ?: said
-            StudyQuestionType.WORD_MEANING.name -> withMeanings(said) ?: said
-            else -> byCues(said) ?: withGaps(said) ?: withMeanings(said) ?: said
+            null -> LessonSorter.sort(listOf((byCues(said) ?: withGaps(said, isChosen = false) ?: withMeanings(said) ?: said).joinToString("\n")))
+            StudyQuestionType.FILL_BLANK.name -> SortedLesson(listOf(LessonGroup(kind, withGaps(said, isChosen = true) ?: said)), emptyList())
+            StudyQuestionType.WORD_MEANING.name -> meanings(said)
+            else -> SortedLesson(listOf(LessonGroup(kind, said)), emptyList())
         }
     }
 
-    /** A question, its answer, the next question and so on. Nothing in them is searched for signal words. A turn may be empty. */
-    fun inTurns(turns: List<String>): List<String> = turns.mapIndexedNotNull { index, said ->
+    /** A question, its answer, the next question and so on. Nothing in them is searched for signal words, only the labels of the page go. A turn may be empty. */
+    private fun inTurns(turns: List<String>): List<String> = turns.mapIndexedNotNull { index, said ->
         val isQuestion = index % 2 == 0
         val text = said.trim().replaceFirst(if (isQuestion) questionLabel else answerLabel, "")
-        if (text.none(Char::isLetterOrDigit)) null else if (isQuestion) question(text) else answer(text)
+        if (!hasWords(text)) null else if (isQuestion) question(text) else answer(text)
+    }
+
+    private fun hasWords(text: String) = text.any(Char::isLetterOrDigit)
+
+    /**
+     * "brave means not afraid", one after the other. A pause after "means" keeps the pair together. What is not one word
+     * and its meaning, such as two pairs said in one breath, is left out for a person to look at: never lost, never guessed.
+     */
+    private fun meanings(said: List<String>): SortedLesson {
+        val joined = said.fold(mutableListOf<String>()) { parts, part ->
+            if (parts.isNotEmpty() && endsWithMeans.containsMatchIn(parts.last())) parts[parts.lastIndex] = "${parts.last().trimEnd(*punctuation)} $part" else parts += part
+            parts
+        }
+        val lines = mutableListOf<String>()
+        val leftOut = mutableListOf<String>()
+        sentences(joined).forEach { sentence ->
+            val pair = means.matchEntire(sentence)
+            val meaning = pair?.groupValues?.get(2)?.trim(*punctuation).orEmpty()
+            if (pair == null || !hasWords(meaning) || meansWord.containsMatchIn(meaning)) leftOut += sentence else lines += "${pair.groupValues[1].trim(*punctuation)} - $meaning"
+        }
+        return SortedLesson(listOf(LessonGroup(StudyQuestionType.WORD_MEANING.name, lines)), leftOut)
     }
 
     private fun question(text: String) = "Q. " + text.trim(*punctuation).let { if (it.endsWith('?')) it else "$it?" }
@@ -58,23 +86,25 @@ object SpokenLesson {
 
     private fun sentences(said: List<String>) = said.flatMap { it.split(betweenSentences) }.filter { it.isNotBlank() }
 
-    private fun withGaps(said: List<String>): List<String>? {
+    /**
+     * One line per sentence, with "blank" or "dash" said for its gap. A few words after a sentence are its missing word.
+     * When the speaker chose blanks ([isChosen]) no "blank" is needed: the missing word is found once in the sentence before it.
+     * Pairs are found by their words, not by their order, so a pause never shifts the ones after it.
+     */
+    private fun withGaps(said: List<String>, isChosen: Boolean): List<String>? {
         val sentences = sentences(said)
-        if (sentences.none { gap.containsMatchIn(it) }) return null
+        if (!isChosen && sentences.none { gap.containsMatchIn(it) }) return null
         val lines = mutableListOf<String>()
         var isWaiting = false
         sentences.forEach { sentence ->
             val missing = sentence.replaceFirst(questionOrAnswer, "").trim(*punctuation)
-            if (gap.containsMatchIn(sentence)) {
-                lines += gap.replaceFirst(sentence, "____")
-                isWaiting = true
-            } else if (isWaiting && missing.split(' ').size <= MAX_WORDS_IN_GAP) {
-                lines[lines.lastIndex] = "${lines.last()} ($missing)"
-                isWaiting = false
-            } else {
-                lines += sentence
-                isWaiting = false
+            val withGap = if (isWaiting && hasWords(missing) && missing.split(' ').size <= MAX_WORDS_IN_GAP) LessonSorter.withGap(lines.last(), missing) else null
+            when {
+                gap.containsMatchIn(sentence) -> lines += gap.replaceFirst(sentence, LessonSorter.GAP)
+                withGap != null && LessonSorter.GAP in withGap -> lines[lines.lastIndex] = "$withGap ($missing)"
+                else -> lines += sentence
             }
+            isWaiting = gap.containsMatchIn(sentence) || (isChosen && lines.last() == sentence)
         }
         return lines
     }

@@ -159,10 +159,7 @@ class LessonSorterTest {
         assertEquals(lines.joinToString("\n"), LessonSorter.items(PlanTarget.POEM, lines).single().prompt)
     }
 
-    private fun spoken(vararg said: String, kind: String? = null): SortedLesson {
-        val lines = SpokenLesson.write(said.toList(), kind)
-        return if (kind == null) LessonSorter.sort(listOf(lines.joinToString("\n"))) else SortedLesson(listOf(LessonGroup(kind, lines)), emptyList())
-    }
+    private fun spoken(vararg said: String, kind: String? = null) = SpokenLesson.write(said.toList(), kind)
 
     @Test
     fun `spoken lessons are understood from their words`() {
@@ -177,15 +174,14 @@ class LessonSorterTest {
     }
 
     @Test
-    fun `when the speaker chose the kind no signal words are needed`() {
+    fun `when the speaker chose questions or a poem no signal words are needed`() {
         assertEquals(listOf("Who made the pot?" to "Ramu made it."), spoken("Who made the pot", "Ramu made it.", kind = qa).items(qa))
-        assertEquals(listOf("river" to "a wide stream"), spoken("river", "a wide stream", kind = meanings).items(meanings))
         assertEquals(2, spoken("Rain on the grass", "Rain on the tree", kind = PlanTarget.POEM).items(PlanTarget.POEM).single().first.lines().size)
     }
 
     @Test
     fun `questions read in turns keep their words, and only the labels of the page go`() {
-        fun turns(vararg said: String) = SortedLesson(listOf(LessonGroup(qa, SpokenLesson.inTurns(said.toList()))), emptyList()).items(qa)
+        fun turns(vararg said: String) = spoken(*said, kind = qa).items(qa)
 
         assertEquals(
             listOf("धनीराम पेशे से क्या था?" to "व्यापारी", "तराजू कौन खा गया?" to "चूहे"),
@@ -197,6 +193,61 @@ class LessonSorterTest {
         assertEquals(listOf("एकता क्या है?" to "एक शक्ति"), turns("प्रश्न एकता क्या है", "एक शक्ति"))
         assertEquals(listOf("Who sleeps?" to "", "Who runs?" to "The dog"), turns("Who sleeps", "", "Who runs", "The dog"))
         assertEquals(emptyList<Pair<String, String>>(), turns("", " "))
+    }
+
+    @Test
+    fun `blanks are read one after the other, and the missing word may follow its sentence`() {
+        fun blanksSaid(vararg said: String) = spoken(*said, kind = blanks).items(blanks)
+
+        assertEquals(
+            listOf("The sun rises in the ____." to "East", "Plants breathe out ____ at night." to "Carbon dioxide", "Water boils at 100 degrees." to ""),
+            blanksSaid("The sun rises in the east.", "East.", "Plants breathe out carbon dioxide at night. Carbon dioxide.", "Water boils at 100 degrees."),
+        )
+        assertEquals(listOf("सूरज ____ से उगता है।" to "पूरब"), blanksSaid("सूरज पूरब से उगता है।", "पूरब"))
+        // Saying the gap still works, with "blank", "blanks" or "dash", and the word after it may be left out.
+        assertEquals(
+            listOf("A cow gives us ____." to "milk", "We drink ____ every day." to "", "Fish live in ____." to "water"),
+            blanksSaid("A cow gives us blank.", "Answer milk.", "We drink dash every day.", "Fish live in blanks.", "water"),
+        )
+        // Pairs are found by their words: a word that is not in the sentence, or there twice, is a sentence of its own.
+        assertEquals(listOf("The sun rises in the east." to "", "Eat." to ""), blanksSaid("The sun rises in the east.", "Eat."))
+        assertEquals(listOf("The cat sat on the cat mat." to "", "Cat." to ""), blanksSaid("The cat sat on the cat mat.", "Cat."))
+        assertEquals(listOf("Birds fly." to "", "Fish swim." to ""), blanksSaid("Birds fly.", "Fish swim."))
+    }
+
+    @Test
+    fun `a sentence without its gap offers every word to tap`() {
+        assertEquals(
+            listOf("____ sun rises." to "The", "The ____ rises." to "sun", "The sun ____." to "rises"),
+            LessonSorter.gapChoices("The sun rises.").map { it.prompt to it.answer },
+        )
+        assertEquals("सूरज ____ से उगता है।" to "पूरब", LessonSorter.gapChoices("सूरज पूरब से उगता है।")[1].let { it.prompt to it.answer })
+        assertEquals(listOf("100"), LessonSorter.gapChoices("— 100 —").map { it.answer })
+    }
+
+    @Test
+    fun `word meanings are said all at once, and what is not a pair is left out, not guessed`() {
+        fun meaningsSaid(vararg said: String) = spoken(*said, kind = meanings)
+
+        assertEquals(
+            listOf("Brave" to "not afraid", "Gentle" to "soft and kind", "नभ" to "आकाश", "river" to "a wide stream"),
+            meaningsSaid("Brave means not afraid. Gentle means soft and kind.", "नभ का मतलब आकाश", "river means.", "a wide stream").items(meanings),
+        )
+        // "means" missed, or two pairs in one breath: a person decides.
+        val unsure = meaningsSaid("valley low land", "brave means not afraid gentle means soft and kind", "Kind means good.")
+        assertEquals(listOf("Kind" to "good"), unsure.items(meanings))
+        assertEquals(listOf("valley low land", "brave means not afraid gentle means soft and kind"), unsure.leftOut)
+    }
+
+    @Test
+    fun `the gap goes where the missing word stands, only when it stands there once`() {
+        assertEquals("The sun rises in the ____.", LessonSorter.withGap("The sun rises in the East.", "east."))
+        assertEquals("The sun rises in the ____.", LessonSorter.withGap("The sun rises in the ____.", "west"))
+        assertEquals("The sun rises in the eastern sky.", LessonSorter.withGap("The sun rises in the eastern sky.", "east"))
+        assertEquals("Two and two are four.", LessonSorter.withGap("Two and two are four.", "two"))
+        assertEquals("Water boils.", LessonSorter.withGap("Water boils.", " "))
+        // A page with its answer below reads the same.
+        assertEquals(listOf("A cow gives us ____." to "milk"), LessonSorter.items(blanks, listOf("A cow gives us milk.", "Ans. milk")).map { it.prompt to it.answer })
     }
 
     @Test

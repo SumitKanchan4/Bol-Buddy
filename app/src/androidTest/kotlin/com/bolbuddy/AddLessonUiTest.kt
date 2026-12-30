@@ -332,6 +332,25 @@ class AddLessonUiTest {
     }
 
     @Test
+    fun blanksAreReadAllAtOnceAndAGapIsTappedLater() {
+        speak = SpeakUiState(kind = StudyQuestionType.FILL_BLANK.name)
+        showSpeak()
+        composeRule.onNodeWithText("Read all the sentences, one after the other. After a sentence you can say its missing word, or say “blank” for the gap. Or tap the gaps afterwards.").assertIsDisplayed()
+        composeRule.runOnIdle { speak = speak.copy(said = listOf("The sun rises in the east.", "Water boils at 100 degrees.")) }
+        composeRule.onAllNodesWithTag("speak_next").assertCountEquals(0) // no turns: everything at once
+        composeRule.onNodeWithTag("speak_done").assertIsDisplayed()
+    }
+
+    @Test
+    fun aBlankWhoseGapWasNotFoundIsMarkedWithOneTap() {
+        val unplaced = LessonPart(StudyQuestionType.FILL_BLANK.name, listOf("x"), listOf(LessonEntry(1, "The sun rises in the east.", "eat")))
+        showLesson(mixed.copy(parts = listOf(unplaced)))
+        composeRule.onNodeWithText("Tap the missing word").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("east").performScrollTo().performClick()
+        assertEquals(Triple(1, "The sun rises in the ____.", "east"), changed)
+    }
+
+    @Test
     fun aNotebookIsReadAloudInTurnsWithThePhotoAbove() {
         val page = drawnPage()
         val opened = mutableListOf<Pair<String, Int>>()

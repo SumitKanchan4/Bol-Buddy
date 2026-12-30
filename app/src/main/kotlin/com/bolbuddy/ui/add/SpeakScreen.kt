@@ -59,17 +59,14 @@ private const val PHOTO_SHARE = 1.2f
 /** The names of the kinds are longer than those of the languages. */
 private const val KIND_SHARE = 1.4f
 
-/** How to say each kind, so that Mithu understands it. */
+/** How to say each kind, so that Mithu understands it. Questions are said in turns, each with its own words. */
 @StringRes
 private fun howToSay(kind: String?): Int = when (kind) {
-    null -> R.string.speak_how_any
     PlanTarget.POEM -> R.string.speak_how_poem
-    else -> when (StudyQuestionType.fromStorage(kind)) {
-        StudyQuestionType.QA -> R.string.speak_how_any
-        StudyQuestionType.FILL_BLANK -> R.string.speak_how_blanks
-        StudyQuestionType.WORD_MEANING -> R.string.speak_how_meanings
-        StudyQuestionType.DICTATION -> R.string.speak_how_dictation
-    }
+    StudyQuestionType.DICTATION.name -> R.string.speak_how_dictation
+    StudyQuestionType.FILL_BLANK.name -> R.string.speak_how_blanks
+    StudyQuestionType.WORD_MEANING.name -> R.string.speak_how_meanings
+    else -> R.string.speak_how_any
 }
 
 /** A grown-up or the child says the lesson, and Mithu writes it down. With a [photo] of a notebook they read it aloud from there. */

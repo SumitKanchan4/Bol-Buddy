@@ -22,6 +22,9 @@ object LessonSorter {
     /** Stands in a line where a photo has a wide gap: a blank to fill, or the space between two columns. */
     const val HOLE = '\t'
 
+    /** The gap of a blank to fill, as it is saved and shown. */
+    const val GAP = "____"
+
     private val qa = StudyQuestionType.QA.name
     private val blanks = StudyQuestionType.FILL_BLANK.name
     private val meanings = StudyQuestionType.WORD_MEANING.name
@@ -79,8 +82,34 @@ object LessonSorter {
         }
         val text = lines.joinToString("\n") { it.replace("$HOLE", hole).trim() }
         if (kind == PlanTarget.POEM) return listOf(LessonItem(text, "")).filter { it.prompt.isNotBlank() }
-        return StudyTextParser.parse(text, StudyQuestionType.fromStorage(kind)).map { LessonItem(it.promptText, it.answerText) }
+        return StudyTextParser.parse(text, StudyQuestionType.fromStorage(kind)).map {
+            LessonItem(if (kind == blanks) withGap(it.promptText, it.answerText) else it.promptText, it.answerText)
+        }
     }
+
+    /**
+     * [sentence] with [GAP] where [missing] stands in it, so that the child does not read the answer.
+     * Only when it stands there exactly once: the gap is never guessed, and a sentence that has one keeps it.
+     */
+    fun withGap(sentence: String, missing: String): String {
+        val words = missing.trim(*wordEdges).split(spaces).filter { it.isNotEmpty() }
+        if (GAP in sentence || words.isEmpty()) return sentence
+        val word = Regex("""(?<![\p{L}\p{M}\d])${words.joinToString("""\s+""") { Regex.escape(it) }}(?![\p{L}\p{M}\d])""", RegexOption.IGNORE_CASE)
+        return word.findAll(sentence).singleOrNull()?.let { sentence.replaceRange(it.range, GAP) } ?: sentence
+    }
+
+    /** Each word of [sentence] a person can tap as its missing word: the sentence with that word as the [GAP], and the word. */
+    fun gapChoices(sentence: String): List<LessonItem> {
+        val words = sentence.split(' ')
+        return words.indices.mapNotNull { index ->
+            val word = words[index].trim(*wordEdges)
+            if (word.none(Char::isLetterOrDigit)) return@mapNotNull null
+            LessonItem(words.mapIndexed { i, it -> if (i == index) it.replaceFirst(word, GAP) else it }.joinToString(" "), word)
+        }
+    }
+
+    private val wordEdges = charArrayOf(' ', ',', '.', ':', ';', '!', '?', '-', '।', '"', '“', '”')
+    private val spaces = Regex("""\s+""")
 
     /** What a line with a [HOLE] is, or `null` when the hole says nothing. A heading above knows better than the line. */
     private fun kindOfHole(line: String, heading: String?): String? {
