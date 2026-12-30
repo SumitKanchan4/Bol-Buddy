@@ -876,8 +876,8 @@ fun BolBuddyApp(
             val topicId = backStackEntry.arguments?.getLong("topicId") ?: Routes.NO_ID
             val cards by produceState<List<LearnCard>?>(null, topicId) {
                 val repository = container.dataRepository
-                val questions = repository.getWeakestQuestionsFirst(topicId).map {
-                    LearnCard.ofQuestion(StudyQuestionType.fromStorage(it.questionType), it.promptText, it.answerText, it.languageTag)
+                val questions = repository.getWeakestQuestionsFirst(topicId).mapIndexed { place, it ->
+                    LearnCard.ofQuestion(StudyQuestionType.fromStorage(it.questionType), it.promptText, it.answerText, it.languageTag, place)
                 }
                 value = questions + repository.observePoemsInChapter(topicId).first().map { (poem, _) ->
                     LearnCard.ofPoem(poem.title, poem.bodyText, poem.languageTag)

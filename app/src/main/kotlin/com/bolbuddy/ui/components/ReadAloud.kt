@@ -1,12 +1,16 @@
 package com.bolbuddy.ui.components
 
 import android.icu.text.ListFormatter
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -25,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -85,6 +90,26 @@ class PageReader(
                 place = index
                 ttsEngine.speak(cue.speechText, cue.languageTag)
             }
+            words = null
+            place = null
+        }
+    }
+
+    /**
+     * Says [cue] and returns once it is said, or at once when there is no voice: [words] then tells why.
+     * It speaks in the caller's coroutine, so cancelling that stops him.
+     */
+    suspend fun say(cue: SpokenMistakeCue) {
+        stop()
+        if (ttsEngine?.checkAvailability(cue.languageTag) != TtsVoiceAvailability.READY) {
+            words = noVoiceMessage
+            return
+        }
+        words = cue.speechText
+        place = 0
+        try {
+            ttsEngine.speak(cue.speechText, cue.languageTag)
+        } finally {
             words = null
             place = null
         }
@@ -185,6 +210,36 @@ fun PageHeader(
 }
 
 /** Mithu's words, shown while he speaks them. */
+/** The shape of Mithu's speech bubble, its low corner by his beak. */
+val SpeechBubbleShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 6.dp)
+
+/** Mithu, as [face], beside a gold speech bubble: the words in it are his. */
+@Composable
+fun MithuBubble(@DrawableRes face: Int, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = modifier.fillMaxWidth()) {
+        Image(painterResource(face), contentDescription = null, modifier = Modifier.size(MithuWidth, MithuHeight))
+        Box(Modifier.weight(1f).padding(bottom = BubbleLift)) {
+            // The tail points at Mithu, so the words are his.
+            Box(
+                Modifier.align(Alignment.BottomStart).offset(x = (-7).dp, y = (-12).dp).size(16.dp).rotate(45f)
+                    .background(BolBuddyColors.StarGold, RoundedCornerShape(3.dp)),
+            )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().raised(SpeechBubbleShape, BolBuddyColors.StarGold, BolBuddyColors.GoldEdge)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                content = content,
+            )
+        }
+    }
+}
+
+private val MithuWidth = 66.dp
+private val MithuHeight = 79.dp
+
+/** The bubble sits a little higher than Mithu's feet, beside his beak. */
+private val BubbleLift = 18.dp
+
 @Composable
 fun MithuSays(words: String?, modifier: Modifier = Modifier) {
     if (words == null) return

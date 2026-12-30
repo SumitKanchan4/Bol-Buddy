@@ -19,7 +19,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ADR-013 | Noisy-Room Front-End Filtering | `95 Hz` HPF + percentile `AdaptiveVadGate` + windowed AGC + 6s overlap + optional hardware `Noisy Room Filter` toggle | Active |
 | ADR-014 | Phase 3 Quiz & Grading Model | Hands-free TTS→ASR turn-taking, 3-tier word-by-word `%` colors (`>=80%` Green, `50–79%` Amber, `<50%` Red), Subject language default + per-item override | Active |
 | ADR-015 | Phase 4 Student-First UX, Class Scoping & Trend Reports | 4 tabs (`Home`, `Subjects`, `Reports`, `Settings`), dedicated `Tables` screen (`2–5`..`16–20` bands), privacy-safe Kid Profiles (`Avatar Style`, `Active/Highest Class`, no `Sex`), `MIGRATION_3_4`, spoken mistake review, Voice Dictate & `Parent Lock` | Active |
-| ADR-016 | App Voice | `Kokoro-82M` (`Apache 2.0`) voice `hf_beta` as an optional download behind `TtsEngine`; Android TTS stays as fallback | Active |
+| ADR-016 | App Voice | `Kokoro-82M` (`Apache 2.0`) voices `hf_beta` (Hindi) and `af_heart` (English) as an optional download behind `TtsEngine`; Android TTS stays as fallback | Active |
 | ADR-017 | Notebook UI | Build every screen from the agreed notebook-and-parrot prototype; fonts `Baloo 2`, `Mukta`, `Kalam` (`SIL OFL 1.1`, user-approved) | Active |
 | ADR-018 | Backup to Google | Content, progress and settings only; off until the parent turns it on; only encrypted (ADR-036) | Active |
 | ADR-019 | App Language and Phone Voice | English / Hindi switch through `AppCompat`; Google's female voices, slower, with the phone's own engine as fallback | Active |
@@ -40,11 +40,12 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ADR-034 | Planned lessons in Reports | Done or missed, counted from the practice; a lesson keeps since when and until when it was planned | Active |
 | ADR-035 | Exams this year | Big exams with a date sheet, class tests beside them; chapters are added when they are known | Active |
 | ADR-036 | Encrypted backup | Sent only when the phone encrypts it: Android 9 and a screen lock | Active |
-| ADR-037 | Learn it with Mithu | A chapter is read out line by line before it is practised; nothing is asked or marked | Active |
+| ADR-037 | Learn it with Mithu | A chapter is taught card by card before it is practised; nothing is checked (ADR-042) | Active |
 | ADR-038 | PDF files | Chosen pages are drawn as pictures and read like photos; no new library | Active |
 | ADR-039 | Lesson on one day | "Every week" or "Only once" in the same form | Active |
 | ADR-040 | Speaking blanks and meanings | Read all at once; a gap is tapped when it was not said; nothing is guessed | Active |
 | ADR-041 | Learn it with Mithu on the chapter page | Mithu's speech bubble above a "Practise" heading, not one more practice card | Active |
+| ADR-042 | How Learn teaches a card | Ask, a time to think, then the answer shown and said again; poems and dictation are only read | Active |
 
 ---
 
@@ -109,7 +110,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **Reason:** Matches kid/parent usability without redundant `(EN)`/`(HI)` clutter, complies strictly with Play Store Families privacy rules, avoids external chart/TTS license risks, and preserves Slice 2/3 data safely across Room `MIGRATION_3_4`.
 
 ### ADR-016: Kokoro Voice for Mithu
-* **Decision:** `KokoroTtsEngine` speaks with `Kokoro-82M` voice `hf_beta` (speaker 32, Hindi and Indian-accent English) at 0.85 of normal speed, chosen by ear over DeskBuddy's `hf_alpha`. It is an optional download (`tts-kokoro-v1`, 329 MB) offered in `Settings`. The phone's own voice (ADR-019) speaks until it is there, and wherever it cannot run.
+* **Decision:** `KokoroTtsEngine` gives Mithu a `Kokoro-82M` voice for each language, both chosen by ear in a trial of four on the phone: Hindi `hf_beta` (speaker 32) at 0.9 of normal speed, English `af_heart` (speaker 3, Kokoro's best-rated voice, an American accent) at 0.85. The Hindi voices, `hf_alpha` of DeskBuddy too, sound poor in English. Speech is slowed by pauses between phrases (550 ms after a sentence, 250 ms after a comma) rather than by stretching the words, which at 0.75 drew every sound out. While the voice loads Mithu waits for it instead of starting in the phone's voice, and a phone that passed the speed test once is not tested on every start. It is an optional download (`tts-kokoro-v1`, 329 MB) offered in `Settings`. The phone's own voice (ADR-019) speaks until it is there, and wherever it cannot run.
 * **Reason:** `Kokoro` is `Apache 2.0`, sounds the same on every phone, and our own pronunciation rules avoid the `GPL` `espeak-ng`; `Sherpa-ONNX` dropped it in 2.0.0, and we ship 2.0.3 (checked in the library itself). `Supertonic 3` is `OpenRAIL` (use restrictions) and `Phonon` Hindi is `CC BY-NC` (no paid apps).
 * **Every phone:** Not offered below about 3 GB of memory. Each start measures how fast this phone makes speech; above 0.9 s of work per second of speech, after three tries, the phone's own voice speaks. No model names anywhere.
 * **Speed:** Lines are cut at commas and each piece is kept in the cache folder (the app's own voice, never a recording). The words of an open page are made ahead, so the speaker button answers at once. The dictionary is sorted in the pack and searched in place: loading it took 11 of 17 seconds on the emulator.
@@ -278,7 +279,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 
 ### ADR-037: Learn It with Mithu
 * **Why:** Practice asked at once. A child with nobody at home to read the lesson heard an answer only after missing it.
-* **What:** The first card of every chapter. Mithu reads one question with its answer, one full sentence or meaning, one dictation word with its letters, or one poem, and lights up the line he is saying. Then he waits, so that the child can say it too. "Pause", "Hear it again", and a tap on a line reads from there. The last card leads to the practice.
+* **What:** The first card of every chapter. Mithu reads one question with its answer, one full sentence or meaning, one dictation word with its letters, or one poem, and lights up the line he is saying. Then he waits, so that the child can say it too. "Pause", "Hear it again", and a tap on a line reads from there. The last card leads to the practice. How each card is taught: ADR-042.
 * **Order:** As in practice, new questions and those wrong the last time come first, so a long chapter need not be heard again from the start.
 * **Not saved:** It is no practice, so it never counts as learnt, in Reports or as a done lesson in the plan.
 * **Limits:** The line lights up, not each word: neither voice tells reliably which word it is at. A dictation word is shown here, on purpose; the dictation itself still never shows it (ADR-022). Tables are not included.
@@ -309,3 +310,10 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **Decision:** On the chapter page Mithu sits beside a gold speech bubble, "Shall I read this chapter to you first?", with a ▶ Listen button. A "Practise" heading stands over the practice cards. Agreed in the prototype's chapter page first (ADR-017).
 * **Access:** The whole bubble is one button, read as "Learn it with Mithu. He reads, you listen. Nothing is asked."
 * **Reason:** As the first card in the list it looked like one more practice, though nothing is asked or marked (ADR-037).
+
+### ADR-042: Learn Asks, Lets the Child Think, Then Shows
+* **Why:** Read once, flat, with the answer already in it, a card taught nothing: no moment to think, nothing stood out.
+* **How:** A question, a gap or a meaning is asked first ("The sun rises in the blank every day.", as a teacher reads it; "Brave. What does brave mean?"). Mithu then waits about 3 seconds while three dots fill; "Show me" ends it sooner. The answer appears in gold and is said in a sentence of its own ("The missing word is east!"), then the whole sentence once more, then "Your turn". A question's answer is read sentence by sentence as it shows. Poems and dictation words are only read, as before.
+* **Expression:** Neither offline voice can stress a word or sound glad, so the feeling comes from the words and pictures: short pieces, the time to think before the answer, "?" and "!", little phrases that change from card to card, and Mithu's faces (talking, thinking, glad, waiting). A breath of 0.7 seconds between two pieces keeps one from running into the next. The phrases are in the lesson's language, which his voice speaks. Each is long enough not to be mumbled, and none has a "…" inside: the voice trails off at it and mumbles the word after it (a "what?" in a gap was lost so, and "hmm" was read as "hum").
+* **Still not a test:** Nothing is heard or checked; a tap on a hidden line asks again and never gives the answer away. Without a voice the time to think still runs, so the answer shows.
+* **Not done:** The voice does not slow down for the answer: that needs a speed for each piece in every voice and its sound cache. No motion; only colours and Mithu's face change.

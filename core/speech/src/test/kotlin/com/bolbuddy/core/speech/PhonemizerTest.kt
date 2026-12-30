@@ -134,4 +134,13 @@ class PhonemizerTest {
         assertEquals(listOf("$clause. ha!"), speechPieces(listOf("$clause.", "ha!")))
         assertTrue(speechPieces(emptyList()).isEmpty())
     }
+
+    @Test
+    fun aSentenceEndsWithABreathAndACommaWithAShortPause() {
+        assertEquals(550, pauseMillisAfter("ðə sˈʌn ɹˈIzᵻz ɪn ðə ˈist."))
+        assertEquals(550, pauseMillisAfter("wʌt kʊd ɪt bi? "))
+        assertEquals(550, pauseMillisAfter("hɑ!"))
+        assertEquals(250, pauseMillisAfter("ðə sˈʌn ɹˈIzᵻz,"))
+        assertEquals(250, pauseMillisAfter("nu ɹuts"))
+    }
 }

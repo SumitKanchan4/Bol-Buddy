@@ -370,7 +370,7 @@
 
     <!-- Learning a chapter before practising it -->
     <string name="learn_title">मिट्ठू के साथ सीखो</string>
-    <string name="learn_detail">वह पढ़ेगा, तुम सुनो। कुछ पूछा नहीं जाएगा।</string>
+    <string name="learn_detail">वह पढ़ेगा, तुम सोचो और सुनो। कुछ जाँचा नहीं जाएगा।</string>
     <string name="learn_ask">पहले मैं यह पाठ पढ़कर सुनाऊँ?</string>
     <string name="learn_only_listen">तुम बस सुनो।</string>
     <string name="learn_listen">सुनो</string>
@@ -382,6 +382,11 @@
     <string name="learn_your_turn">अब तुम बोलो</string>
     <string name="learn_next">आगे</string>
     <string name="learn_practise">अब अभ्यास करो</string>
+    <string name="learn_show_me">दिखाओ</string>
+    <string name="learn_think">सोचो…</string>
+    <string name="learn_think_of_it">उत्तर सोचो</string>
+    <string name="learn_blank">खाली जगह</string>
+    <string name="learn_waiting">मैं रुका हूँ। आगे पढ़ो दबाओ।</string>
 
     <!-- Tables -->
     <string name="tables_subtitle">हर कक्षा के लिए</string>

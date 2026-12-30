@@ -25,22 +25,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.draw.rotate
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bolbuddy.R
@@ -56,9 +53,11 @@ import com.bolbuddy.ui.components.AddButtonSpace
 import com.bolbuddy.ui.components.ConfirmDelete
 import com.bolbuddy.ui.components.MenuButton
 import com.bolbuddy.ui.components.MenuChoice
+import com.bolbuddy.ui.components.MithuBubble
 import com.bolbuddy.ui.components.PageHeader
 import com.bolbuddy.ui.components.PageReader
 import com.bolbuddy.ui.components.PlainButton
+import com.bolbuddy.ui.components.SpeechBubbleShape
 import com.bolbuddy.ui.components.notebookHeader
 import com.bolbuddy.ui.components.raised
 import com.bolbuddy.ui.components.spokenList
@@ -67,12 +66,6 @@ import com.bolbuddy.ui.theme.BolBuddyColors
 private val ActivityShape = RoundedCornerShape(16.dp)
 private val ActivityMinHeight = 76.dp
 private val ActivityIconSize = 54.dp
-private val BubbleShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 6.dp)
-private val MithuWidth = 66.dp
-private val MithuHeight = 79.dp
-
-/** The bubble sits a little higher than Mithu's feet, beside his beak. */
-private val BubbleLift = 18.dp
 
 /** One way to learn or practise a chapter. */
 private data class Activity(
@@ -239,12 +232,10 @@ private fun activities(
 @Composable
 private fun LearnBubble(onLearn: () -> Unit) {
     val spoken = stringResource(R.string.learn_title) + ". " + stringResource(R.string.learn_detail)
-    Row(
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    MithuBubble(
+        face = R.drawable.mithu_talk,
         modifier = Modifier
-            .fillMaxWidth()
-            .clip(BubbleShape)
+            .clip(SpeechBubbleShape)
             .clickable(role = Role.Button, onClick = onLearn)
             .clearAndSetSemantics {
                 contentDescription = spoken
@@ -253,36 +244,22 @@ private fun LearnBubble(onLearn: () -> Unit) {
             }
             .testTag("learn_with_mithu"),
     ) {
-        Image(painterResource(R.drawable.mithu_talk), contentDescription = null, modifier = Modifier.size(MithuWidth, MithuHeight))
-        Box(Modifier.weight(1f).padding(bottom = BubbleLift)) {
-            // The tail points at Mithu, so the words are his.
-            Box(
-                Modifier.align(Alignment.BottomStart).offset(x = (-7).dp, y = (-12).dp).size(16.dp).rotate(45f)
-                    .background(BolBuddyColors.StarGold, RoundedCornerShape(3.dp)),
+        Text(stringResource(R.string.learn_ask), style = MaterialTheme.typography.titleMedium, color = BolBuddyColors.NeutralInk)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = stringResource(R.string.learn_only_listen),
+                style = MaterialTheme.typography.bodyMedium,
+                color = BolBuddyColors.NeutralInk,
+                modifier = Modifier.weight(1f),
             )
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth().raised(BubbleShape, BolBuddyColors.StarGold, BolBuddyColors.GoldEdge)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.heightIn(min = 44.dp).background(BolBuddyColors.NeutralInk, RoundedCornerShape(22.dp))
+                    .padding(start = 12.dp, end = 16.dp),
             ) {
-                Text(stringResource(R.string.learn_ask), style = MaterialTheme.typography.titleMedium, color = BolBuddyColors.NeutralInk)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = stringResource(R.string.learn_only_listen),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = BolBuddyColors.NeutralInk,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.heightIn(min = 44.dp).background(BolBuddyColors.NeutralInk, RoundedCornerShape(22.dp))
-                            .padding(start = 12.dp, end = 16.dp),
-                    ) {
-                        Icon(painterResource(R.drawable.ic_play), contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Text(stringResource(R.string.learn_listen), style = MaterialTheme.typography.titleSmall, color = Color.White)
-                    }
-                }
+                Icon(painterResource(R.drawable.ic_play), contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Text(stringResource(R.string.learn_listen), style = MaterialTheme.typography.titleSmall, color = Color.White)
             }
         }
     }

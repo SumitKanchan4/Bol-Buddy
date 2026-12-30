@@ -85,7 +85,8 @@ import com.bolbuddy.ui.theme.BolBuddyColors
 
 private const val HALF_RIGHT = 50
 private const val ALL_WORDS = 100
-private const val GAP = "\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0"
+/** The empty gap of a blank, drawn underlined, on practice and on Learn. */
+internal const val GAP = "\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0"
 private val PaperShape = RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 4.dp)
 private val PaperMargin = 33.dp
 private val AnswerLine = 40.sp

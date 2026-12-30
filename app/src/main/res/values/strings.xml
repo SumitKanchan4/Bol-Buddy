@@ -373,7 +373,7 @@
 
     <!-- Learning a chapter before practising it -->
     <string name="learn_title">Learn it with Mithu</string>
-    <string name="learn_detail">He reads, you listen. Nothing is asked.</string>
+    <string name="learn_detail">He reads, you think and listen. Nothing is checked.</string>
     <string name="learn_ask">Shall I read this chapter to you first?</string>
     <string name="learn_only_listen">You only listen.</string>
     <string name="learn_listen">Listen</string>
@@ -385,6 +385,11 @@
     <string name="learn_your_turn">Now you say it</string>
     <string name="learn_next">Next</string>
     <string name="learn_practise">Now practise</string>
+    <string name="learn_show_me">Show me</string>
+    <string name="learn_think">Think…</string>
+    <string name="learn_think_of_it">Think of the answer</string>
+    <string name="learn_blank">blank</string>
+    <string name="learn_waiting">I am waiting. Tap Go on reading.</string>
 
     <!-- Tables -->
     <string name="tables_subtitle">For every class</string>

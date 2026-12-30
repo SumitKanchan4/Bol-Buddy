@@ -33,8 +33,9 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * Mithu's own voice: Kokoro, made on the phone and the same on every phone (ADR-016).
  *
- * [phoneVoice] speaks instead whenever this voice is not downloaded, not loaded yet, or more than the phone can
- * handle, so the app is never silent. [onTooSlow] is told when the phone turns out to be too weak for it.
+ * [phoneVoice] speaks instead whenever this voice is not downloaded or more than the phone can handle, so the app is
+ * never silent. While the voice loads, Mithu waits for it: one voice now and his own a moment later sounds like two
+ * people. [onTooSlow] is told when the phone turns out to be too weak for it.
  */
 class KokoroTtsEngine(
     context: Context,
@@ -58,6 +59,9 @@ class KokoroTtsEngine(
     @Volatile
     private var voice: Voice? = null
 
+    /** Each language has its own voice: the Hindi voices sound poor in English. */
+    private fun styleFor(languageTag: String) = if (languageTag.startsWith(HINDI, ignoreCase = true)) VoiceStyle.HINDI else VoiceStyle.ENGLISH
+
     /** The sounds of the line being spoken. Replacing it is what ends a line early. */
     private val speaking = AtomicReference<Channel<FloatArray>?>()
 
@@ -79,11 +83,8 @@ class KokoroTtsEngine(
     }
 
     override suspend fun checkAvailability(languageTag: String): TtsVoiceAvailability {
-        if (voice != null) return TtsVoiceAvailability.READY
-        val phone = phoneVoice.checkAvailability(languageTag)
-        if (phone == TtsVoiceAvailability.READY) return phone
-        loading?.join() // the phone cannot speak this language, so waiting for Mithu beats saying nothing
-        return if (voice != null) TtsVoiceAvailability.READY else phone
+        loading?.join()
+        return if (voice != null) TtsVoiceAvailability.READY else phoneVoice.checkAvailability(languageTag)
     }
 
     override suspend fun prepare(text: String, languageTag: String) = withContext(Dispatchers.Default) {
@@ -91,11 +92,13 @@ class KokoroTtsEngine(
         val voice = voice ?: return@withContext
         for (piece in voice.pieces(text, languageTag)) {
             ensureActive()
-            if (!cache.has(cacheKey(piece))) make(voice, piece)
+            val style = styleFor(languageTag)
+            if (!cache.has(cacheKey(piece, style))) make(voice, piece, style)
         }
     }
 
     override suspend fun speak(text: String, languageTag: String) {
+        loading?.join()
         val voice = voice ?: return phoneVoice.speak(text, languageTag)
         stop()
         val sounds = Channel<FloatArray>(Channel.UNLIMITED)
@@ -103,8 +106,11 @@ class KokoroTtsEngine(
         // Made ahead of the playing, so a line has no gaps, and outside this call, so that stopping never waits for it.
         val maker = scope.launch {
             try {
-                for (piece in voice.pieces(text, languageTag)) {
-                    sounds.send(cache.read(cacheKey(piece)) ?: make(voice, piece) ?: break)
+                val pieces = voice.pieces(text, languageTag)
+                val style = styleFor(languageTag)
+                for ((place, piece) in pieces.withIndex()) {
+                    sounds.send(cache.read(cacheKey(piece, style)) ?: make(voice, piece, style) ?: break)
+                    if (place < pieces.lastIndex) sounds.send(FloatArray(SAMPLE_RATE * pauseMillisAfter(piece) / 1000))
                 }
                 sounds.close()
             } catch (e: CancellationException) {
@@ -164,7 +170,14 @@ class KokoroTtsEngine(
             ),
         )
         val loadedMs = SystemClock.elapsedRealtime() - started
-        generate(tts, TRIAL_LINE) // the first run is always slow
+        generate(tts, TRIAL_LINE, VoiceStyle.HINDI) // the first run is always slow
+        // Once this phone has kept up with this pack, it is not tested on every start again: that held Mithu up for seconds.
+        val passed = File(appContext.noBackupFilesDir, PASSED_FILE)
+        val pack = "${model.length()} ${model.lastModified()}"
+        if (passed.isFile && passed.readText() == pack) {
+            Log.i(TAG, "voice loaded in $loadedMs ms, fast enough before")
+            return Voice(tts, Phonemizer(words::find, known))
+        }
         // The app has just started, so the phone may be busy with other things: one bad result proves nothing.
         var load = workPerSecond(tts)
         repeat(MAX_TRIALS - 1) {
@@ -179,13 +192,14 @@ class KokoroTtsEngine(
             onTooSlow()
             return null
         }
+        passed.writeText(pack)
         return Voice(tts, Phonemizer(words::find, known))
     }
 
     /** Seconds this phone needs to make one second of speech. */
     private fun workPerSecond(tts: OfflineTts): Float {
         val started = SystemClock.elapsedRealtime()
-        val seconds = generate(tts, TRIAL_LINE).size / SAMPLE_RATE.toFloat()
+        val seconds = generate(tts, TRIAL_LINE, VoiceStyle.HINDI).size / SAMPLE_RATE.toFloat()
         return (SystemClock.elapsedRealtime() - started) / 1000f / seconds
     }
 
@@ -196,18 +210,18 @@ class KokoroTtsEngine(
     }
 
     /** `null` when [voice] was let go in the meantime. */
-    private suspend fun make(voice: Voice, piece: String): FloatArray? = modelLock.withLock {
+    private suspend fun make(voice: Voice, piece: String, style: VoiceStyle): FloatArray? = modelLock.withLock {
         if (this.voice !== voice) return null
-        generate(voice.tts, piece)
-    }.also { cache.write(cacheKey(piece), it) }
+        generate(voice.tts, piece, style)
+    }.also { cache.write(cacheKey(piece, style), it) }
 
     /** Holds all that shapes the sound, so a changed voice never plays old sounds. */
-    private fun cacheKey(piece: String) = "$SPEAKER_HF_BETA|$SPEED|$GAIN|$piece"
+    private fun cacheKey(piece: String, style: VoiceStyle) = "${style.speaker}|${style.speed}|$GAIN|$piece"
 
-    private fun generate(tts: OfflineTts, piece: String): FloatArray {
+    private fun generate(tts: OfflineTts, piece: String, style: VoiceStyle): FloatArray {
         val config = GenerationConfig(
-            speed = SPEED,
-            sid = SPEAKER_HF_BETA,
+            speed = style.speed,
+            sid = style.speaker,
             phonemeCodepoints = arrayOf(piece.codePoints().toArray()),
         )
         val samples = tts.generateWithConfig(piece, config).samples
@@ -273,11 +287,8 @@ class KokoroTtsEngine(
         private const val CACHE_DIR = "mithu_voice"
         private const val HINDI = "hi"
 
-        /** The Hindi voice the user chose by ear. It speaks English with an Indian accent. */
-        private const val SPEAKER_HF_BETA = 32
-
-        /** Slower than normal speech (1.0), so a child can follow every word. */
-        private const val SPEED = 0.85f
+        /** Where this phone's pass of the speed test is kept, with the pack it was for. Not backed up: a new phone tests anew. */
+        private const val PASSED_FILE = "mithu_voice_passed"
 
         /** This voice is quieter than other sounds; its loudest moments reach about 0.75. */
         private const val GAIN = 1.25f
@@ -304,3 +315,30 @@ class KokoroTtsEngine(
         private const val MEMORY_PER_MODEL_BYTE = 2
     }
 }
+
+/**
+ * Which of Kokoro's voices speaks, and how fast. Slow speech is made of pauses between phrases, as a person speaks to a
+ * child, never of stretched words: at 0.75 every sound was drawn out.
+ */
+data class VoiceStyle(val speaker: Int, val speed: Float) {
+    companion object {
+        /** Kokoro's best-rated voice: a warm woman, with an American accent. */
+        private const val AF_HEART = 3
+
+        /** A Hindi woman's voice. */
+        private const val HF_BETA = 32
+
+        /** Mithu in Hindi: clear, a little slower than normal. Chosen by ear out of four. */
+        val HINDI = VoiceStyle(HF_BETA, 0.9f)
+
+        /** Mithu in English: chosen by ear out of four, then asked a little slower. */
+        val ENGLISH = VoiceStyle(AF_HEART, 0.85f)
+    }
+}
+
+/** After a sentence a person stops for a breath; after a comma, briefly. Kokoro adds no silence of its own between pieces. */
+internal fun pauseMillisAfter(piece: String): Int = if (SENTENCE_ENDS.containsMatchIn(piece.trimEnd())) SENTENCE_PAUSE_MS else PHRASE_PAUSE_MS
+
+private val SENTENCE_ENDS = Regex("[.!?…]$")
+private const val SENTENCE_PAUSE_MS = 550
+private const val PHRASE_PAUSE_MS = 250
