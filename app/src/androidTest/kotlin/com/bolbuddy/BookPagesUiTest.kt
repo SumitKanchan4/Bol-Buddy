@@ -279,8 +279,11 @@ class BookPagesUiTest {
             }
         }
         composeRule.onNodeWithText("English, chapter 2").assertIsDisplayed()
-        composeRule.onNodeWithTag("learn_with_mithu").assertIsDisplayed().performClick()
+        // Mithu's bubble is one button for TalkBack, apart from the practice below its heading.
+        composeRule.onNodeWithTag("learn_with_mithu").assertIsDisplayed()
+            .assertContentDescriptionEquals("Learn it with Mithu. He reads, you listen. Nothing is asked.").performClick()
         assertEquals(12L, learnt)
+        composeRule.onNodeWithText("Practise").assertIsDisplayed()
         composeRule.onNodeWithTag("practice_status").assertTextContains("Done 1 time, last: Today")
         composeRule.onNodeWithTag("practise_qa").assertTextContains("8 to say").assertTextContains("72% match")
         composeRule.onNodeWithTag("practise_fill_blank").assertTextContains("5 right")

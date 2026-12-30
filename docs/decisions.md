@@ -44,6 +44,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ADR-038 | PDF files | Chosen pages are drawn as pictures and read like photos; no new library | Active |
 | ADR-039 | Lesson on one day | "Every week" or "Only once" in the same form | Active |
 | ADR-040 | Speaking blanks and meanings | Read all at once; a gap is tapped when it was not said; nothing is guessed | Active |
+| ADR-041 | Learn it with Mithu on the chapter page | Mithu's speech bubble above a "Practise" heading, not one more practice card | Active |
 
 ---
 
@@ -303,3 +304,8 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **Meanings:** "brave means not afraid", one after the other. A pause after "means" keeps the pair. Only questions are said in turns (ADR-031).
 * **Never guessed:** A blank without a gap is marked and not saved, so the child never reads the answer. A sentence without "means", or with two pairs in one breath, is listed as left out.
 * **Reason:** "dash" and "blank" were said and missed: signal words must be known beforehand and heard exactly. One turn per blank or meaning was too slow.
+
+### ADR-041: "Learn it with Mithu" Is Mithu's Speech Bubble
+* **Decision:** On the chapter page Mithu sits beside a gold speech bubble, "Shall I read this chapter to you first?", with a ▶ Listen button. A "Practise" heading stands over the practice cards. Agreed in the prototype's chapter page first (ADR-017).
+* **Access:** The whole bubble is one button, read as "Learn it with Mithu. He reads, you listen. Nothing is asked."
+* **Reason:** As the first card in the list it looked like one more practice, though nothing is asked or marked (ADR-037).

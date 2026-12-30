@@ -25,6 +25,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -57,6 +67,12 @@ import com.bolbuddy.ui.theme.BolBuddyColors
 private val ActivityShape = RoundedCornerShape(16.dp)
 private val ActivityMinHeight = 76.dp
 private val ActivityIconSize = 54.dp
+private val BubbleShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 6.dp)
+private val MithuWidth = 66.dp
+private val MithuHeight = 79.dp
+
+/** The bubble sits a little higher than Mithu's feet, beside his beak. */
+private val BubbleLift = 18.dp
 
 /** One way to learn or practise a chapter. */
 private data class Activity(
@@ -105,7 +121,8 @@ internal fun ChapterContent(
     val style = subjectVisualStyle(subject.name)
     val subjectName = chapter.bookTitle.ifEmpty { subjectTitle(subject.name) }
     val isLoaded = questionGroups != null && poems != null
-    val activities = activities(questionGroups.orEmpty(), poems.orEmpty(), onLearn, onPractise, onPractisePoem)
+    val activities = activities(questionGroups.orEmpty(), poems.orEmpty(), onPractise, onPractisePoem)
+    val learnTitle = stringResource(R.string.learn_title)
     Column(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxWidth().notebookHeader(style.cover, style.ruling)) {
         PageHeader(
@@ -115,7 +132,7 @@ internal fun ChapterContent(
                 !isLoaded -> null
                 activities.isEmpty() -> stringResource(R.string.chapter_empty)
                 else -> {
-                    val kinds = activities.map { it.spokenKind }.distinct()
+                    val kinds = (listOf(learnTitle) + activities.map { it.spokenKind }).distinct()
                     stringResource(R.string.chapter_read, spokenList(kinds))
                 }
             },
@@ -132,6 +149,15 @@ internal fun ChapterContent(
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = AddButtonSpace),
             ) {
+                if (activities.isNotEmpty()) {
+                    LearnBubble(onLearn)
+                    Text(
+                        text = stringResource(R.string.chapter_practise),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = BolBuddyColors.MutedText,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                }
                 activities.forEach { ActivityCard(it) }
                 if (activities.isEmpty()) {
                     Text(
@@ -161,22 +187,10 @@ internal fun ChapterContent(
 private fun activities(
     groups: List<QuestionGroup>,
     poems: List<PoemWithScore>,
-    onLearn: () -> Unit,
     onPractise: (StudyQuestionType) -> Unit,
     onPractisePoem: (PoemItemEntity) -> Unit,
 ): List<Activity> {
     if (groups.isEmpty() && poems.isEmpty()) return emptyList()
-    val learnTitle = stringResource(R.string.learn_title)
-    val learn = Activity(
-        title = learnTitle,
-        spokenKind = learnTitle,
-        detail = stringResource(R.string.learn_detail),
-        score = "",
-        icon = R.drawable.ic_speak,
-        color = BolBuddyColors.PrimaryBlue,
-        tag = "learn_with_mithu",
-        onStart = onLearn,
-    )
     val new = stringResource(R.string.home_lesson_new)
     val questions = StudyQuestionType.entries.mapNotNull { type ->
         val group = groups.firstOrNull { it.questionType == type.name } ?: return@mapNotNull null
@@ -206,7 +220,7 @@ private fun activities(
             onStart = { onPractise(type) },
         )
     }
-    return listOf(learn) + questions + poems.map { (poem, lastPercent) ->
+    return questions + poems.map { (poem, lastPercent) ->
         val lines = poem.bodyText.lines().count { it.isNotBlank() }
         Activity(
             title = poem.title,
@@ -218,6 +232,59 @@ private fun activities(
             tag = "practise_poem_${poem.id}",
             onStart = { onPractisePoem(poem) },
         )
+    }
+}
+
+/** Mithu offers to read the chapter first. A speech bubble, not a card, so it is never taken for one more practice. */
+@Composable
+private fun LearnBubble(onLearn: () -> Unit) {
+    val spoken = stringResource(R.string.learn_title) + ". " + stringResource(R.string.learn_detail)
+    Row(
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(BubbleShape)
+            .clickable(role = Role.Button, onClick = onLearn)
+            .clearAndSetSemantics {
+                contentDescription = spoken
+                role = Role.Button
+                onClick { onLearn(); true }
+            }
+            .testTag("learn_with_mithu"),
+    ) {
+        Image(painterResource(R.drawable.mithu_talk), contentDescription = null, modifier = Modifier.size(MithuWidth, MithuHeight))
+        Box(Modifier.weight(1f).padding(bottom = BubbleLift)) {
+            // The tail points at Mithu, so the words are his.
+            Box(
+                Modifier.align(Alignment.BottomStart).offset(x = (-7).dp, y = (-12).dp).size(16.dp).rotate(45f)
+                    .background(BolBuddyColors.StarGold, RoundedCornerShape(3.dp)),
+            )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().raised(BubbleShape, BolBuddyColors.StarGold, BolBuddyColors.GoldEdge)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Text(stringResource(R.string.learn_ask), style = MaterialTheme.typography.titleMedium, color = BolBuddyColors.NeutralInk)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = stringResource(R.string.learn_only_listen),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = BolBuddyColors.NeutralInk,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.heightIn(min = 44.dp).background(BolBuddyColors.NeutralInk, RoundedCornerShape(22.dp))
+                            .padding(start = 12.dp, end = 16.dp),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_play), contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Text(stringResource(R.string.learn_listen), style = MaterialTheme.typography.titleSmall, color = Color.White)
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -371,6 +371,10 @@
     <!-- Learning a chapter before practising it -->
     <string name="learn_title">मिट्ठू के साथ सीखो</string>
     <string name="learn_detail">वह पढ़ेगा, तुम सुनो। कुछ पूछा नहीं जाएगा।</string>
+    <string name="learn_ask">पहले मैं यह पाठ पढ़कर सुनाऊँ?</string>
+    <string name="learn_only_listen">तुम बस सुनो।</string>
+    <string name="learn_listen">सुनो</string>
+    <string name="chapter_practise">अभ्यास</string>
     <string name="learn_card_of">सीखो, %2$d में से %1$d</string>
     <string name="learn_pause">रुको</string>
     <string name="learn_go_on">आगे पढ़ो</string>
