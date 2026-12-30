@@ -3,6 +3,7 @@ package com.bolbuddy.core.models
 import com.bolbuddy.core.domain.ModelPackInfo
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import kotlin.random.Random
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,7 +41,11 @@ class GitHubModelRepositoryTest {
         val statusCode: Int,
         val body: ByteArray,
         val advertisedLength: Int = body.size,
+        val honoursRange: Boolean = true,
     )
+
+    /** The byte each request asked to start from, by path: 0 for the whole file. */
+    private val askedFrom = ConcurrentHashMap<String, MutableList<Int>>()
 
     @Before
     fun setUp() {
@@ -55,15 +60,25 @@ class GitHubModelRepositoryTest {
                         client.use { socket ->
                             val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
                             val requestLine = reader.readLine() ?: return@use
+                            var from = 0
                             while (true) {
                                 val header = reader.readLine() ?: break
                                 if (header.isEmpty()) break
+                                if (header.startsWith("Range:", ignoreCase = true)) {
+                                    from = header.substringAfter("bytes=").substringBefore("-").trim().toInt()
+                                }
                             }
                             val path = requestLine.split(" ").getOrNull(1) ?: "/"
-                            val response = routes[path] ?: MockHttpResponse(404, ByteArray(0))
+                            askedFrom.getOrPut(path) { mutableListOf() }.add(from)
+                            val whole = routes[path] ?: MockHttpResponse(404, ByteArray(0))
+                            val response = if (from > 0 && whole.honoursRange && whole.statusCode == 200) {
+                                MockHttpResponse(206, whole.body.copyOfRange(minOf(from, whole.body.size), whole.body.size), whole.advertisedLength - from)
+                            } else {
+                                whole
+                            }
                             val out = socket.getOutputStream()
                             val headerText = buildString {
-                                append("HTTP/1.1 ${response.statusCode} ${if (response.statusCode == 200) "OK" else "Error"}\r\n")
+                                append("HTTP/1.1 ${response.statusCode} ${if (response.statusCode in 200..299) "OK" else "Error"}\r\n")
                                 append("Content-Length: ${response.advertisedLength}\r\n")
                                 append("Connection: close\r\n\r\n")
                             }
@@ -161,21 +176,74 @@ class GitHubModelRepositoryTest {
     }
 
     @Test
-    fun `truncated download fails cleanly and cleans staging`() = runTest {
-        val fullZip = buildZipBytes("model/test.txt" to ByteArray(4096) { 3 })
-        val partialZip = fullZip.copyOf(512)
-        routes["/truncated.zip"] = MockHttpResponse(200, partialZip, advertisedLength = fullZip.size)
-
+    fun `truncated download fails but keeps what arrived`() = runTest {
+        val fullZip = buildZipBytes("model/test.txt" to Random(3).nextBytes(4096))
+        routes["/truncated.zip"] = MockHttpResponse(200, fullZip.copyOf(512), advertisedLength = fullZip.size)
         val repo = GitHubModelRepository(filesDir = filesDir)
-        val pack = samplePack(
-            downloadUrl = "$baseUrl/truncated.zip",
-            sha256 = sha256Hex(fullZip),
-            sizeBytes = fullZip.size.toLong(),
-        )
+        val pack = samplePack("$baseUrl/truncated.zip", sha256Hex(fullZip), fullZip.size.toLong())
 
         val last = repo.downloadAndInstall(pack).toList().last()
-        assertTrue(last is ModelPackStatus.Failed)
+
+        assertTrue(last is ModelPackStatus.Failed && last.canResume)
         assertEquals(ModelPackStatus.NotInstalled, repo.getPackStatus(pack))
+        assertEquals(512L, File(ModelCachePaths.stagingDir(filesDir, pack.id), "archive.zip.part").length())
+    }
+
+    @Test
+    fun `a broken download continues from where it stopped`() = runTest {
+        val fullZip = buildZipBytes("model/test.txt" to Random(5).nextBytes(4096))
+        routes["/resume.zip"] = MockHttpResponse(200, fullZip.copyOf(700), advertisedLength = fullZip.size)
+        val repo = GitHubModelRepository(filesDir = filesDir)
+        val pack = samplePack("$baseUrl/resume.zip", sha256Hex(fullZip), fullZip.size.toLong())
+        assertTrue(repo.downloadAndInstall(pack).toList().last() is ModelPackStatus.Failed)
+
+        routes["/resume.zip"] = MockHttpResponse(200, fullZip)
+        val statuses = repo.downloadAndInstall(pack).toList()
+
+        assertTrue(statuses.last() is ModelPackStatus.Ready)
+        assertEquals(listOf(0, 700), askedFrom["/resume.zip"])
+        assertEquals(ModelPackStatus.Downloading(700, fullZip.size.toLong()), statuses.first())
+        assertFalse(ModelCachePaths.stagingDir(filesDir, pack.id).exists())
+    }
+
+    @Test
+    fun `a server that ignores the range sends it all again and it is written from the start`() = runTest {
+        val fullZip = buildZipBytes("model/test.txt" to Random(6).nextBytes(4096))
+        routes["/norange.zip"] = MockHttpResponse(200, fullZip.copyOf(700), advertisedLength = fullZip.size)
+        val repo = GitHubModelRepository(filesDir = filesDir)
+        val pack = samplePack("$baseUrl/norange.zip", sha256Hex(fullZip), fullZip.size.toLong())
+        repo.downloadAndInstall(pack).toList()
+
+        routes["/norange.zip"] = MockHttpResponse(200, fullZip, honoursRange = false)
+
+        assertTrue(repo.downloadAndInstall(pack).toList().last() is ModelPackStatus.Ready)
+    }
+
+    @Test
+    fun `what arrived for another version of a pack is not continued`() = runTest {
+        val oldZip = buildZipBytes("model/test.txt" to Random(7).nextBytes(4096))
+        val newZip = buildZipBytes("model/test.txt" to Random(8).nextBytes(4096))
+        routes["/old.zip"] = MockHttpResponse(200, oldZip.copyOf(700), advertisedLength = oldZip.size)
+        val repo = GitHubModelRepository(filesDir = filesDir)
+        repo.downloadAndInstall(samplePack("$baseUrl/old.zip", sha256Hex(oldZip), oldZip.size.toLong())).toList()
+
+        routes["/new.zip"] = MockHttpResponse(200, newZip)
+        val statuses = repo.downloadAndInstall(samplePack("$baseUrl/new.zip", sha256Hex(newZip), newZip.size.toLong())).toList()
+
+        assertTrue(statuses.last() is ModelPackStatus.Ready)
+        assertEquals(listOf(0), askedFrom["/new.zip"])
+    }
+
+    @Test
+    fun `a bad archive is thrown away so the next try starts again`() = runTest {
+        val fullZip = buildZipBytes("model/test.txt" to Random(9).nextBytes(4096))
+        routes["/bad.zip"] = MockHttpResponse(200, fullZip)
+        val repo = GitHubModelRepository(filesDir = filesDir)
+        val pack = samplePack("$baseUrl/bad.zip", "0".repeat(64), fullZip.size.toLong())
+
+        val last = repo.downloadAndInstall(pack).toList().last()
+
+        assertTrue(last is ModelPackStatus.Failed && !last.canResume)
         assertFalse(ModelCachePaths.stagingDir(filesDir, pack.id).exists())
     }
 

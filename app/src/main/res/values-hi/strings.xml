@@ -144,7 +144,7 @@
     <string name="check_wrong">सही नहीं है। यह नया सवाल है।</string>
     <string name="cancel">रहने दो</string>
     <string name="download_start">डाउनलोड करें</string>
-    <string name="download_running">डाउनलोड हो रहा है, %1$d प्रतिशत। ऐप खुला रखें।</string>
+    <string name="download_running">डाउनलोड हो रहा है, %2$d में से %1$d MB। ऐप बंद होने पर भी चलता रहेगा।</string>
     <string name="download_checking">बस हो ही गया। तैयार हो रहा है।</string>
     <string name="download_stop">डाउनलोड रोकें</string>
     <string name="download_failed">डाउनलोड पूरा नहीं हुआ। इंटरनेट और फ़ोन की खाली जगह देखें, फिर दोबारा कोशिश करें।</string>
@@ -266,6 +266,12 @@
     </plurals>
 
     <!-- Reminders -->
+    <string name="download_channel">डाउनलोड</string>
+    <string name="download_title">मिट्ठू तैयार हो रहा है</string>
+    <string name="download_ears_english">अंग्रेज़ी के लिए मिट्ठू के कान</string>
+    <string name="download_ears_hindi">हिंदी के लिए मिट्ठू के कान</string>
+    <string name="download_voice">मिट्ठू की अपनी आवाज़</string>
+    <string name="download_amount">%2$d में से %1$d MB</string>
     <string name="reminder_channel">तय किए हुए पाठ</string>
     <string name="reminder_soon">%1$s, तुम्हारा पाठ %2$s पर है</string>
     <string name="reminder_now">%1$s, शुरू करने का समय हो गया</string>

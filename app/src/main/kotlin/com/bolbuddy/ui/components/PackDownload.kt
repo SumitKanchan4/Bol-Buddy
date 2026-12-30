@@ -18,7 +18,7 @@ fun PackDownload(status: ModelPackStatus, hasFailed: Boolean, name: String, onDo
     when (status) {
         is ModelPackStatus.Ready -> Unit
         is ModelPackStatus.Downloading -> {
-            Text(stringResource(R.string.download_running, (status.progress * 100).toInt()), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.download_running, status.megabytesDownloaded, status.megabytesTotal), style = MaterialTheme.typography.bodyLarge)
             LinearProgressIndicator(progress = { status.progress }, modifier = Modifier.fillMaxWidth())
             PlainButton(stringResource(R.string.download_stop), onCancel, Modifier.fillMaxWidth().testTag("cancel_$name"))
         }

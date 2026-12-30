@@ -24,6 +24,7 @@ import com.bolbuddy.ocr.PhotoReader
 import com.bolbuddy.reminders.LessonReminders
 import com.bolbuddy.topics.TopicLibrary
 import com.bolbuddy.topics.observeOnline
+import com.bolbuddy.downloads.BackgroundPackTransfers
 import com.bolbuddy.voice.VoicePackManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -102,7 +103,11 @@ class DefaultAppContainer(context: Context) : AppContainer {
     override val pdfReader: PdfReader by lazy { AndroidPdfReader(appContext) }
 
     override val voicePackManager: VoicePackManager by lazy {
-        VoicePackManager(modelRepository = modelRepository, offerMithuVoice = KokoroTtsEngine.fitsOn(appContext))
+        VoicePackManager(
+            modelRepository = modelRepository,
+            transfers = BackgroundPackTransfers(appContext),
+            offerMithuVoice = KokoroTtsEngine.fitsOn(appContext),
+        )
     }
 
     override suspend fun preloadAsrModel(modelDirPath: String) {

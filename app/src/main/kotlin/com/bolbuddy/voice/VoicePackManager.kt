@@ -6,13 +6,13 @@ import com.bolbuddy.core.models.ModelPackStatus
 import com.bolbuddy.core.models.ModelRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Shared snapshot of the packs the app listens with (`en` and `hi`) and the one Mithu speaks with.
@@ -41,19 +41,21 @@ data class VoicePackState(
 }
 
 /**
- * Coordinates manifest resolution and the on-demand downloads: Hindi listening, and Mithu's own voice, which is
- * offered only when [offerMithuVoice] says this phone can hold it.
+ * Coordinates manifest resolution and the downloads: Hindi listening, and Mithu's own voice, which is offered only
+ * when [offerMithuVoice] says this phone can hold it. [transfers] runs them where they go on with the app closed, and
+ * they tell [report] how far they have got.
  */
 class VoicePackManager(
     private val modelRepository: ModelRepository,
+    private val transfers: PackTransfers,
     private val offerMithuVoice: Boolean = false,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) {
     private val _state = MutableStateFlow(VoicePackState())
     val state: StateFlow<VoicePackState> = _state.asStateFlow()
 
-    private var hindiDownloadJob: Job? = null
-    private var mithuDownloadJob: Job? = null
+    /** Packs whose download is under way: a refresh from disk must not show them as missing. */
+    private val inFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     init {
         refreshPacks(preferRemote = false)
@@ -66,7 +68,7 @@ class VoicePackManager(
                 val manifest = modelRepository.loadManifest(preferRemote = preferRemote)
                 val enPack = manifest.packs.firstOrNull { it.language == "en" || it.language.startsWith("en") }
                     ?: manifest.packs.firstOrNull()
-                val hiPack = manifest.packs.firstOrNull { it.language == "hi" || it.language.startsWith("hi") }
+                val hiPack = hindiPackIn(manifest)
                 val mithuPack = mithuPackIn(manifest)
                 VoicePackState(
                     isLoading = false,
@@ -79,15 +81,16 @@ class VoicePackManager(
                 )
             }.onSuccess { next ->
                 // A download still running keeps its own status.
-                val current = _state.value
-                val hindiRuns = hindiDownloadJob?.isActive == true
-                val mithuRuns = mithuDownloadJob?.isActive == true
-                _state.value = next.copy(
-                    hindiStatus = if (hindiRuns) current.hindiStatus else next.hindiStatus,
-                    hindiError = if (hindiRuns) current.hindiError else next.hindiError,
-                    mithuStatus = if (mithuRuns) current.mithuStatus else next.mithuStatus,
-                    mithuTooSlow = current.mithuTooSlow,
-                )
+                _state.update { current ->
+                    fun runs(pack: ModelPackInfo?) = pack != null && pack.id in inFlight // the set holds no nulls
+                    next.copy(
+                        englishStatus = if (runs(next.englishPack)) current.englishStatus else next.englishStatus,
+                        hindiStatus = if (runs(next.hindiPack)) current.hindiStatus else next.hindiStatus,
+                        hindiError = if (runs(next.hindiPack)) current.hindiError else next.hindiError,
+                        mithuStatus = if (runs(next.mithuPack)) current.mithuStatus else next.mithuStatus,
+                        mithuTooSlow = current.mithuTooSlow,
+                    )
+                }
             }.onFailure { err ->
                 _state.value = _state.value.copy(
                     isLoading = false,
@@ -97,52 +100,62 @@ class VoicePackManager(
         }
     }
 
-    /** Downloads and verifies the on-demand Hindi IndicConformer INT8 pack (`~173 MB`). */
+    /** Downloads and verifies the Hindi IndicConformer INT8 pack (`~173 MB`). */
     fun downloadHindiPack() {
-        if (hindiDownloadJob?.isActive == true) return
-        hindiDownloadJob = scope.launch {
-            _state.value = _state.value.copy(hindiError = null)
-            val pack = runCatching {
-                val manifest = modelRepository.loadManifest(preferRemote = true)
-                manifest.packs.firstOrNull { it.language == "hi" || it.language.startsWith("hi") }
-            }.getOrNull() ?: _state.value.hindiPack
-
+        scope.launch {
+            val pack = _state.value.hindiPack
+                ?: runCatching { hindiPackIn(modelRepository.loadManifest(preferRemote = false)) }.getOrNull()
             if (pack == null) {
-                _state.value = _state.value.copy(
-                    hindiStatus = ModelPackStatus.Failed("Hindi voice pack is not listed in the manifest."),
-                    hindiError = "Hindi voice pack is not listed in the manifest.",
-                )
+                _state.update { it.copy(hindiStatus = ModelPackStatus.Failed(HINDI_NOT_LISTED), hindiError = HINDI_NOT_LISTED) }
                 return@launch
             }
-
-            _state.value = _state.value.copy(hindiPack = pack)
-            modelRepository.downloadAndInstall(pack).collect { status ->
-                val error = (status as? ModelPackStatus.Failed)?.message
-                _state.value = _state.value.copy(
-                    hindiStatus = status,
-                    hindiError = error,
-                )
-            }
+            _state.update { it.copy(hindiPack = pack) }
+            start(pack)
         }
     }
 
-    /** Downloads and verifies Mithu's own voice. */
+    /** Downloads and verifies Mithu's own voice, where the phone can hold it. */
     fun downloadMithuVoice() {
-        if (mithuDownloadJob?.isActive == true) return
-        mithuDownloadJob = scope.launch {
-            val pack = runCatching { mithuPackIn(modelRepository.loadManifest(preferRemote = true)) }.getOrNull()
-                ?: _state.value.mithuPack
+        scope.launch {
+            val pack = _state.value.mithuPack
+                ?: runCatching { mithuPackIn(modelRepository.loadManifest(preferRemote = false)) }.getOrNull()
                 ?: return@launch
-            modelRepository.downloadAndInstall(pack).collect { status ->
-                _state.value = _state.value.copy(mithuPack = pack, mithuStatus = status)
-            }
+            _state.update { it.copy(mithuPack = pack) }
+            start(pack)
         }
     }
 
     /** Stops the download of Mithu's voice and resets its state from disk. */
-    fun cancelMithuDownload() {
-        mithuDownloadJob?.cancel()
-        mithuDownloadJob = null
+    fun cancelMithuDownload() = stop(_state.value.mithuPack)
+
+    /** Cancels an active Hindi voice pack download and resets state from disk. */
+    fun cancelHindiDownload() = stop(_state.value.hindiPack)
+
+    /** Told by a running download, from any thread, how far it has got. */
+    fun report(pack: ModelPackInfo, status: ModelPackStatus) {
+        val isUnderWay = status is ModelPackStatus.Downloading || status is ModelPackStatus.Verifying ||
+            status is ModelPackStatus.Extracting
+        if (isUnderWay) inFlight += pack.id else inFlight -= pack.id
+        _state.update {
+            when (pack.id) {
+                it.englishPack?.id -> it.copy(englishStatus = status)
+                it.hindiPack?.id -> it.copy(hindiStatus = status, hindiError = (status as? ModelPackStatus.Failed)?.message)
+                it.mithuPack?.id -> it.copy(mithuStatus = status)
+                else -> it
+            }
+        }
+    }
+
+    private fun start(pack: ModelPackInfo) {
+        if (pack.id in inFlight) return // a second press does not start it twice
+        report(pack, ModelPackStatus.Downloading(0L, pack.sizeBytes)) // shown at once, before Android starts it
+        if (!transfers.start(pack)) report(pack, ModelPackStatus.Failed(NOT_STARTED, canResume = true))
+    }
+
+    private fun stop(pack: ModelPackInfo?) {
+        if (pack == null) return
+        transfers.cancel(pack)
+        inFlight -= pack.id
         refreshPacks(preferRemote = false)
     }
 
@@ -154,15 +167,13 @@ class VoicePackManager(
     private fun mithuPackIn(manifest: ModelManifest): ModelPackInfo? =
         manifest.packs.firstOrNull { offerMithuVoice && it.id.startsWith(SPEAKING_PACK_PREFIX) }
 
-    /** Cancels an active Hindi voice pack download and resets state from disk. */
-    fun cancelHindiDownload() {
-        hindiDownloadJob?.cancel()
-        hindiDownloadJob = null
-        refreshPacks(preferRemote = false)
-    }
+    private fun hindiPackIn(manifest: ModelManifest): ModelPackInfo? =
+        manifest.packs.firstOrNull { it.language == "hi" || it.language.startsWith("hi") }
 
     private companion object {
         /** Packs to speak with; the others are for listening. */
         const val SPEAKING_PACK_PREFIX = "tts-"
+        const val HINDI_NOT_LISTED = "Hindi voice pack is not listed in the manifest."
+        const val NOT_STARTED = "Android did not start the download. Try again."
     }
 }

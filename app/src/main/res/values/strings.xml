@@ -146,7 +146,7 @@
     <string name="check_wrong">Not right. Here is a new one.</string>
     <string name="cancel">Cancel</string>
     <string name="download_start">Download</string>
-    <string name="download_running">Downloading, %1$d percent. Keep the app open.</string>
+    <string name="download_running">Downloading, %1$d of %2$d MB. It goes on with the app closed.</string>
     <string name="download_checking">Almost there. Getting it ready.</string>
     <string name="download_stop">Stop the download</string>
     <string name="download_failed">The download did not finish. Check the internet and free space, then try again.</string>
@@ -268,6 +268,12 @@
     </plurals>
 
     <!-- Reminders -->
+    <string name="download_channel">Downloads</string>
+    <string name="download_title">Getting Mithu ready</string>
+    <string name="download_ears_english">Mithu\'s ears for English</string>
+    <string name="download_ears_hindi">Mithu\'s ears for Hindi</string>
+    <string name="download_voice">Mithu\'s own voice</string>
+    <string name="download_amount">%1$d of %2$d MB</string>
     <string name="reminder_channel">Planned lessons</string>
     <string name="reminder_soon">%1$s, your lesson is at %2$s</string>
     <string name="reminder_now">%1$s, time to start</string>

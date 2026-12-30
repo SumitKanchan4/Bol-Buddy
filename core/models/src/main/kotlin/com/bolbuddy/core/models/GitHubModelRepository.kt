@@ -30,12 +30,21 @@ sealed interface ModelPackStatus {
     data class Downloading(val bytesDownloaded: Long, val totalBytes: Long) : ModelPackStatus {
         val progress: Float
             get() = if (totalBytes > 0L) (bytesDownloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+
+        /** Whole megabytes, as phones show sizes: a slow download still moves where a percentage would stand still. */
+        val megabytesDownloaded: Int get() = (bytesDownloaded / BYTES_PER_MB).toInt()
+        val megabytesTotal: Int get() = (totalBytes / BYTES_PER_MB).toInt()
+
+        private companion object {
+            const val BYTES_PER_MB = 1_000_000L
+        }
     }
 
     data object Verifying : ModelPackStatus
     data object Extracting : ModelPackStatus
     data class Ready(val modelDir: File) : ModelPackStatus
-    data class Failed(val message: String, val cause: Throwable? = null) : ModelPackStatus
+    /** [canResume]: it stopped while downloading, and what had arrived is kept, so trying again continues from there. */
+    data class Failed(val message: String, val cause: Throwable? = null, val canResume: Boolean = false) : ModelPackStatus
 }
 
 /**
@@ -115,14 +124,24 @@ class GitHubModelRepository(
         val stagingDir = ModelCachePaths.stagingDir(filesDir, pack.id)
         val packDir = ModelCachePaths.packDir(filesDir, pack.id)
         val backupDir = File(filesDir, "models_backup/${pack.id}")
-        stagingDir.deleteRecursively()
+        // What arrived last time is kept so that a broken download continues; only if it was for this same archive.
+        val stagedFor = File(stagingDir, STAGED_FOR_FILE)
+        if (!stagedFor.isFile || !stagedFor.readText().equals(pack.sha256, ignoreCase = true)) stagingDir.deleteRecursively()
+        File(stagingDir, EXTRACT_DIR).deleteRecursively()
         stagingDir.mkdirs()
+        stagedFor.writeText(pack.sha256)
 
+        var isDownloaded = false
         try {
             val archiveFile = File(stagingDir, "archive.zip.part")
-            val totalExpected = downloadFile(pack.downloadUrl, archiveFile, pack.sizeBytes) { downloaded, total ->
-                emit(ModelPackStatus.Downloading(downloaded, total))
+            val totalExpected = try {
+                downloadFile(pack.downloadUrl, archiveFile, pack.sizeBytes) { downloaded, total ->
+                    emit(ModelPackStatus.Downloading(downloaded, total))
+                }
+            } catch (e: IOException) {
+                throw ResumableException(e)
             }
+            isDownloaded = true
             if (totalExpected > 0L && archiveFile.length() == 0L) {
                 throw IOException("Downloaded archive was empty")
             }
@@ -134,7 +153,7 @@ class GitHubModelRepository(
             }
 
             emit(ModelPackStatus.Extracting)
-            val rawExtractDir = File(stagingDir, "extracted")
+            val rawExtractDir = File(stagingDir, EXTRACT_DIR)
             unzipSafely(archiveFile, rawExtractDir)
             val resolvedRoot = unwrapSingleTopDirectory(rawExtractDir)
             File(resolvedRoot, READY_MARKER_FILE).writeText(pack.sha256.lowercase())
@@ -159,11 +178,16 @@ class GitHubModelRepository(
             }
             throw t
         } finally {
-            stagingDir.deleteRecursively()
+            // A finished archive is used up or was bad; an unfinished one stays for the next try.
+            if (isDownloaded) stagingDir.deleteRecursively()
         }
     }.catch { error ->
-        emit(ModelPackStatus.Failed(error.message ?: "Model installation failed", error))
+        val cause = (error as? ResumableException)?.cause ?: error
+        emit(ModelPackStatus.Failed(cause.message ?: "Model installation failed", cause, canResume = error is ResumableException))
     }.flowOn(ioDispatcher)
+
+    /** A download that broke off; what arrived is kept. */
+    private class ResumableException(cause: IOException) : IOException(cause.message, cause)
 
     override suspend fun deletePack(packId: String) = withContext(ioDispatcher) {
         ModelCachePaths.packDir(filesDir, packId).deleteRecursively()
@@ -190,20 +214,26 @@ class GitHubModelRepository(
         fallbackTotalBytes: Long,
         onProgress: suspend (Long, Long) -> Unit,
     ): Long {
+        val arrived = target.length()
+        if (fallbackTotalBytes in 1..arrived) return arrived // all of it came last time; the checksum decides
         val connection = openConnection(urlString)
+        if (arrived > 0L) connection.setRequestProperty("Range", "bytes=$arrived-")
         try {
             val code = connection.responseCode
             if (code !in 200..299) {
                 throw IOException("HTTP $code downloading ${target.name}")
             }
-            val contentLength = connection.contentLengthLong.takeIf { it > 0L } ?: fallbackTotalBytes
-            onProgress(0L, contentLength)
+            // A server that ignores the range sends the whole file again, so it is written from the start.
+            val isResumed = arrived > 0L && code == HttpURLConnection.HTTP_PARTIAL
+            val from = if (isResumed) arrived else 0L
+            val contentLength = connection.contentLengthLong.takeIf { it > 0L }?.plus(from) ?: fallbackTotalBytes
+            onProgress(from, contentLength)
 
             val buffer = ByteArray(16 * 1024)
-            var totalRead = 0L
-            var lastEmitted = 0L
+            var totalRead = from
+            var lastEmitted = from
             BufferedInputStream(connection.inputStream).use { input ->
-                FileOutputStream(target).use { output ->
+                FileOutputStream(target, isResumed).use { output ->
                     while (true) {
                         currentCoroutineContext().ensureActive()
                         val read = input.read(buffer)
@@ -216,6 +246,10 @@ class GitHubModelRepository(
                         }
                     }
                 }
+            }
+            // Some connections end a cut-off body quietly; the rest is fetched next time.
+            if (connection.contentLengthLong > 0L && totalRead < contentLength) {
+                throw IOException("Download broke off at $totalRead of $contentLength bytes")
             }
             return contentLength
         } finally {
@@ -295,6 +329,8 @@ class GitHubModelRepository(
         private const val CACHED_MANIFEST_FILE = "manifest_cache.json"
         private const val CACHED_MANIFEST_META_FILE = "manifest_cache_meta.txt"
         private const val PROGRESS_EMIT_STEP_BYTES = 64 * 1024L
+        private const val STAGED_FOR_FILE = "staged-for.sha256"
+        private const val EXTRACT_DIR = "extracted"
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val READ_TIMEOUT_MS = 20_000
 

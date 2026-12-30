@@ -71,6 +71,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.appcompat) // app language on every Android version
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.work.runtime) // pack downloads before Android 14 (ADR-043)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

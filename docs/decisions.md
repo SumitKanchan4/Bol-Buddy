@@ -46,6 +46,7 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 | ADR-040 | Speaking blanks and meanings | Read all at once; a gap is tapped when it was not said; nothing is guessed | Active |
 | ADR-041 | Learn it with Mithu on the chapter page | Mithu's speech bubble above a "Practise" heading, not one more practice card | Active |
 | ADR-042 | How Learn teaches a card | Ask, a time to think, then the answer shown and said again; poems and dictation are only read | Active |
+| ADR-043 | Downloading the packs | User-initiated data transfer job from Android 14, WorkManager foreground service before; a broken download continues | Active |
 
 ---
 
@@ -317,3 +318,10 @@ Concise log of active decisions so future changes stay aligned. Supersede rather
 * **Expression:** Neither offline voice can stress a word or sound glad, so the feeling comes from the words and pictures: short pieces, the time to think before the answer, "?" and "!", little phrases that change from card to card, and Mithu's faces (talking, thinking, glad, waiting). A breath of 0.7 seconds between two pieces keeps one from running into the next. The phrases are in the lesson's language, which his voice speaks. Each is long enough not to be mumbled, and none has a "…" inside: the voice trails off at it and mumbles the word after it (a "what?" in a gap was lost so, and "hmm" was read as "hum").
 * **Still not a test:** Nothing is heard or checked; a tap on a hidden line asks again and never gives the answer away. Without a voice the time to think still runs, so the answer shows.
 * **Not done:** The voice does not slow down for the answer: that needs a speed for each piece in every voice and its sound cache. No motion; only colours and Mithu's face change.
+
+### ADR-043: Packs Download in the Background and Continue Where They Stopped
+* **Decision:** Mithu's ears and voice download as Google recommends for large downloads the user started (developer.android.com, "user-initiated data transfer" and "data transfer options", read 2026-12-30): a user-initiated data transfer job from Android 14, in its own `packs` job namespace so WorkManager never cancels it; on Android 8 to 13, WorkManager 2.12 (`Apache 2.0`) runs it as a `dataSync` foreground service. Both go on with the app closed and show the progress in megabytes in a notification, which is also shown, hidden, when notifications are off.
+* **Resume:** What arrived is kept and only the rest is asked for (`Range`). A server that sends it all again is written from the start; an archive for another version of the pack, or one that fails its checksum, is thrown away.
+* **Network:** Any network by default, VPNs included: a built network request leaves them out, and on a phone whose traffic all goes through a VPN the job waited for ever. Wi-Fi only can be asked for; the first run uses it.
+* **Play:** Targeting Android 14 and up with a `dataSync` service in the manifest needs the foreground service declaration in Play Console (network transfer: download, with a video) before release. `FOREGROUND_SERVICE` is declared only up to Android 13. WorkManager's own database is not backed up (ADR-036).
+* **Not done:** The Android 8 to 13 path has not run on a phone, only compiled. Speed is the network's: on the test phone one connection crawled at 5 to 48 KB/s for minutes, then ran at 6 MB/s.

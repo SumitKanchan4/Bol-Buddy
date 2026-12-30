@@ -253,10 +253,10 @@ class KidsUiTest {
         composeRule.onNodeWithText("329 MB", substring = true).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("download_mithu_voice").performScrollTo().performClick()
 
-        packs = packs.copy(hindiError = "no internet", mithuStatus = ModelPackStatus.Downloading(50, 100))
+        packs = packs.copy(hindiError = "no internet", mithuStatus = ModelPackStatus.Downloading(50_000_000, 329_000_000))
         composeRule.onNodeWithText("did not finish", substring = true).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("download_hindi").assertExists() // can be tried again
-        composeRule.onNodeWithText("50 percent", substring = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("50 of 329 MB", substring = true).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("cancel_mithu_voice").performScrollTo().performClick()
         assertEquals(listOf("get hindi", "get voice", "stop voice"), calls)
 

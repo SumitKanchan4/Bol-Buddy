@@ -94,7 +94,7 @@ private val openSourceAttributions = listOf(
         notice = "Cross-platform inference engine licensed under the MIT License.",
     ),
     LicenseEntry(
-        name = "AndroidX Jetpack (AppCompat, Compose, Room, DataStore, Lifecycle, Navigation)",
+        name = "AndroidX Jetpack (AppCompat, Compose, Room, DataStore, Lifecycle, Navigation, WorkManager)",
         author = "The Android Open Source Project",
         license = "Apache License 2.0",
         notice = "Copyright (C) The Android Open Source Project. Licensed under Apache 2.0.",
